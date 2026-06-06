@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets — NEVER commit API keys
+*.key
+*_api_key*.txt
+.env
+
+# Survey microdata — NOT committed (household privacy / IRB); available on request
+*.xlsx
+processed_data_value*.csv
+
+# Bulky / regenerable run artifacts
+outputs/llm_raw_*.json
+outputs/llm_checkpoint_*.jsonl
+outputs/_pilot_*.log
+
+# Advisor's pre-redesign results — kept locally for provenance, not part of the public repo
+professor_archive/outputs_pre_redesign/
+
+# Augmented 2026-06-06: catch subdir checkpoints + run logs/scratch the patterns above miss
+*.jsonl
+llm_raw_*.json
+outputs/*.log
+_*.log
+_*.pid
+outputs/_*
+*.abandoned

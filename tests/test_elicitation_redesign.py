@@ -1,0 +1,192 @@
+"""Regression tests for the elicitation redesign.
+
+Locks in the rigor fixes so they can't silently regress:
+  - P0 measurement model = published CFA-purified item set (the same-model bug)
+  - FE detail vs ablation columns are distinct (the Q17 collision landmine)
+  - circularity remnants removed (sc_mean injection / neighborhood quality)
+  - persona omits-on-NaN (never asserts a default) and never reads a construct col
+  - FE is a survey pass-through value, not elicited
+  - 1-to-1 sampling (one persona per respondent, no replacement)
+
+Run:  python -m pytest tests/ -q
+"""
+import os
+import sys
+
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config                       # noqa: E402
+import run_elicitation as R         # noqa: E402
+
+
+# ── P0: measurement model is the published CFA-purified set ──────────
+def test_cp_purified_drops_self_efficacy():
+    assert config.CONSTRUCT_ITEMS["CP"] == ["Q25_1", "Q25_2", "Q25_5", "Q25_7", "Q25_8"]
+    flat = [c for items in config.CONSTRUCT_ITEMS.values() for c in items]
+    for dropped in ("Q24_1", "Q24_2", "Q25_4",          # CP1,CP2 self-eff + CP5
+                    "Q21_5", "Q21_6",                    # SC5,6
+                    "Q21_12", "Q21_14", "Q21_15",        # PA6,8,9
+                    "Q22_3", "Q22_4", "Q22_5", "Q22_6", "Q22_7"):  # TP3-7
+        assert dropped not in flat, f"{dropped} must be dropped by CFA purification"
+
+
+def test_purified_counts():
+    counts = {k: len(v) for k, v in config.CONSTRUCT_ITEMS.items()}
+    assert counts == {"SC": 4, "PA": 6, "TP": 6, "CP": 5, "SP": 3}
+
+
+# ── P0: FE-detail columns and ablation columns must be distinct ──────
+def test_fe_and_ablation_columns_distinct():
+    fe = {config.FE_COLUMN, config.FE_RECENCY_COL, config.FE_DAMAGE_COL,
+          config.FE_FREQUENCY_COL}
+    abl = {config.GOV_ASSIST_COL, config.PAST_ACTIONS_COL,
+           config.NEIGHBOR_INFLUENCE_COL}
+    assert fe.isdisjoint(abl), "FE and ablation columns overlap"
+    assert config.FE_FREQUENCY_COL == "Q17"        # frequency (survey Q14)
+    assert config.NEIGHBOR_INFLUENCE_COL == "Q20"  # neighbor (survey Q17) — NOT Q17
+    assert len(fe) == 4 and len(abl) == 3
+
+
+def test_circularity_remnants_removed():
+    assert not hasattr(config, "SC_DESC_ITEMS")
+    assert not hasattr(R, "derive_neighborhood_description")
+    assert not hasattr(R, "_sc_mean")
+    assert not hasattr(R, "build_flood_experience_prompt")
+    assert config.YESNO_NO == 2
+
+
+# ── persona builder: structural-only, omit-on-NaN, FE pass-through ───
+def _row(**over):
+    base = {
+        "Q43": "1", "Q41": "1", "Q39": "1", "Q8": "2", "Q5": "1", "Q4": "2",
+        "Q6": "1", "Q7": "1", "Q10": "4", "Q13_1": "2", "Q13_2": "1",
+        "Q13_3": "2", "Q9": "2", "Q11": "2",
+        "Q14": "1", "Q15": "2", "Q16": "1", "Q16_1_TEXT": "2021", "Q17": "3",
+    }
+    for construct_col in ("Q21_1", "Q21_7", "Q22_1", "Q24_1", "Q25_1", "Q25_3"):
+        base[construct_col] = "5"     # sentinel construct ratings — must NOT leak
+    base.update(over)
+    s = pd.Series(base)
+    s.name = 0
+    return s
+
+
+def test_persona_is_structural_only():
+    text = R.build_persona_prompt(R.build_profile(_row(), "MG", 0)).lower()
+    for leak in ("neighbor", "social capital", "place attachment", "trust"):
+        assert leak not in text, f"persona leaks a measured construct: {leak!r}"
+    assert "income before tax" in text          # structural fact present
+    assert "passaic river basin" in text
+
+
+def test_nan_omits_sentence_not_default():
+    text = R.build_persona_prompt(R.build_profile(_row(Q43=""), "MG", 0)).lower()
+    assert "income before tax" not in text      # omitted entirely
+    assert "unknown" not in text                 # never asserts a default
+
+
+def test_fe_coding_q14_eq_2_is_flooded():
+    # VERIFIED: Q14==2 = flooded (answered follow-ups), Q14==1 = never.
+    # This is opposite to the other yes/no fields; guard against regressing it.
+    assert config.FE_YES == 2
+    assert R.build_profile(_row(Q14="2"), "MG", 0).fe_value == 1   # flooded
+    assert R.build_profile(_row(Q14="1"), "MG", 0).fe_value == 0   # never
+
+
+def test_fe_clause_branches_and_passthrough():
+    flooded = R.build_fe_clause(_row(Q14="2"), True)
+    never = R.build_fe_clause(_row(Q14="1"), False)
+    assert "directly experienced flooding" in flooded and "2021" in flooded
+    assert "never directly experienced" in never
+
+
+def test_fe_not_in_elicited_constructs_loop():
+    # FE must be skipped by elicitation (it is a factual antecedent).
+    # build_profile carries it; CONSTRUCT_ITEMS has no "FE" key.
+    assert "FE" not in config.CONSTRUCT_ITEMS
+    assert "FE" in config.CONSTRUCTS            # still a SEM node
+
+
+# ── 1-to-1 sampling: one persona per respondent, no replacement ──────
+def test_one_to_one_no_replacement():
+    df = pd.DataFrame([{**_row(), "_group": "MG"} for _ in range(5)])
+    profs = R.build_profiles(df, "MG", cap=None)
+    assert len(profs) == 5
+    assert sorted(p.profile_id for p in profs) == [0, 1, 2, 3, 4]
+
+
+def test_cap_subsets_without_exceeding():
+    df = pd.DataFrame([{**_row(), "_group": "MG"} for _ in range(20)])
+    profs = R.build_profiles(df, "MG", cap=8, rng=0)
+    assert len(profs) == 8
+
+
+# ── housing-burden three-way (the historically buggy P0-3 path) ──────
+def test_housing_burden_three_way():
+    omit = R.build_persona_prompt(R.build_profile(_row(Q41=""), "MG", 0)).lower()
+    assert "30%" not in omit                        # NaN -> omit, never default
+    no = R.build_persona_prompt(R.build_profile(_row(Q41="2"), "MG", 0)).lower()
+    assert "less than 30%" in no
+    yes = R.build_persona_prompt(R.build_profile(_row(Q41="1"), "MG", 0)).lower()
+    assert "more than 30%" in yes
+
+
+# ── per-construct pooling (P0-A: one bad construct must not drop a run) ──
+def _resp(group, pid, run, fe, drop=None):
+    r = R.AgentResponse(profile_id=pid, run_id=run, group=group, fe_value=fe)
+    for c, cols in config.CONSTRUCT_ITEMS.items():
+        r.ratings[c] = {} if c == drop else {col: 3 for col in cols}
+    r.action_ratings = {a: 3 for a in config.ACTIONS}
+    return r
+
+
+def test_per_construct_pooling_survives_one_failed_construct():
+    # run 1 has TP failed; run 2 clean -> profile KEPT, TP pooled from run 2.
+    agg = R.aggregate_responses([_resp("MG", 0, 1, 1, drop="TP"),
+                                 _resp("MG", 0, 2, 1)], n_runs=2)
+    assert len(agg) == 1
+    assert "Q22_1" in agg[0] and agg[0]["FE"] == 1.0
+
+
+def test_profile_dropped_if_a_construct_never_parses():
+    agg = R.aggregate_responses([_resp("MG", 0, 1, 0, drop="SP"),
+                                 _resp("MG", 0, 2, 0, drop="SP")], n_runs=2)
+    assert agg == []
+
+
+# ── output-format contract: comma-separated integers (llm-aimh style) ──
+def test_csv_rating_parse_happy():
+    cols = ["Q21_1", "Q21_2", "Q21_3", "Q21_4"]
+    ratings, reasons, ok = R.parse_rating_response("3,2,4,5", cols)
+    assert ok
+    assert ratings == {"Q21_1": 3, "Q21_2": 2, "Q21_3": 4, "Q21_4": 5}
+    assert reasons == {}
+
+
+def test_csv_rating_parse_with_surrounding_prose():
+    cols = ["Q22_1", "Q22_2", "Q22_8"]
+    ratings, _, ok = R.parse_rating_response("Sure — here are my answers: 5, 4, 2.", cols)
+    assert ok and ratings == {"Q22_1": 5, "Q22_2": 4, "Q22_8": 2}
+
+
+def test_csv_wrong_count_fails_no_silent_misalign():
+    # 5 numbers for a 4-item construct must NOT be truncated to the first 4
+    _, _, ok = R.parse_rating_response("3,2,4,5,1", ["a", "b", "c", "d"])
+    assert not ok
+
+
+def test_csv_too_few_not_fabricated():
+    # only 2 in-range numbers for a 3-item construct -> fail, never fabricate
+    _, _, ok = R.parse_rating_response("ratings: 4, 2", ["a", "b", "c"])
+    assert not ok
+
+
+def test_json_fallback_still_parses_flat_and_nested():
+    cols = ["a", "b", "c"]
+    flat, _, ok1 = R.parse_rating_response(
+        '{"item_1": 4, "item_2": 2, "item_3": 5}', cols)
+    nested, _, ok2 = R.parse_rating_response(
+        '{"item_1": {"rating": 4}, "item_2": {"rating": 2}, "item_3": {"rating": 5}}', cols)
+    assert ok1 and flat == {"a": 4, "b": 2, "c": 5}
+    assert ok2 and nested == {"a": 4, "b": 2, "c": 5}

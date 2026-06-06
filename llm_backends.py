@@ -1,0 +1,359 @@
+# =============================================================
+# llm_backends.py
+# Pluggable LLM clients for the elicitation pipeline.
+#   - OllamaBackend    : calls a local Ollama server (Gemma).
+#   - AnthropicBackend : calls the Claude API (Anthropic SDK).
+#   - MockBackend      : deterministic offline stub so the full
+#                        pipeline can be tested without a model.
+# All expose the same .complete(prompt) -> str interface used by
+# run_elicitation.call_llm().
+# =============================================================
+
+import os
+import json
+import re
+import hashlib
+import urllib.request
+import urllib.error
+
+import config
+
+
+class LLMCallError(RuntimeError):
+    """Raised when the backend fails to return a usable response."""
+
+
+# ─────────────────────────────────────────────────────────────
+# Ollama (Gemma 3, local)
+# ─────────────────────────────────────────────────────────────
+class OllamaBackend:
+    """
+    Thin wrapper over the Ollama REST API (/api/chat).
+
+    `format="json"` asks Ollama to constrain output to valid JSON, which
+    dramatically improves parse-success for the structured prompts. We
+    still keep the regex fallback in the parser for robustness.
+    """
+
+    def __init__(self, model, host=config.OLLAMA_HOST,
+                 temperature=config.TEMPERATURE,
+                 num_predict=config.NUM_PREDICT, timeout=180, thinking="auto",
+                 force_json=False):
+        self.model = model
+        self.host = host.rstrip("/")
+        self.temperature = temperature
+        self.num_predict = num_predict
+        self.timeout = timeout
+        self.thinking = thinking          # "auto" | "disabled" | "enabled"
+        self.force_json = force_json      # force Ollama JSON grammar (default OFF: CSV contract)
+
+    def complete(self, prompt):
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False,
+            "options": {
+                "temperature": self.temperature,
+                "num_predict": self.num_predict,
+            },
+        }
+        # Thinking control: Ollama reads `think` at the TOP LEVEL of the request
+        # (NOT inside `options` — that is a no-op; a Modelfile -nothink variant is
+        # also unreliable). Only set it when explicitly disabled/enabled so plain
+        # non-thinking models (qwen2.5, gemma3, llama3) are unaffected.
+        if self.thinking == "disabled":
+            payload["think"] = False
+        elif self.thinking == "enabled":
+            payload["think"] = True
+        # Output format: do NOT force Ollama's JSON grammar by default. The prompt uses a
+        # comma-separated (CSV) contract; forcing format="json" makes the model wrap the CSV
+        # in arbitrary JSON keys ("response"/"reasoning"), which a reasoning-tuned model
+        # (gemma4:e4b) escalates into unparseable reasoning-only output. (The governed_broker
+        # reference shipped format=None for the identical DeepSeek-R1 symptom.)
+        if self.force_json:
+            payload["format"] = "json"
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.host}/api/chat", data=data,
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.URLError as e:
+            raise LLMCallError(f"Ollama request failed: {e}") from e
+        except json.JSONDecodeError as e:
+            raise LLMCallError(f"Ollama returned non-JSON envelope: {e}") from e
+
+        try:
+            content = body["message"]["content"]
+        except (KeyError, TypeError) as e:
+            raise LLMCallError(f"Unexpected Ollama response shape: {body}") from e
+        # Strip any leaked <think>...</think> reasoning before the caller parses it
+        # (never want chain-of-thought text contaminating the rating extraction).
+        return re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+
+
+# ─────────────────────────────────────────────────────────────
+# Anthropic (Claude API)
+# ─────────────────────────────────────────────────────────────
+# Stable system instruction — kept byte-identical across every call so it
+# sits in the cacheable prefix (see prompt caching below).
+_JSON_SYSTEM = (
+    "You are simulating a household survey respondent. Answer strictly in "
+    "the JSON format requested by the user. Output only the JSON object — no "
+    "markdown code fences, no commentary before or after."
+)
+
+# Separator that run_elicitation puts between the (reused) persona prefix and
+# the (per-call) instructions/items. Splitting here lets us cache the persona.
+_PERSONA_SEP = "\n\n---\n\n"
+
+# USD per 1M tokens (input, output). Used for the run cost estimate.
+_PRICING = {
+    "claude-opus-4-8":   (5.0, 25.0),
+    "claude-opus-4-7":   (5.0, 25.0),
+    "claude-opus-4-6":   (5.0, 25.0),
+    "claude-sonnet-4-6": (3.0, 15.0),
+    "claude-haiku-4-5":  (1.0,  5.0),
+}
+
+
+def _load_api_key():
+    """
+    Resolve the Anthropic API key. Precedence:
+      1. ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN env var (non-empty)
+      2. the file at config.ANTHROPIC_KEY_FILE (first non-empty line, stripped)
+    Returns the key string, or None if neither is available.
+    """
+    for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        val = (os.environ.get(var) or "").strip()
+        if val:
+            return val
+    key_file = getattr(config, "ANTHROPIC_KEY_FILE", None)
+    if key_file and os.path.exists(key_file):
+        with open(key_file, encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    return line
+    return None
+
+
+def _supports_sampling(model: str) -> bool:
+    """
+    Opus 4.7 / 4.8 removed temperature/top_p/top_k — sending them returns a
+    400. Every other current model (Sonnet 4.6, Haiku 4.5, Opus 4.6 and
+    earlier) still accepts temperature.
+    """
+    m = model.lower()
+    return not ("opus-4-7" in m or "opus-4-8" in m)
+
+
+class AnthropicBackend:
+    """
+    Calls the Claude API via the official Anthropic SDK. Mirrors the
+    OllamaBackend interface: construct with a model + temperature + token
+    cap, then call .complete(prompt) -> str.
+
+    Prompt caching: each profile reuses one persona prefix across ~7 calls
+    (the constructs + the action block). We place that persona in a cached
+    system block so calls 2..N for the same profile read it from cache
+    instead of reprocessing it. NOTE: Anthropic only caches prefixes above a
+    model-dependent minimum (~1024-4096 tokens); a short persona silently
+    won't cache (no error, just cache_read_input_tokens=0). The breakpoint is
+    harmless either way and pays off if personas grow.
+
+    Temperature: forwarded only on models that accept it. On Opus 4.7/4.8 it
+    is omitted (those models 400 on sampling params) and a one-time warning is
+    printed — for this study, where temperature drives between-run response
+    variance, prefer a model that supports it (e.g. claude-sonnet-4-6 or
+    claude-haiku-4-5).
+    """
+
+    _warned_no_temp = False
+
+    def __init__(self, model="claude-opus-4-8", temperature=config.TEMPERATURE,
+                 num_predict=config.NUM_PREDICT, timeout=120, max_retries=4,
+                 cache_persona=True):
+        try:
+            import anthropic
+        except ImportError as e:                      # pragma: no cover
+            raise LLMCallError(
+                "The 'anthropic' package is required for the Claude backend. "
+                "Install it with: pip install anthropic"
+            ) from e
+
+        api_key = _load_api_key()
+        if not api_key:
+            raise LLMCallError(
+                "No Anthropic API key found. Set ANTHROPIC_API_KEY (or "
+                "ANTHROPIC_AUTH_TOKEN), or point config.ANTHROPIC_KEY_FILE at "
+                "a file containing the key."
+            )
+
+        self._anthropic = anthropic
+        self.model = model
+        self.temperature = temperature
+        self.max_tokens = num_predict            # Ollama's num_predict ~ max_tokens
+        self.cache_persona = cache_persona
+        # Cumulative usage across all .complete() calls on this backend.
+        self.n_calls = 0
+        self.tok_in = self.tok_cache_write = self.tok_cache_read = self.tok_out = 0
+        # SDK retries 429/5xx with backoff; bump the default a little.
+        self.client = anthropic.Anthropic(
+            api_key=api_key,
+            max_retries=max_retries,
+            timeout=timeout,
+        )
+
+    def _split_persona(self, prompt):
+        """Return (persona_or_None, user_text)."""
+        if self.cache_persona and _PERSONA_SEP in prompt:
+            persona, rest = prompt.split(_PERSONA_SEP, 1)
+            return persona.strip(), rest.strip()
+        return None, prompt
+
+    def _build_system(self, persona):
+        system = [{"type": "text", "text": _JSON_SYSTEM}]
+        if persona:
+            # Cache breakpoint on the persona: caches the JSON instruction +
+            # this profile's persona together for the profile's later calls.
+            system.append({
+                "type": "text",
+                "text": persona,
+                "cache_control": {"type": "ephemeral"},
+            })
+        return system
+
+    def complete(self, prompt):
+        persona, user_text = self._split_persona(prompt)
+        system = self._build_system(persona)
+
+        kwargs = {
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            "system": system,
+            "messages": [{"role": "user", "content": user_text}],
+        }
+        if _supports_sampling(self.model):
+            kwargs["temperature"] = self.temperature
+        elif not AnthropicBackend._warned_no_temp:
+            AnthropicBackend._warned_no_temp = True
+            print(f"  [warn] model {self.model} ignores temperature "
+                  f"(sampling params removed on Opus 4.7/4.8). For "
+                  f"temperature-driven response variance, use e.g. "
+                  f"claude-sonnet-4-6 or claude-haiku-4-5.")
+
+        try:
+            resp = self.client.messages.create(**kwargs)
+        except self._anthropic.APIError as e:         # rate limit, 5xx, 400, ...
+            raise LLMCallError(f"Anthropic request failed: {e}") from e
+
+        # Expose usage for telemetry / cache verification, and accumulate.
+        self.last_usage = resp.usage
+        self.n_calls += 1
+        self.tok_in += resp.usage.input_tokens or 0
+        self.tok_cache_write += resp.usage.cache_creation_input_tokens or 0
+        self.tok_cache_read += resp.usage.cache_read_input_tokens or 0
+        self.tok_out += resp.usage.output_tokens or 0
+
+        text = "".join(b.text for b in resp.content if b.type == "text")
+        if not text:
+            raise LLMCallError(
+                f"Anthropic returned no text (stop_reason={resp.stop_reason})")
+        return text
+
+    def usage_summary(self):
+        """Cumulative token usage + estimated cost across all calls."""
+        rate = next((r for k, r in _PRICING.items() if k in self.model), None)
+        s = {
+            "model": self.model,
+            "calls": self.n_calls,
+            "input_tokens": self.tok_in,
+            "cache_write_tokens": self.tok_cache_write,
+            "cache_read_tokens": self.tok_cache_read,
+            "output_tokens": self.tok_out,
+            "est_cost_usd": None,
+        }
+        if rate:
+            in_rate, out_rate = rate
+            s["est_cost_usd"] = round(
+                (self.tok_in * in_rate
+                 + self.tok_cache_write * in_rate * 1.25
+                 + self.tok_cache_read * in_rate * 0.10
+                 + self.tok_out * out_rate) / 1_000_000, 4)
+        return s
+
+
+# ─────────────────────────────────────────────────────────────
+# Mock backend (offline, deterministic)
+# ─────────────────────────────────────────────────────────────
+class MockBackend:
+    """
+    Returns plausible, deterministic JSON for any elicitation prompt
+    WITHOUT calling a model. Used for smoke-testing the pipeline:
+    profile building, prompt assembly, parsing, retries, aggregation,
+    and CSV export all exercise real code paths.
+
+    Ratings are a deterministic function of the prompt hash, so the same
+    profile/run is reproducible but profiles differ from one another.
+    """
+
+    def __init__(self, model="mock", **_):
+        self.model = model
+
+    def _seed(self, text):
+        return int(hashlib.md5(text.encode("utf-8")).hexdigest(), 16)
+
+    def _rating(self, seed, salt):
+        return (self._seed(str(seed) + salt) % 5) + 1   # 1..5
+
+    def complete(self, prompt):
+        base = self._seed(prompt)
+
+        # Flood-experience confirmation prompt
+        if "experienced_flood" in prompt:
+            yes = (base % 2 == 0)
+            return json.dumps({
+                "experienced_flood": yes,
+                "description": "Water entered the property during a past storm."
+                               if yes else "none",
+            })
+
+        # Action elicitation prompt
+        if "Not at all willing" in prompt or '"do_nothing"' in prompt:
+            out = {}
+            for a in config.ACTIONS:
+                out[a] = {"rating": self._rating(base, a),
+                          "reason": "Mock reason based on household situation."}
+            return json.dumps(out)
+
+        # Construct measurement prompt: count the items presented
+        n_items = len(re.findall(r'Item\s+\d+\s*:', prompt))
+        n_items = max(n_items, 1)
+        out = {}
+        for i in range(1, n_items + 1):
+            out[f"item_{i}"] = {"rating": self._rating(base, f"i{i}"),
+                                "reason": "Mock reason."}
+        return json.dumps(out)
+
+
+# ─────────────────────────────────────────────────────────────
+# Factory
+# ─────────────────────────────────────────────────────────────
+def get_backend(model, use_mock=False, backend=None, **kwargs):
+    """
+    Pick a backend:
+      - use_mock=True or model=="mock"        -> MockBackend (offline)
+      - backend="anthropic" OR model starts   -> AnthropicBackend (Claude API)
+        with "claude"
+      - otherwise                             -> OllamaBackend (local)
+    Pass backend="ollama"/"anthropic"/"mock" to force one explicitly.
+    """
+    thinking = kwargs.pop("thinking", "auto")     # Ollama-only; mock/anthropic ignore it
+    if use_mock or model == "mock" or backend == "mock":
+        return MockBackend(model=model, **kwargs)
+    if backend == "anthropic" or (backend is None and str(model).startswith("claude")):
+        return AnthropicBackend(model=model, **kwargs)
+    return OllamaBackend(model=model, thinking=thinking, **kwargs)
