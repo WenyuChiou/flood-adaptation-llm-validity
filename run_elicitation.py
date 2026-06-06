@@ -402,6 +402,23 @@ def build_measurement_prompt(persona_prompt, items, variant="baseline", construc
                      f"some are low. Do not simply agree with every statement. Then {final}")
         return f"{persona_prompt}\n\n---\n\n{scale}\n{item_block}\n\n{extra}".strip()
 
+    if "itemwise" in v:
+        gloss = config.DOMAIN_GLOSS.get(construct, "its situation")
+        lines = "".join(f'\n{i}) "{t}"' for i, (_c, t) in enumerate(items, start=1))
+        return (
+            f"{persona_prompt}\n\n---\n\n"
+            f"The following {n} statements are about {gloss}. (This says WHAT they are "
+            f"about; it does NOT suggest how to answer.)\n\n"
+            f"Answer AS this household. For EACH statement, first THINK in one sentence: "
+            f"reason about how YOUR specific situation leads you to see this statement. Do "
+            f"NOT merely list your circumstances -- explain the inference. Then give your rating.\n\n"
+            f"Output ONE line per statement, EXACTLY this (use no '|' character and do NOT write the word 'score' inside your reasoning):\n"
+            f"ITEM <number> | think: <your one-sentence first-person reasoning> | score: "
+            f"<integer 1-5; 1=Strongly Disagree, 5=Strongly Agree>\n\n"
+            f"Statements:{lines}\n\n"
+            f"Output exactly {n} lines (ITEM 1 .. ITEM {n}) in order. Nothing else."
+        ).strip()
+
     prompt = f"""
 {persona_prompt}
 
@@ -519,6 +536,27 @@ def _parse_verbal_ratings(raw_text, columns):
     return {}, False
 
 
+def _parse_itemwise_ratings(raw_text, keys):
+    """Parse the per-item 'ITEM <n> | think: <reasoning> | score: <1-5>' format
+    (itemwise variant). Greedy pre-score match anchors to the LAST 'score:' on each
+    line (so a 'risk score:' inside the reasoning is never grabbed); (?!\\d) rejects
+    malformed two-digit scores; the len==n guard fails (-> retry) rather than returning
+    a partial/wrong mapping. Fast-exits on any text without an ITEM token."""
+    if not raw_text or not re.search(r'\bITEM\s*\d', raw_text, re.I):
+        return {}, {}, False
+    n = len(keys)
+    rat, rea = {}, {}
+    for m in re.finditer(r'ITEM\s*(\d+)\b([^\n]*)\bscore\s*[:=]\s*([1-5])(?!\d)', raw_text or "", re.I):
+        i = int(m.group(1))
+        if 1 <= i <= n and i not in rat:
+            rat[i] = int(m.group(3))
+            rea[i] = re.sub(r'.*think\s*[:=]?\s*', '', m.group(2), flags=re.I).strip(' |')
+    if len(rat) == n:
+        return ({keys[i - 1]: rat[i] for i in range(1, n + 1)},
+                {keys[i - 1]: rea.get(i, "") for i in range(1, n + 1)}, True)
+    return {}, {}, False
+
+
 def parse_rating_response(raw_text, columns):
     """Parse a construct response into dicts keyed by the construct's COLUMN
     names (in order). Tries WAGF verbal labels (VL/L/M/H/VH), then comma-separated
@@ -526,6 +564,11 @@ def parse_rating_response(raw_text, columns):
     Returns (ratings_by_col, reasons_by_col, parse_success).
     """
     n = len(columns)
+
+    # ── itemwise: per-item 'ITEM n | think: ... | score: N' ──
+    ir, irea, iok = _parse_itemwise_ratings(raw_text, columns)
+    if iok:
+        return ir, irea, True
 
     # ── WAGF-style verbal labels (VL/L/M/H/VH) ──────────────
     vr, vok = _parse_verbal_ratings(raw_text, columns)
@@ -839,7 +882,7 @@ def main():
                     help="single sanity call: one construct + the action block "
                          "for one profile; print parsed JSON + usage, then exit")
     ap.add_argument("--prompt-variant", default="baseline",
-                    choices=["baseline", "wagf", "enriched", "permission", "enriched_permission",
+                    choices=["baseline", "itemwise", "wagf", "enriched", "permission", "enriched_permission",
                              "verbalized", "rationale", "polarity",
                              "enriched_verbalized", "enriched_rationale"],
                     help="persona prompt-design arm for the variance-compression "
