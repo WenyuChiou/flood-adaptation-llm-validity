@@ -184,6 +184,25 @@ def load_llm_dataset(path):
 # =============================================================
 # SEM FITTING
 # =============================================================
+def _guard_degeneracy(rows, label, group):
+    """Warn on out-of-bounds / Heywood signals so they cannot ship silently:
+    a structural |std beta| > 1 (collinearity/suppression -> interpret SIGN only),
+    a loading ~ 1.0, or a residual variance <= 0 (near-single-indicator factor /
+    improper solution). These passed silently before (e.g. AI NMG Q25_9~SP loading
+    0.99999, CP~SC std +1.02), contaminating any path on that construct."""
+    flags = []
+    for r in rows:
+        es, raw = r["est_std"], r["est_raw"]
+        if r["kind"] == "structural" and pd.notna(es) and abs(es) > 1.0:
+            flags.append(f"|std b|>1 {r['path']}={es:+.2f} (collinearity/suppression; SIGN only)")
+        elif r["kind"] == "loading" and pd.notna(es) and abs(es) > 0.99:
+            flags.append(f"loading~1 {r['path']}={es:.3f} (near-single-indicator factor)")
+        elif r["kind"] == "variance" and r["lval"] == r["rval"] and pd.notna(raw) and raw <= 1e-6:
+            flags.append(f"resid var<=0 {r['path']}={raw:.1e} (Heywood/improper)")
+    if flags:
+        print(f"  [HEYWOOD/OOB] {label}/{group}: " + " | ".join(flags))
+
+
 def _standardized_paths(model, label, group, n):
     """Extract standardized structural regressions (op '~') as tidy rows."""
     ins = model.inspect(std_est=True)
@@ -216,6 +235,17 @@ def _standardized_paths(model, label, group, n):
             "p_value": _num(r[p_col]) if p_col else np.nan,
             "n": n,
         })
+    # variances (op '~~') exported as kind="variance" so a near-zero / negative residual
+    # variance (Heywood) is auditable. Downstream filters on structural/loading ignore these.
+    for _, r in ins[ins["op"] == "~~"].iterrows():
+        rows.append({
+            "label": label, "group": group, "kind": "variance",
+            "lval": r["lval"], "rval": r["rval"], "path": f"{r['lval']}~~{r['rval']}",
+            "est_std": _num(r[std_col]) if std_col else np.nan,
+            "est_raw": _num(r["Estimate"]),
+            "p_value": _num(r[p_col]) if p_col else np.nan, "n": n,
+        })
+    _guard_degeneracy(rows, label, group)
     return rows
 
 
