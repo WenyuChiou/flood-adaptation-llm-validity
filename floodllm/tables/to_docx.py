@@ -9,6 +9,8 @@ report, not in these descriptive tables).
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from docx import Document
 
 from floodllm.analysis.stats_providers import compute_structure
@@ -33,16 +35,22 @@ def _header_row(table, labels):
         run.bold = True
 
 
-def add_structure_table(doc, arm="nothink"):
+_MODEL_LABEL = {
+    "figure3": "Figure 3 model (SC, PA → TP, CP, SP → FI)",
+    "fe": "FE-augmented model (SC, PA, FE → TP, CP, SP → FI)",
+}
+
+
+def add_structure_table(doc, arm="nothink", model="figure3"):
     """Section 4.3: pooled full-sample structural betas, human vs AI, with per-path p."""
-    stats = compute_structure(arm)
+    stats = compute_structure(arm, model)
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
 
     doc.add_heading("Table 3. Structural path coefficients", level=2)
     cap = doc.add_paragraph()
     cap.add_run(
-        f"Figure 3 model (SC, PA → TP, CP, SP → FI). Human survey (n={human_n}) "
+        f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) "
         f"vs AI-generated household, score-only (n={ai_n}). Standardized β; "
         f"*** p<.001, ** p<.01, * p<.05."
     ).italic = True
@@ -61,13 +69,16 @@ def add_structure_table(doc, arm="nothink"):
     return table
 
 
-def add_equity_tables(doc, arm="nothink"):
+def add_equity_tables(doc, arm="nothink", model="figure3"):
     """Section 4.4: within-group spread (SD ratio) + within-group per-group structure (beta+p)."""
-    from floodllm.analysis.stats_providers import EQUITY_PATHS, compute_equity
+    from floodllm.analysis.stats_providers import compute_equity
 
-    stats = compute_equity(arm)
+    stats = compute_equity(arm, model)
     spread = stats[stats["section"] == "spread"]
     structure = stats[stats["section"] == "structure"]
+    # model-agnostic path list (9 for figure3, 12 for fe), ordered by P-number
+    ordered_paths = (structure[["path_key", "path_label", "path_num"]]
+                     .drop_duplicates().sort_values("path_num"))
 
     doc.add_heading("Table 4A. Within-group spread (SD ratio AI / human)", level=2)
     doc.add_paragraph().add_run(
@@ -92,15 +103,15 @@ def add_equity_tables(doc, arm="nothink"):
     }
     doc.add_heading("Table 4B. Within-group structure (standardized β, human / AI)", level=2)
     doc.add_paragraph().add_run(
-        "Per-group fit of the Figure 3 model. *** p<.001, ** p<.01, * p<.05. "
+        f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. *** p<.001, ** p<.01, * p<.05. "
         "MG n=148 is small; interpret per-group betas with caution."
     ).italic = True
     headers = ["#", "Path", "MG human", "MG AI", "NMG human", "NMG AI"]
     tb = doc.add_table(rows=1, cols=len(headers))
     tb.style = "Table Grid"
     _header_row(tb, headers)
-    for key, label in EQUITY_PATHS:
-        pnum = int(structure[structure["path_key"] == key]["path_num"].iloc[0])
+    for prow in ordered_paths.itertuples(index=False):
+        key, label, pnum = prow.path_key, prow.path_label, int(prow.path_num)
         cells = tb.add_row().cells
         cells[0].text = str(pnum)
         cells[1].text = label
@@ -117,17 +128,21 @@ SECTION_BUILDERS = {
 }
 
 
-def build(arm="nothink", out_path=OUT_PATH, sections=None):
+def build(arm="nothink", out_path=None, sections=None, model="figure3"):
     sections = sections or tuple(SECTION_BUILDERS)   # default: every registered section in order
+    if out_path is None:
+        out_path = OUT_PATH if model == "figure3" else (ROOT / "outputs" / model / "table.docx")
+    out_path = Path(out_path)   # accept str from the --out CLI arg / legacy callers
     doc = Document()
     for name in sections:
-        SECTION_BUILDERS[name](doc, arm)
+        SECTION_BUILDERS[name](doc, arm, model)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(out_path))
     return out_path
 
 
-def main(arm="nothink", out_path=None, sections=None):
-    path = build(arm=arm, out_path=out_path or OUT_PATH, sections=sections)
+def main(arm="nothink", out_path=None, sections=None, model="figure3"):
+    path = build(arm=arm, out_path=out_path, sections=sections, model=model)
     print(f"saved -> {path}")
     return path
 
@@ -137,6 +152,7 @@ if __name__ == "__main__":
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", default="nothink")
-    ap.add_argument("--out", default=str(OUT_PATH))
+    ap.add_argument("--model", default="figure3")
+    ap.add_argument("--out", default=None)
     args = ap.parse_args()
-    main(arm=args.arm, out_path=args.out)
+    main(arm=args.arm, out_path=args.out, model=args.model)

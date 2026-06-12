@@ -155,15 +155,19 @@ def run_experiment(survey_df, backend, cap, n_runs, seed=42,
     return all_responses
 
 def _print_usage(backend):
-    """Print cumulative token usage + cost estimate if the backend tracks it."""
+    """Print cumulative token usage if the backend tracks it. Key-safe across backends:
+    Anthropic carries est_cost_usd + cache_* tokens; Ollama carries neither."""
     if not hasattr(backend, "usage_summary"):
         return
     s = backend.usage_summary()
-    cost = f"${s['est_cost_usd']}" if s["est_cost_usd"] is not None else "n/a"
-    print(f"[usage] {s['calls']} calls | in={s['input_tokens']:,} "
-          f"cache_write={s['cache_write_tokens']:,} "
-          f"cache_read={s['cache_read_tokens']:,} "
-          f"out={s['output_tokens']:,} | est. cost {cost}")
+    cache = ""
+    if "cache_write_tokens" in s:
+        cache = f" cache_write={s['cache_write_tokens']:,} cache_read={s['cache_read_tokens']:,}"
+    cost = ""
+    if s.get("est_cost_usd") is not None:
+        cost = f" | est. cost ${s['est_cost_usd']}"
+    print(f"[usage] {s['calls']} calls | in={s['input_tokens']:,}{cache} "
+          f"out={s['output_tokens']:,}{cost}")
 
 def _probe(model, survey_df, args, num_predict):
     """One construct call + the action block for one profile; print + exit."""

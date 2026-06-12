@@ -8,6 +8,7 @@ import json
 import os
 import random
 import re
+import time
 from dataclasses import asdict
 
 import numpy as np
@@ -169,10 +170,21 @@ def main():
                               thinking=args.thinking, **_temp_kw)
 
         checkpoint_path = os.path.join(config.OUTPUT_DIR, f"llm_checkpoint_{tag}.jsonl")
+        _t0 = time.time()
         responses = run_experiment(survey_df, backend, cap, n_runs,
                                    args.seed, checkpoint_path=checkpoint_path,
                                    prompt_variant=args.prompt_variant,
                                    overwrite=args.fresh)
+        # Compute-cost capture (Methods): backend-summed Ollama tokens + wall clock.
+        if hasattr(backend, "usage_summary"):
+            usage = backend.usage_summary()
+            usage.update({"tag": tag, "model": model, "n_runs": n_runs,
+                          "wall_clock_s": round(time.time() - _t0, 1)})
+            usage_path = os.path.join(config.OUTPUT_DIR, f"usage_{tag}.json")
+            with open(usage_path, "w", encoding="utf-8") as _f:
+                json.dump(usage, _f, indent=2)
+            print(f"[usage] {usage_path}: in={usage['input_tokens']} out={usage['output_tokens']} "
+                  f"calls={usage['calls']} wall={usage['wall_clock_s']}s model={usage['model_total_s']}s")
         aggregated = aggregate_responses(responses, n_runs)
         if not aggregated:
             print(f"[error] no profiles survived parsing for model={model}; "

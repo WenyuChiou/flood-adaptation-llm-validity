@@ -46,6 +46,12 @@ class OllamaBackend:
         self.timeout = timeout
         self.thinking = thinking          # "auto" | "disabled" | "enabled"
         self.force_json = force_json      # force Ollama JSON grammar (default OFF: CSV contract)
+        # Cumulative usage across complete() calls. Ollama's /api/chat returns
+        # prompt_eval_count (input tokens), eval_count (output tokens), and *_duration
+        # (ns) per call; the previous frozen run discarded them. Summed here so a run can
+        # report total input/output tokens + model time for the paper's compute-cost methods.
+        self._usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0,
+                       "eval_ns": 0, "total_ns": 0}
 
     def complete(self, prompt):
         payload = {
@@ -89,9 +95,21 @@ class OllamaBackend:
             content = body["message"]["content"]
         except (KeyError, TypeError) as e:
             raise LLMCallError(f"Unexpected Ollama response shape: {body}") from e
+        self._usage["calls"] += 1
+        self._usage["input_tokens"] += int(body.get("prompt_eval_count") or 0)
+        self._usage["output_tokens"] += int(body.get("eval_count") or 0)
+        self._usage["eval_ns"] += int(body.get("eval_duration") or 0)
+        self._usage["total_ns"] += int(body.get("total_duration") or 0)
         # Strip any leaked <think>...</think> reasoning before the caller parses it
         # (never want chain-of-thought text contaminating the rating extraction).
         return re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+
+    def usage_summary(self):
+        """Cumulative token/time usage across all complete() calls this run."""
+        u = dict(self._usage)
+        u["eval_duration_s"] = round(u["eval_ns"] / 1e9, 1)
+        u["model_total_s"] = round(u["total_ns"] / 1e9, 1)
+        return u
 
 
 # ─────────────────────────────────────────────────────────────

@@ -88,14 +88,19 @@ def mark_preliminary(artists):
             pass
 
 
-def save(fig, stem):
-    """Write <OUTDIR>/<stem>.pdf + .png. The caller owns the arm/tag suffix: main-text
+def save(fig, stem, model="figure3"):
+    """Write <outdir>/<stem>.pdf + .png. The caller owns the arm/tag suffix: main-text
     figures pass a tag-free stem (e.g. "fig_measurement"); SI / tag-specific variants
-    pass an already-suffixed stem (e.g. f"fig_levels_spread_{tag}")."""
-    os.makedirs(OUTDIR, exist_ok=True)
+    pass an already-suffixed stem (e.g. f"fig_levels_spread_{tag}").
+
+    model routes the output folder for the two-model comparison: the default "figure3"
+    keeps the legacy location (outputs/paper_figs); any other model writes to
+    outputs/<model>/paper_figs (e.g. the FE-augmented variant -> outputs/fe/paper_figs)."""
+    outdir = OUTDIR if model == "figure3" else os.path.join(OUTPUT_DIR, model, "paper_figs")
+    os.makedirs(outdir, exist_ok=True)
     for ext in ("pdf", "png"):
-        fig.savefig(os.path.join(OUTDIR, f"{stem}.{ext}"))
-    print(f"WROTE {OUTDIR}/{stem}.pdf + .png")
+        fig.savefig(os.path.join(outdir, f"{stem}.{ext}"))
+    print(f"WROTE {outdir}/{stem}.pdf + .png")
 
 
 def boot_stat(values, fn, nboot=2000, seed=0, lo=2.5, hi=97.5):

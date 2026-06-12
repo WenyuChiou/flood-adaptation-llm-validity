@@ -33,11 +33,9 @@ def fit_betas(df):
     return betas, n
 
 
-def main(arm="nothink"):
+def main(arm="nothink", model="figure3"):
     cfg = ARMS[arm]
-    stats = compute_structure(arm)
-    hb = {(row.iv, row.dv): row.human_beta for row in stats.itertuples(index=False)}
-    ab = {(row.iv, row.dv): row.ai_beta for row in stats.itertuples(index=False)}
+    stats = compute_structure(arm, model)
     hn = int(stats["human_n"].iloc[0])
     an = int(stats["ai_n"].iloc[0])
 
@@ -45,18 +43,20 @@ def main(arm="nothink"):
     COL = {"TP": F.ccolor("TP"), "CP": F.ccolor("CP"), "SP": F.ccolor("SP"), FI: "#555555"}
     OFF = {("SC", "TP"): (-11, 21), ("SC", "CP"): (-11, -21), ("PA", "TP"): (11, 1),
            ("PA", "CP"): (11, -3), ("SC", "SP"): (-9, 10), ("PA", "SP"): (10, -8),
-           ("TP", FI): (12, -3), ("CP", FI): (11, -9), ("SP", FI): (-11, 10)}
+           ("TP", FI): (12, -3), ("CP", FI): (11, -9), ("SP", FI): (-11, 10),
+           # FE-augmented model (P10-P12); ignored by the figure3 default
+           ("FE", "TP"): (11, 9), ("FE", "CP"): (-11, 8), ("FE", "SP"): (11, -9)}
 
     fig, ax = plt.subplots(figsize=(116 * F.MM, 108 * F.MM))
     ax.plot(lim, lim, ls="--", color="#bbb", lw=0.8, zorder=0)              # AI = human (concordance)
     ax.axhline(0, color="#eeeeee", lw=0.8, zorder=0)
     ax.axvline(0, color="#eeeeee", lw=0.8, zorder=0)
-    for iv, dv in PATHS:
-        h, a = hb[(iv, dv)], ab[(iv, dv)]
+    for row in stats.itertuples(index=False):
+        iv, dv, h, a = row.iv, row.dv, row.human_beta, row.ai_beta
         ax.plot(h, a, "o", ms=8.5, color=COL.get(dv, "#555"), mec="#222", mew=0.6, zorder=3)
-        dx, dy = OFF[(iv, dv)]
+        dx, dy = OFF.get((iv, dv), (10, 6))
         lead = (iv, dv) in {("SC", "TP"), ("SC", "CP")}
-        ax.annotate(f"P{PNUM[(iv, dv)]}", (h, a), textcoords="offset points",
+        ax.annotate(f"P{row.path_num}", (h, a), textcoords="offset points",
                     xytext=(dx, dy), fontsize=7, fontweight="bold",
                     ha="left" if dx >= 0 else "right", va="center", color="#222",
                     arrowprops=dict(arrowstyle="-", lw=0.5, color="#999") if lead else None)
@@ -78,9 +78,10 @@ def main(arm="nothink"):
     leg.get_frame().set_alpha(0.9)
     fig.tight_layout()
     stem = "fig_structure_full" if arm == "nothink" else f"fig_structure_full_{cfg['singlerun_tag']}"
-    F.save(fig, stem)
+    F.save(fig, stem, model)
 
-    print(f"\nTable: structural betas, human (n={hn}) vs AI score-only (n={an}); FULL 9-path model")
+    print(f"\nTable: structural betas ({model}), human (n={hn}) vs AI score-only (n={an}); "
+          f"{len(stats)} paths")
     print("%-10s %10s %10s %10s" % ("path", "human b", "AI b", "gap"))
     for row in stats.itertuples(index=False):
         print("%-10s %+10.2f %+10.2f %+10.2f" % (row.path, row.human_beta, row.ai_beta, row.gap))
