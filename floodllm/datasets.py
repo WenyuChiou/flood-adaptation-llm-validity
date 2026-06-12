@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
+from .constructs import GROUP_PREDICTOR, INSURANCE, _used_item_columns
 
 def _all_item_columns():
     """Ordered list of every item column that should appear in the dataset."""
@@ -77,7 +78,7 @@ def aggregate_responses(all_responses, n_runs):
 def prepare_sem_dataset(aggregated):
     """Build the final per-profile DataFrame mirroring the survey structure."""
     df = pd.DataFrame(aggregated)
-    df["MG_dummy"] = (df["group"] == "MG").astype(int)
+    df[GROUP_PREDICTOR] = (df["group"] == "MG").astype(int)
 
     # Verify every expected item column is present.
     for col in _all_item_columns():
@@ -91,4 +92,52 @@ def prepare_sem_dataset(aggregated):
             if len(sub):
                 print(f"  {group} {construct}: mean={sub.values.mean():.2f} "
                       f"sd={sub.values.std():.2f}")
+    return df
+
+def build_survey_dataset(path=config.SURVEY_CSV, grouping="mgnmg"):
+    """
+    Build the empirical SEM dataset from the raw survey CSV: numeric item
+    columns + FE (1=experienced, 0=not) + INS (Q27 insurance intention) +
+    group + MG_dummy.
+
+    grouping:
+      "mgnmg"  (default) ??group = MG/NMG from config.GROUP_COLUMN; MG_dummy
+                 = (group=="MG").  Byte-for-byte identical to the original.
+      "tenure" ??PARALLEL analysis. group = RENTER/OWNER from Q5
+                 (config.tenure_group: 1->RENTER, {2,3}->OWNER, 4/NaN dropped),
+                 and the H1-H3 group dummy column (still named GROUP_PREDICTOR
+                 == "MG_dummy" so the model spec + downstream readers are
+                 unchanged) is REPOINTED to a RENTER indicator (renter=1).
+                 Leaving the dummy constant collapses the POOLED fit.
+    """
+    df = pd.read_csv(path, dtype=str).iloc[1:].reset_index(drop=True)
+    cols = _used_item_columns()
+    out = df[cols].apply(pd.to_numeric, errors="coerce")
+    # FE: survey Q14 coded 2=Yes(flooded), 1=No -> 1 / 0. VERIFIED against the
+    # published SM + skip-logic (only Q14==2 answered the flood follow-ups);
+    # the old (fe == YESNO_YES==1) coding was INVERTED. Use config.FE_YES.
+    fe = pd.to_numeric(df[config.FE_COLUMN], errors="coerce")
+    out["FE"] = (fe == config.FE_YES).astype(float)
+    # INS: H11-H13 outcome = survey Q27 purchase intention (1-5)
+    out[INSURANCE] = pd.to_numeric(df[config.INSURANCE_SURVEY_COL], errors="coerce")
+    if grouping == "tenure":
+        # RENTER/OWNER from Q5; drop 4 ("other") + NaN. The H1-H3 dummy
+        # (GROUP_PREDICTOR column) is repointed to renter=1 (CRITICAL: a
+        # constant dummy makes the POOLED fit singular).
+        out["group"] = config.tenure_group(df[config.TENURE_COLUMN]).values
+        # Drop non-{RENTER,OWNER} rows (Q5==4 / blanks) FIRST so the dummy is
+        # computed only on retained rows (avoids an NA->int cast on dropped rows).
+        out = out[out["group"].isin(config.TENURE_GROUPS)].reset_index(drop=True)
+        out[GROUP_PREDICTOR] = (out["group"] == config.TENURE_DUMMY_GROUP).astype(int)
+    else:
+        grp = pd.to_numeric(df[config.GROUP_COLUMN], errors="coerce")
+        out["group"] = np.where(grp == config.MG_VALUE, "MG", "NMG")
+        out[GROUP_PREDICTOR] = (out["group"] == "MG").astype(int)
+    return out.dropna(subset=cols + ["FE", INSURANCE]).reset_index(drop=True)
+
+def load_llm_dataset(path):
+    """LLM SEM dataset; map the action_insurance intention to INS."""
+    df = pd.read_csv(path)
+    if INSURANCE not in df.columns and config.INSURANCE_LLM_COL in df.columns:
+        df[INSURANCE] = df[config.INSURANCE_LLM_COL]
     return df
