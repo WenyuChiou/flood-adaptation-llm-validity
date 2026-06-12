@@ -11,17 +11,24 @@ from floodllm.paths import ROOT
 OUT_PATH = ROOT / "outputs" / "paper_tables" / "T4.3_structure.txt"
 
 
+def _star(p_value):
+    return "***" if p_value < .001 else "**" if p_value < .01 else "*" if p_value < .05 else ""
+
+
 def render(arm="nothink"):
     stats = compute_structure(arm)
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
     out = io.StringIO()
-    print(f"Table: structural betas, human (n={human_n}) vs AI score-only (n={ai_n}); "
-          "FULL 9-path model", file=out)
-    print("%-10s %10s %10s %10s" % ("path", "human b", "AI b", "gap"), file=out)
+    print(f"Table: structural betas (Figure3 9-path model SC/PA->TP/CP/SP->FI), "
+          f"human (n={human_n}) vs AI score-only (n={ai_n}).", file=out)
+    print("significance on the standardized path: *** p<.001  ** p<.01  * p<.05  (blank = n.s.)",
+          file=out)
+    print("%-10s %12s %12s %10s" % ("path", "human b", "AI b", "gap"), file=out)
     for row in stats.itertuples(index=False):
-        print("%-10s %+10.2f %+10.2f %+10.2f"
-              % (row.path, row.human_beta, row.ai_beta, row.gap), file=out)
+        human = f"{row.human_beta:+.2f}{_star(row.human_p)}"
+        ai = f"{row.ai_beta:+.2f}{_star(row.ai_p)}"
+        print("%-10s %12s %12s %+10.2f" % (row.path, human, ai, row.gap), file=out)
     return out.getvalue()
 
 

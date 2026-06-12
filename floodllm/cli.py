@@ -13,7 +13,7 @@ from . import config, paths
 
 
 PAPER_ARM_ORDER = ("think", "nothink")
-ANALYSIS_ORDER = ("sem", "reliability", "invariance", "determinism", "sc_check", "fidelity")
+ANALYSIS_ORDER = ("reliability", "invariance", "determinism", "sc_check", "fidelity")
 ANALYSIS_MODULES = {
     "invariance": "floodllm.analysis.invariance",
     "determinism": "floodllm.analysis.determinism",
@@ -135,30 +135,7 @@ def _build_dataset(arm, run_id=1):
     print(f"[run-averaged] arm={arm} n={len(sem_df)} -> {_display_path(out)}")
 
 
-def _run_sem(arm):
-    from . import config
-    from .datasets import build_survey_dataset, load_llm_dataset
-    from .sem import _save, fit_sem
-
-    cfg = paths.ARMS[arm]
-    out_dir = paths.ROOT / config.OUTPUT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    print("[sem] survey")
-    survey = build_survey_dataset(grouping="mgnmg")
-    survey_paths = fit_sem(survey, "survey", groups=config.GROUPS)
-    _save(survey_paths, str(out_dir / "sem_paths_survey.csv"))
-
-    label = cfg.get("singlerun_tag", arm)
-    print(f"[sem] arm={arm} label={label}")
-    llm = load_llm_dataset(_abs_path(cfg["runavg_csv"]))
-    llm_paths = fit_sem(llm, label, groups=config.GROUPS)
-    _save(llm_paths, str(out_dir / f"sem_paths_{label}.csv"))
-
-
 def _run_analysis(name, arm):
-    if name == "sem":
-        return _run_sem(arm)
     if name == "reliability":
         return _run_reliability_table(write_table=False)
     module_name = ANALYSIS_MODULES[name]

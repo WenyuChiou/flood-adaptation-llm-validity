@@ -6,7 +6,6 @@ SEM data through floodllm.paths.ARMS.
 """
 
 import argparse
-import os
 
 import numpy as np
 import pandas as pd
@@ -14,7 +13,7 @@ from scipy.stats import norm
 
 from floodllm import config
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
-from floodllm.paths import ARMS, ROOT
+from floodllm.paths import ARMS
 
 CONS = ["SC", "PA", "TP", "CP", "SP"]
 NB = 2000
@@ -46,12 +45,6 @@ def cohend(a, b):
     return (b.mean() - a.mean()) / sp if sp > 0 else 0.0
 
 
-def struc(path):
-    d = pd.read_csv(path)
-    d = d[(d["kind"] == "structural") & (d["group"] == "POOLED")]
-    return d[~d["path"].str.contains("MG_dummy")]
-
-
 def se_from(est, p):
     p = max(min(float(p), 1 - 1e-12), 1e-12)
     z = abs(norm.ppf(p / 2))
@@ -62,23 +55,10 @@ def dg(hN, hM, lN, lM):
     return (lM.mean() - hM.mean()) - (lN.mean() - hN.mean())
 
 
-def _paths_for_arm(arm):
-    tag = ARMS[arm]["singlerun_tag"]
-    candidates = [
-        str(ROOT / "outputs" / f"sem_paths_{tag}.csv"),
-        str(ROOT / "outputs" / f"sem_paths_{tag.replace('nt', '')}.csv"),
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            return path
-    return candidates[0]
-
-
-def main(arm="nothink", llm=None, paths=None, label=None):
+def main(arm="nothink", llm=None):
     cfg = ARMS[arm]
     llm = llm or cfg["runavg_csv"]
-    paths = paths or _paths_for_arm(arm)
-    label = label or cfg["singlerun_tag"]
+    label = cfg["singlerun_tag"]
     rng = np.random.RandomState(7)
 
     h = build_survey_dataset(grouping="mgnmg")
@@ -129,26 +109,32 @@ def main(arm="nothink", llm=None, paths=None, label=None):
     print("=" * 80)
     print("C. STRUCTURE (L4) - delta-beta = AI-human (analytic CI), SESOI +/-%.2f" % SESOI_DB)
     print("=" * 80)
-    H = struc(str(ROOT / "outputs" / "sem_paths_survey.csv"))
-    E = struc(paths)
-    m = H[["path", "est_std", "p_value"]].merge(
-        E[["path", "est_std", "p_value"]],
-        on="path",
-        suffixes=("_h", "_e"),
-    ).dropna()
+    # Figure3 model (single source of truth): the 9-path SC/PA->TP/CP/SP->FI standardized
+    # betas + p come from the SAME provider the structure figure/T4.3 use -- no more FE/
+    # MG_dummy sem_paths CSVs, so the verdicts cannot drift from the figure again.
+    # Lazy import: keeps fidelity's module import light (compute_structure pulls semopy)
+    # and avoids import-order coupling with stats_providers.
+    from floodllm.analysis.stats_providers import compute_structure
+    st = compute_structure(arm)
     rows = []
-    for _, r in m.iterrows():
-        sed = np.sqrt(se_from(r["est_std_h"], r["p_value_h"]) ** 2 + se_from(r["est_std_e"], r["p_value_e"]) ** 2)
-        db = r["est_std_e"] - r["est_std_h"]
+    for r in st.itertuples(index=False):
+        if np.isnan(r.human_beta) or np.isnan(r.ai_beta):
+            # a path the pooled model failed to estimate: surface it loudly, never as a
+            # silent nan delta-beta. (Not reachable with the current 9-path model.)
+            rows.append((r.path, r.human_beta, r.ai_beta, float("nan"),
+                         float("nan"), float("nan"), "MISSING(not estimated)"))
+            continue
+        sed = np.sqrt(se_from(r.human_beta, r.human_p) ** 2 + se_from(r.ai_beta, r.ai_p) ** 2)
+        db = r.ai_beta - r.human_beta
         lo, hi = db - 1.96 * sed, db + 1.96 * sed
         v = cls_sym(lo, hi, SESOI_DB)
-        if v == "DIFFERENT" and r["est_std_h"] * r["est_std_e"] < 0:
+        if v == "DIFFERENT" and r.human_beta * r.ai_beta < 0:
             v = "DIFFERENT(reversed)"
-        rows.append((r["path"], r["est_std_h"], r["est_std_e"], db, lo, hi, v))
+        rows.append((r.path, r.human_beta, r.ai_beta, db, lo, hi, v))
     rows.sort(key=lambda x: -abs(x[3]))
-    print(f"{'path':10}{'b_h':>7}{'b_e':>7}{'db':>7}{'lo':>7}{'hi':>7}  verdict")
+    print(f"{'path':12}{'b_h':>7}{'b_e':>7}{'db':>7}{'lo':>7}{'hi':>7}  verdict")
     for p, bh, be, db, lo, hi, v in rows:
-        print(f"{p:10}{bh:7.2f}{be:7.2f}{db:7.2f}{lo:7.2f}{hi:7.2f}  {v}")
+        print(f"{p:12}{bh:7.2f}{be:7.2f}{db:7.2f}{lo:7.2f}{hi:7.2f}  {v}")
 
     print()
     print("=" * 80)
@@ -181,7 +167,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=sorted(ARMS), default="nothink")
     ap.add_argument("--llm", default=None)
-    ap.add_argument("--paths", default=None)
-    ap.add_argument("--label", default=None)
     args = ap.parse_args()
-    main(arm=args.arm, llm=args.llm, paths=args.paths, label=args.label)
+    main(arm=args.arm, llm=args.llm)

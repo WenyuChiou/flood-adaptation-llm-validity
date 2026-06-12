@@ -28,7 +28,11 @@ PATHS = STRUCTURE_PATHS
 LAB = STRUCTURE_LAB
 # P-numbers match the human theoretical model (figures_source/Figure3_human_model.png) P1-P9
 PNUM = STRUCTURE_PNUM
-fit_betas = fit_structure_betas
+def fit_betas(df):
+    """Back-compat (betas, n) view of fit_structure_betas for the repro test +
+    _capture_repro; the third return (per-path p) is consumed only by compute_structure."""
+    betas, _pvals, n = fit_structure_betas(df)
+    return betas, n
 
 
 def main(arm="nothink"):

@@ -155,11 +155,18 @@ def fit_structure_betas(df):
     inspected = model.inspect(std_est=True)
     std_col = next(c for c in ["Est. Std", "Estimate Std", "est_std"] if c in inspected.columns)
     inspected["_std"] = pd.to_numeric(inspected[std_col], errors="coerce")
-    out = {}
+    inspected["_p"] = pd.to_numeric(inspected.get("p-value", np.nan), errors="coerce")
+    out, pvals = {}, {}
     for iv, dv in STRUCTURE_PATHS:
         row = inspected[(inspected["op"] == "~") & (inspected["lval"] == dv) & (inspected["rval"] == iv)]
-        out[(iv, dv)] = float(row["_std"].iloc[0]) if len(row) else np.nan
-    return out, len(sub)
+        if len(row):
+            out[(iv, dv)] = float(row["_std"].iloc[0])
+            pv = row["_p"].iloc[0]
+            pvals[(iv, dv)] = 1.0 if pd.isna(pv) else float(pv)
+        else:
+            out[(iv, dv)] = np.nan
+            pvals[(iv, dv)] = 1.0
+    return out, pvals, len(sub)
 
 
 def compute_structure(arm):
@@ -167,8 +174,8 @@ def compute_structure(arm):
     cfg = ARMS[arm]
     human = build_survey_dataset(grouping="mgnmg")
     ai = load_llm_dataset(cfg["runavg_csv"])
-    human_betas, human_n = fit_structure_betas(human)
-    ai_betas, ai_n = fit_structure_betas(ai)
+    human_betas, human_pvals, human_n = fit_structure_betas(human)
+    ai_betas, ai_pvals, ai_n = fit_structure_betas(ai)
 
     rows = []
     for iv, dv in STRUCTURE_PATHS:
@@ -180,7 +187,9 @@ def compute_structure(arm):
             "dv": dv,
             "path": f"{iv}->{STRUCTURE_LAB.get(dv, dv)}",
             "human_beta": human_beta,
+            "human_p": human_pvals[(iv, dv)],
             "ai_beta": ai_beta,
+            "ai_p": ai_pvals[(iv, dv)],
             "gap": ai_beta - human_beta,
             "human_n": human_n,
             "ai_n": ai_n,
