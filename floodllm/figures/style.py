@@ -88,15 +88,14 @@ def mark_preliminary(artists):
             pass
 
 
-def save(fig, stem, arm=None):
-    """Write <OUTDIR>/<stem>[_<arm>].pdf + .png. arm=None (the main-text default)
-    keeps the canonical tag-free filename; passing arm appends '_<arm>' (e.g. the
-    SI think-arm variant). Phase 1c figures pass arm; older call sites pass none."""
-    suffix = f"_{arm}" if arm else ""
+def save(fig, stem):
+    """Write <OUTDIR>/<stem>.pdf + .png. The caller owns the arm/tag suffix: main-text
+    figures pass a tag-free stem (e.g. "fig_measurement"); SI / tag-specific variants
+    pass an already-suffixed stem (e.g. f"fig_levels_spread_{tag}")."""
     os.makedirs(OUTDIR, exist_ok=True)
     for ext in ("pdf", "png"):
-        fig.savefig(os.path.join(OUTDIR, f"{stem}{suffix}.{ext}"))
-    print(f"WROTE {OUTDIR}/{stem}{suffix}.pdf + .png")
+        fig.savefig(os.path.join(OUTDIR, f"{stem}.{ext}"))
+    print(f"WROTE {OUTDIR}/{stem}.pdf + .png")
 
 
 def boot_stat(values, fn, nboot=2000, seed=0, lo=2.5, hi=97.5):
