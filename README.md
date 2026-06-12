@@ -16,7 +16,7 @@ Passaic River Basin (PRB, NJ/NY) household survey study. **This is a flood-adapt
 | Path | Contents |
 |---|---|
 | `*.py` (root) | Pipeline + analysis — **runs from repo root**. **OURS-new:** `pilot_diagnostics.py`, `path_hypothesis_check.py`, `cfa_fit.py`, `viz_distributions.py`, `viz_radar.py`. **OURS-rewritten:** `config.py`, `run_elicitation.py`, `sem_analysis.py`. **Advisor-origin (superseded / SI):** `alignment_metrics.py`, `variance_diagnostic.py`, `cross_model_summary.py`, `build_findings_docx.py`, `extract_reasons.py`. **Unchanged:** `llm_backends.py`. Provenance → `CODE_PROVENANCE.md` |
-| `processed_data_value_EY.csv`, `*.xlsx` | Survey data (`config.SURVEY_CSV`) |
+| `data/survey/processed_data_value_EY.csv`, `*.xlsx` | Survey data (`config.SURVEY_CSV`; repo-root fallback) |
 | `tests/` | Regression tests (`test_elicitation_redesign.py`, 14 passing) |
 | `outputs/` | **OUR results only** (this session): corrected `sem_paths_survey.csv`, gemma3:4b / llama3 Western pilots, `fig_distributions.png`, `fig_radar_*.png` |
 | `analysis/` | **Our analysis + the new paper scope** (read order below) + `source_extracts/` |
@@ -43,8 +43,10 @@ pip install -r requirements.txt          # core: numpy / pandas / scipy / semopy
 ```
 **Data & secrets (not committed, see `.gitignore`):** the survey microdata
 (`processed_data_value_EY.csv`, `*.xlsx`) is git-ignored for household privacy — place it at
-the repo root before running Arm 1 (available on request). API keys: set the `ANTHROPIC_API_KEY`
-environment variable; never commit a key file.
+`data/survey/` before running Arm 1 (the repo root is still accepted as a fallback; available on
+request). The frozen LLM checkpoints live under `data/elicited/fiwg12bD3/` and are hash-pinned by
+`data/elicited/fiwg12bD3/FROZEN.sha256` (verify with `python -m floodllm verify-frozen`). API keys:
+set the `ANTHROPIC_API_KEY` environment variable; never commit a key file.
 
 ## Reproduce
 ```powershell

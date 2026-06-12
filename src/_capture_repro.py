@@ -15,8 +15,11 @@ from sem_analysis import build_survey_dataset, load_llm_dataset
 import reliability_table as RT
 import fig_structure_full as FS
 
-THINK_CP = "outputs/llm_checkpoint_fiwg12bD3_itemwise.jsonl"
-NT_CP = "outputs/llm_checkpoint_fiwg12bD3_itemwise_nothink.jsonl"
+# Route through the single source of truth so a re-run regenerates the SAME
+# FROZEN.sha256 the package actually reads (data/ canonical, outputs/ fallback).
+from floodllm.paths import ARMS as _ARMS
+THINK_CP = _ARMS["think"]["checkpoint"]
+NT_CP = _ARMS["nothink"]["checkpoint"]
 SURVEY = config.SURVEY_CSV
 
 

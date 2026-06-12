@@ -65,13 +65,18 @@ def test_figures_dry_run_resolves_nothink_inputs():
     assert proc.returncode == 0, proc.stderr
     assert "llm_sem_data_fiwg12bD3_itemwise_nothink.csv" in proc.stdout
     assert "llm_sem_data_fiwg12bD3nt_itemwise.csv" in proc.stdout
+    # survey input must resolve to the canonical data/ location (guards against
+    # config.SURVEY_CSV regressing to the bare repo-root filename).
+    assert "data/survey/processed_data_value_EY.csv" in proc.stdout
 
 
 def test_verify_frozen_exits_zero_when_hashes_match():
     _require_frozen_data()
     proc = _run("verify-frozen")
     assert proc.returncode == 0, proc.stderr
-    assert "[OK] outputs/llm_checkpoint_fiwg12bD3_itemwise.jsonl" in proc.stdout
+    # basename, not full path: stays valid whether the frozen input lives under
+    # outputs/ (legacy) or data/elicited/ (Phase 5 canonical location).
+    assert "[OK]" in proc.stdout and "llm_checkpoint_fiwg12bD3_itemwise.jsonl" in proc.stdout
 
 
 def test_elicit_refuses_frozen_arm_before_mock_smoke():

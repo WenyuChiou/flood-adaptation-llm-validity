@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from floodllm import config
+from floodllm import config, paths
 
 CONS = ["SC", "PA", "TP", "CP", "SP"]
 FULL = {
@@ -17,7 +17,7 @@ FULL = {
 }
 ITEMS = {c: config.CONSTRUCT_ITEMS[c] for c in CONS}
 ALL_ITEMS = [i for c in CONS for i in ITEMS[c]]
-AI_CP = "outputs/llm_checkpoint_fiwg12bD3_itemwise_nothink.jsonl"  # score-only
+AI_CP = paths.ARMS["nothink"]["checkpoint"]  # score-only; single source of truth (data/ canonical, outputs/ fallback)
 
 
 def cronbach(M):

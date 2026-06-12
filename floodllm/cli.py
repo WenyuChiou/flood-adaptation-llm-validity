@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import paths
+from . import config, paths
 
 
 PAPER_ARM_ORDER = ("think", "nothink")
@@ -20,14 +20,15 @@ ANALYSIS_MODULES = {
     "sc_check": "floodllm.analysis.sc_check",
     "fidelity": "floodllm.analysis.fidelity",
 }
+_SURVEY = config.SURVEY_CSV  # resolves to data/survey/... when present, else legacy root path
 FIGURE_INPUTS = {
-    "measurement": ("processed_data_value_EY.csv", "checkpoint"),
-    "levels_spread": ("processed_data_value_EY.csv", "singlerun_csv"),
-    "structure": ("processed_data_value_EY.csv", "runavg_csv"),
-    "equity": ("processed_data_value_EY.csv", "singlerun_csv", "runavg_csv"),
+    "measurement": (_SURVEY, "checkpoint"),
+    "levels_spread": (_SURVEY, "singlerun_csv"),
+    "structure": (_SURVEY, "runavg_csv"),
+    "equity": (_SURVEY, "singlerun_csv", "runavg_csv"),
     "prompt_design": (),
-    "attr_corr": ("processed_data_value_EY.csv", "singlerun_csv"),
-    "determinism": ("processed_data_value_EY.csv", "singlerun_csv"),
+    "attr_corr": (_SURVEY, "singlerun_csv"),
+    "determinism": (_SURVEY, "singlerun_csv"),
 }
 
 

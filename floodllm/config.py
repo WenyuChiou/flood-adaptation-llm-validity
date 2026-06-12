@@ -322,7 +322,17 @@ YESNO_YES = 1            # Q8 vehicle, Q14 flood, Q16 loss, Q41 housing>30%, etc
 YESNO_NO  = 2
 
 # ── DATA / OUTPUT PATHS ──────────────────────────────────────
-SURVEY_CSV = "processed_data_value_EY.csv"
+import os as _os
+# Prefer the canonical data/ frozen-input location (Phase 5); fall back to the
+# legacy repo-root path during the transition (originals kept until cleanup).
+# Stays repo-root-relative; consumers read it with the repo root as CWD.
+_SURVEY_NAME = "processed_data_value_EY.csv"
+_REPO_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+SURVEY_CSV = (
+    "data/survey/" + _SURVEY_NAME
+    if _os.path.exists(_os.path.join(_REPO_ROOT, "data", "survey", _SURVEY_NAME))
+    else _SURVEY_NAME
+)
 OUTPUT_DIR = "outputs"
 
 # ── ANTHROPIC (CLAUDE API) SETTINGS ──────────────────────────
