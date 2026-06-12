@@ -14,10 +14,12 @@ import os
 import sys
 
 import pandas as pd
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config                       # noqa: E402
 import run_elicitation as R         # noqa: E402
+from floodllm import paths as _paths  # noqa: E402
 
 
 # ── P0: measurement model is the published CFA-purified set ──────────
@@ -153,6 +155,39 @@ def test_profile_dropped_if_a_construct_never_parses():
     agg = R.aggregate_responses([_resp("MG", 0, 1, 0, drop="SP"),
                                  _resp("MG", 0, 2, 0, drop="SP")], n_runs=2)
     assert agg == []
+
+
+# ── frozen-arm elicitation guard (the rail that protects the pinned data) ──
+# run_experiment must refuse to elicit into a FROZEN checkpoint by BASENAME, for both
+# resume (overwrite=False) and --fresh (overwrite=True). The basename match matters: the
+# canonical path now lives in data/ while run_elicitation.py still builds an outputs/ literal,
+# so an absolute-path compare would silently miss and a resume on a deleted original would
+# restart from zero and overwrite frozen data (load_checkpoint treats missing == 'nothing done').
+# Derive the frozen basenames from the registry so the test auto-covers EVERY frozen arm
+# (think + nothink today, plus any future one) without hardcoding paths.
+_FROZEN_BASENAMES = sorted(
+    os.path.basename(a["checkpoint"]) for a in _paths.ARMS.values() if a.get("frozen"))
+
+
+@pytest.mark.parametrize("frozen_base", _FROZEN_BASENAMES)
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_run_experiment_refuses_frozen_checkpoint_by_basename(frozen_base, overwrite):
+    # A re-elicitation driver builds an outputs/ literal (different dir, SAME basename as the
+    # data/-canonical frozen arm). The guard must fire on the basename match, for resume + --fresh.
+    outputs_literal = "outputs/" + frozen_base
+    with pytest.raises(RuntimeError, match="FROZEN"):
+        # survey_df/backend are unused: the guard fires before any data access.
+        R.run_experiment(None, None, None, 1, checkpoint_path=outputs_literal, overwrite=overwrite)
+
+
+def test_run_experiment_allows_new_tag_checkpoint():
+    # A NEW tag (a future experiment) must NOT trip the frozen guard. It should get PAST the
+    # guard and fail later on the dummy survey_df, i.e. with a non-FROZEN error.
+    new_tag_literal = "outputs/llm_checkpoint_zzNEWTAG_itemwise.jsonl"
+    with pytest.raises(Exception) as exc:
+        R.run_experiment(None, None, None, 1, checkpoint_path=new_tag_literal,
+                         prompt_variant="itemwise", overwrite=False)
+    assert "FROZEN" not in str(exc.value)
 
 
 # ── MEASUREMENT contract: itemwise 'ITEM n | [think: ...] | score: N' ──

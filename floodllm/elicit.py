@@ -104,17 +104,23 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
 
 def run_experiment(survey_df, backend, cap, n_runs, seed=42,
                    checkpoint_path=None, prompt_variant="itemwise", overwrite=False):
-    if overwrite and checkpoint_path:
-        checkpoint_abs = os.path.normcase(os.path.abspath(checkpoint_path))
+    # Frozen-arm protection, applied to BOTH resume and --fresh. Compare BASENAMES, not
+    # absolute paths: paths.ARMS[*]['checkpoint'] resolves to the canonical data/ location,
+    # while re-elicitation drivers (run_elicitation.py) still build an outputs/ literal, so
+    # an abspath compare silently misses. Without this, a resume targeting a deleted outputs/
+    # original would restart from zero and overwrite frozen data (load_checkpoint treats a
+    # missing file as 'nothing done yet'). Fail loud here, before any checkpoint write.
+    if checkpoint_path:
+        cp_base = os.path.basename(os.path.normcase(checkpoint_path))
         for arm_name, arm in paths.ARMS.items():
-            if not arm.get("frozen"):
-                continue
-            frozen_abs = os.path.normcase(os.path.abspath(
-                os.path.join(paths.ROOT, arm["checkpoint"])))
-            if checkpoint_abs == frozen_abs:
+            if arm.get("frozen") and os.path.basename(
+                    os.path.normcase(arm["checkpoint"])) == cp_base:
                 raise RuntimeError(
-                    f"Refusing to overwrite frozen elicitation checkpoint "
-                    f"for arm {arm_name}: {checkpoint_path}")
+                    f"Refusing to elicit into the FROZEN '{arm_name}' checkpoint "
+                    f"({checkpoint_path}). The fiwg12bD3 run is complete and pinned by "
+                    f"data/elicited/fiwg12bD3/FROZEN.sha256; eliciting here (resume OR "
+                    f"--fresh) would overwrite frozen data. Use a NEW --tag for additional "
+                    f"experiments.")
     if overwrite and checkpoint_path and os.path.exists(checkpoint_path):
         os.remove(checkpoint_path)
         print(f"[fresh] removed existing checkpoint {checkpoint_path}")
