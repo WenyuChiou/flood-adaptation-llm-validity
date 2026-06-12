@@ -21,7 +21,6 @@ from floodllm.analysis.stats_providers import (
     EQUITY_NUM,
     EQUITY_PATHS,
     FI,
-    STRUCTURE_DESC,
     STRUCTURE_ITEMS,
     compute_equity,
     fit_equity_betas,
@@ -37,7 +36,6 @@ NAME_MAP = EQUITY_NAME_MAP
 SPREAD_CSV = ARMS["nothink"]["singlerun_csv"]  # single run (design lock)
 SEM_CSV = ARMS["nothink"]["runavg_csv"]        # run-averaged SEM input
 M = STRUCTURE_ITEMS
-DESC = STRUCTURE_DESC
 PATHS = EQUITY_PATHS
 NUM = EQUITY_NUM
 DVLAB = {"TP": "to TP", "CP": "to CP", "SP": "to SP", FI: "to FI"}

@@ -45,37 +45,63 @@ INCOH_THRESH = 0.60
 
 FI = INSURANCE
 STRUCTURE_ITEMS = {c: config.CONSTRUCT_ITEMS[c] for c in CONS}
-STRUCTURE_DESC = "\n".join(f"{c} =~ {' + '.join(STRUCTURE_ITEMS[c])}" for c in CONS) + f"""
-TP ~ SC + PA
-CP ~ SC + PA
-SP ~ SC + PA
-{FI} ~ TP + CP + SP"""
-STRUCTURE_PATHS = [
-    ("SC", "TP"),
-    ("PA", "TP"),
-    ("SC", "CP"),
-    ("PA", "CP"),
-    ("SC", "SP"),
-    ("PA", "SP"),
-    ("TP", FI),
-    ("CP", FI),
-    ("SP", FI),
-]
-STRUCTURE_PNUM = {path: i + 1 for i, path in enumerate(STRUCTURE_PATHS)}
 STRUCTURE_LAB = {FI: "FI"}
+_MEASUREMENT_DESC = "\n".join(f"{c} =~ {' + '.join(STRUCTURE_ITEMS[c])}" for c in CONS)
+_DV_ORDER = ["TP", "CP", "SP", FI]
 
-EQUITY_PATHS = [
-    ("TP~SC", "social capital -> TP"),
-    ("TP~PA", "place attachment -> TP"),
-    ("CP~SC", "social capital -> CP"),
-    ("CP~PA", "place attachment -> CP"),
-    ("SP~SC", "social capital -> SP"),
-    ("SP~PA", "place attachment -> SP"),
-    (f"{FI}~TP", "TP -> FI"),
-    (f"{FI}~CP", "CP -> FI"),
-    (f"{FI}~SP", "SP -> FI"),
+# Two structural models on the ONE clean lineage (advisor comparison): the main Figure3 model and
+# the FE-augmented variant. figure3 keeps P1-P9; fe appends FE->TP/CP/SP as P10-P12, so every shared
+# path keeps its number across models. FE is an OBSERVED antecedent (no measurement model).
+_FIGURE3_PATHS = [
+    ("SC", "TP"), ("PA", "TP"), ("SC", "CP"), ("PA", "CP"),
+    ("SC", "SP"), ("PA", "SP"), ("TP", FI), ("CP", FI), ("SP", FI),
 ]
+_FE_PATHS = _FIGURE3_PATHS + [("FE", "TP"), ("FE", "CP"), ("FE", "SP")]
+
+
+def _build_desc(struct_paths):
+    by_dv = {}
+    for iv, dv in struct_paths:
+        by_dv.setdefault(dv, []).append(iv)
+    struct = "\n".join(f"{dv} ~ {' + '.join(by_dv[dv])}" for dv in _DV_ORDER if dv in by_dv)
+    return _MEASUREMENT_DESC + "\n" + struct
+
+
+def _equity_label(iv, dv):
+    iv_disp = CONSTRUCT_FULL.get(iv, iv) if iv in ("SC", "PA", "FE") else iv
+    return f"{iv_disp} -> {'FI' if dv == FI else dv}"
+
+
+def _model_spec(struct_paths):
+    return {
+        "paths": list(struct_paths),
+        "desc": _build_desc(struct_paths),
+        "pnum": {path: i + 1 for i, path in enumerate(struct_paths)},
+        "equity_paths": [(f"{dv}~{iv}", _equity_label(iv, dv)) for iv, dv in struct_paths],
+    }
+
+
+STRUCTURE_MODELS = {
+    "figure3": _model_spec(_FIGURE3_PATHS),
+    "fe": _model_spec(_FE_PATHS),
+}
+
+# Back-compat aliases (default model = figure3). Existing imports keep working byte-identically;
+# _build_desc(figure3) reproduces the previous STRUCTURE_DESC exactly, so pinned betas do not move.
+STRUCTURE_PATHS = STRUCTURE_MODELS["figure3"]["paths"]
+STRUCTURE_DESC = STRUCTURE_MODELS["figure3"]["desc"]
+STRUCTURE_PNUM = STRUCTURE_MODELS["figure3"]["pnum"]
+EQUITY_PATHS = STRUCTURE_MODELS["figure3"]["equity_paths"]
 EQUITY_NUM = {k: i + 1 for i, (k, _label) in enumerate(EQUITY_PATHS)}
+
+
+def _fit_columns(model, df):
+    """SEM fit columns for a model: all measurement items + FI, plus the observed FE column
+    when the model has any FE path. Filtered to columns actually present in df."""
+    cols = sum(STRUCTURE_ITEMS.values(), []) + [FI]
+    if any("FE" in (iv, dv) for iv, dv in STRUCTURE_MODELS[model]["paths"]):
+        cols = cols + ["FE"]
+    return [c for c in cols if c in df.columns]
 
 
 def _boot_ratio(num_vals, den_vals, fn, nboot=2000, seed=0, lo=2.5, hi=97.5):
@@ -144,20 +170,21 @@ def compute_levels_spread(arm):
     return pd.DataFrame(rows)
 
 
-def fit_structure_betas(df):
-    """Fit the full 9-path model used by the structure figure."""
+def fit_structure_betas(df, model="figure3"):
+    """Fit a structural model (default = Figure3 9-path) and return standardized betas + p."""
     from semopy import Model
 
-    items = sum(STRUCTURE_ITEMS.values(), []) + [FI]
-    sub = df.dropna(subset=[c for c in items if c in df.columns])
-    model = Model(STRUCTURE_DESC)
-    model.fit(sub[[c for c in items if c in df.columns]], options={"ftol": 1e-12, "maxiter": 20000})
-    inspected = model.inspect(std_est=True)
+    spec = STRUCTURE_MODELS[model]
+    fit_cols = _fit_columns(model, df)
+    sub = df.dropna(subset=fit_cols)
+    fitted = Model(spec["desc"])
+    fitted.fit(sub[fit_cols], options={"ftol": 1e-12, "maxiter": 20000})
+    inspected = fitted.inspect(std_est=True)
     std_col = next(c for c in ["Est. Std", "Estimate Std", "est_std"] if c in inspected.columns)
     inspected["_std"] = pd.to_numeric(inspected[std_col], errors="coerce")
     inspected["_p"] = pd.to_numeric(inspected.get("p-value", np.nan), errors="coerce")
     out, pvals = {}, {}
-    for iv, dv in STRUCTURE_PATHS:
+    for iv, dv in spec["paths"]:
         row = inspected[(inspected["op"] == "~") & (inspected["lval"] == dv) & (inspected["rval"] == iv)]
         if len(row):
             out[(iv, dv)] = float(row["_std"].iloc[0])
@@ -169,20 +196,21 @@ def fit_structure_betas(df):
     return out, pvals, len(sub)
 
 
-def compute_structure(arm):
-    """Return full 9-path human and AI standardized betas."""
+def compute_structure(arm, model="figure3"):
+    """Return human and AI standardized betas for a structural model (default Figure3 9-path)."""
+    spec = STRUCTURE_MODELS[model]
     cfg = ARMS[arm]
     human = build_survey_dataset(grouping="mgnmg")
     ai = load_llm_dataset(cfg["runavg_csv"])
-    human_betas, human_pvals, human_n = fit_structure_betas(human)
-    ai_betas, ai_pvals, ai_n = fit_structure_betas(ai)
+    human_betas, human_pvals, human_n = fit_structure_betas(human, model)
+    ai_betas, ai_pvals, ai_n = fit_structure_betas(ai, model)
 
     rows = []
-    for iv, dv in STRUCTURE_PATHS:
+    for iv, dv in spec["paths"]:
         human_beta = human_betas[(iv, dv)]
         ai_beta = ai_betas[(iv, dv)]
         rows.append({
-            "path_num": STRUCTURE_PNUM[(iv, dv)],
+            "path_num": spec["pnum"][(iv, dv)],
             "iv": iv,
             "dv": dv,
             "path": f"{iv}->{STRUCTURE_LAB.get(dv, dv)}",
@@ -197,25 +225,26 @@ def compute_structure(arm):
     return pd.DataFrame(rows)
 
 
-def fit_equity_betas(df, group):
-    """Fit the per-group 9-path model used by the equity figure."""
+def fit_equity_betas(df, group, model="figure3"):
+    """Fit the per-group structural model (default Figure3 9-path) for one stratum."""
     from semopy import Model
 
+    spec = STRUCTURE_MODELS[model]
     sub = df if group == "POOLED" else df[df["group"] == group]
-    items = sum(STRUCTURE_ITEMS.values(), []) + [FI]
-    sub = sub.dropna(subset=[c for c in items if c in df.columns])
+    fit_cols = _fit_columns(model, df)
+    sub = sub.dropna(subset=fit_cols)
     out = {}
     try:
-        model = Model(STRUCTURE_DESC)
-        model.fit(sub[[c for c in items if c in df.columns]])
-        inspected = model.inspect(std_est=True)
+        fitted = Model(spec["desc"])
+        fitted.fit(sub[fit_cols])
+        inspected = fitted.inspect(std_est=True)
     except Exception as exc:  # noqa: BLE001
         print(f"  [warn] {group} fit failed: {exc}")
         return out, len(sub)
     std_col = next((c for c in ["Est. Std", "Estimate Std", "est_std"] if c in inspected.columns), None)
     inspected["_std"] = pd.to_numeric(inspected[std_col], errors="coerce")
     inspected["_p"] = pd.to_numeric(inspected.get("p-value", np.nan), errors="coerce")
-    for key, _label in EQUITY_PATHS:
+    for key, _label in spec["equity_paths"]:
         dv, iv = key.split("~")
         row = inspected[(inspected["op"] == "~") & (inspected["lval"] == dv) & (inspected["rval"] == iv)]
         if len(row):
@@ -225,8 +254,10 @@ def fit_equity_betas(df, group):
     return out, len(sub)
 
 
-def compute_equity(arm):
-    """Return within-group spread and structure rows for the equity figure/table."""
+def compute_equity(arm, model="figure3"):
+    """Return within-group spread (model-independent) and per-group structure rows (default Figure3)."""
+    spec = STRUCTURE_MODELS[model]
+    equity_num = {k: i + 1 for i, (k, _label) in enumerate(spec["equity_paths"])}
     cfg = ARMS[arm]
     tag = cfg["singlerun_tag"]
     human = build_survey_dataset(grouping="mgnmg")
@@ -263,9 +294,9 @@ def compute_equity(arm):
     human_n = {}
     ai_n = {}
     for group in ["MG", "NMG"]:
-        human_betas[group], human_n[group] = fit_equity_betas(human, group)
-        ai_betas[group], ai_n[group] = fit_equity_betas(ai_sem, group)
-        for key, label in EQUITY_PATHS:
+        human_betas[group], human_n[group] = fit_equity_betas(human, group, model)
+        ai_betas[group], ai_n[group] = fit_equity_betas(ai_sem, group, model)
+        for key, label in spec["equity_paths"]:
             hb, hp = human_betas[group].get(key, (np.nan, 1))
             ab, ap = ai_betas[group].get(key, (np.nan, 1))
             rows.append({
@@ -273,7 +304,7 @@ def compute_equity(arm):
                 "group": group,
                 "path_key": key,
                 "path_label": label,
-                "path_num": EQUITY_NUM[key],
+                "path_num": equity_num[key],
                 "model_name": model_name,
                 "tag": tag,
                 "human_beta": hb,
@@ -298,6 +329,7 @@ __all__ = [
     "STRUCTURE_DESC",
     "STRUCTURE_ITEMS",
     "STRUCTURE_LAB",
+    "STRUCTURE_MODELS",
     "STRUCTURE_PATHS",
     "STRUCTURE_PNUM",
     "compute_equity",

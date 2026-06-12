@@ -7,7 +7,6 @@ Run:  python src/fig_structure_full.py
 """
 from floodllm.analysis.stats_providers import (
     FI,
-    STRUCTURE_DESC,
     STRUCTURE_ITEMS,
     STRUCTURE_LAB,
     STRUCTURE_PATHS,
@@ -22,7 +21,6 @@ import matplotlib.pyplot as plt
 
 AI_CSV = ARMS["nothink"]["runavg_csv"]
 M = STRUCTURE_ITEMS
-DESC = STRUCTURE_DESC
 # (IV, DV, display) grouped by outcome
 PATHS = STRUCTURE_PATHS
 LAB = STRUCTURE_LAB

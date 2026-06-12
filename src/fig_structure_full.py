@@ -9,7 +9,7 @@ if __name__ == "__main__" and _os.environ.get("PYTHONHASHSEED") != "0":
     _os.environ["PYTHONHASHSEED"] = "0"
     _os.execv(_sys.executable, [_sys.executable] + _sys.argv)
 
-from floodllm.figures.structure import AI_CSV, DESC, FI, LAB, M, PATHS, PNUM, fit_betas, main
+from floodllm.figures.structure import AI_CSV, FI, LAB, M, PATHS, PNUM, fit_betas, main
 
 
 if __name__ == "__main__":
