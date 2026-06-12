@@ -1,0 +1,107 @@
+{
+  "_note": "Pinned 2026-06-12 from frozen fiwg12bD3 data. tests/test_reproducibility.py recomputes these via the project functions and asserts they are unchanged. metric order = [alpha, CR, AVE]. beta = standardized path coefficient.",
+  "n": {
+    "human": 937,
+    "ai_singlerun": 937
+  },
+  "reliability_alpha_cr_ave": {
+    "SC": {
+      "human": [
+        0.8871,
+        0.8881,
+        0.665
+      ],
+      "ai": [
+        0.7836,
+        0.8583,
+        0.6359
+      ]
+    },
+    "PA": {
+      "human": [
+        0.8966,
+        0.8992,
+        0.601
+      ],
+      "ai": [
+        0.8949,
+        0.8982,
+        0.5984
+      ]
+    },
+    "TP": {
+      "human": [
+        0.8848,
+        0.8856,
+        0.5645
+      ],
+      "ai": [
+        0.9529,
+        0.9536,
+        0.7769
+      ]
+    },
+    "CP": {
+      "human": [
+        0.7615,
+        0.7688,
+        0.4035
+      ],
+      "ai": [
+        0.6634,
+        0.6708,
+        0.4277
+      ]
+    },
+    "SP": {
+      "human": [
+        0.8031,
+        0.8034,
+        0.5769
+      ],
+      "ai": [
+        0.632,
+        0.6991,
+        0.5066
+      ]
+    }
+  },
+  "structure_beta": {
+    "SC->TP": {
+      "human": -0.307,
+      "ai": 0.0661
+    },
+    "PA->TP": {
+      "human": 0.3494,
+      "ai": -0.6253
+    },
+    "SC->CP": {
+      "human": -0.3051,
+      "ai": 0.0648
+    },
+    "PA->CP": {
+      "human": 0.4631,
+      "ai": -0.4574
+    },
+    "SC->SP": {
+      "human": -0.0881,
+      "ai": 0.2649
+    },
+    "PA->SP": {
+      "human": 0.485,
+      "ai": 0.5143
+    },
+    "TP->INS": {
+      "human": 0.289,
+      "ai": 0.6672
+    },
+    "CP->INS": {
+      "human": 0.0272,
+      "ai": -0.0152
+    },
+    "SP->INS": {
+      "human": 0.1411,
+      "ai": 0.7182
+    }
+  }
+}

@@ -1,0 +1,81 @@
+"""Reproducibility gate (Phase 0 of the floodllm refactor).
+
+Pins, against the FROZEN fiwg12bD3 elicitation data:
+  1. the SHA256 of the three frozen inputs (data integrity),
+  2. the §4.1 reliability numbers (alpha / CR / AVE, human + AI score-only),
+  3. the §4.3 structural betas (full 9-path, human + AI).
+
+The numbers are recomputed here via the project functions and asserted equal to
+tests/repro_expected.json. This MUST stay green through every refactor phase: as
+code moves into the floodllm package, update only the imports below — if any number
+changes, the refactor broke a published result. Pinned 2026-06-12.
+
+Skips cleanly when the frozen data is absent (e.g. a fresh clone — the checkpoints
+and survey CSV are gitignored), so the suite still passes without the data.
+"""
+import os
+import sys
+import json
+import hashlib
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+sys.path.insert(0, ROOT)
+
+FROZEN = os.path.join(ROOT, "data", "elicited", "fiwg12bD3", "FROZEN.sha256")
+EXP_PATH = os.path.join(ROOT, "tests", "repro_expected.json")
+
+# parse FROZEN.sha256 -> [(hash, relpath), ...]
+_frozen = []
+if os.path.exists(FROZEN):
+    for ln in open(FROZEN, encoding="utf-8"):
+        ln = ln.strip()
+        if ln:
+            h, p = ln.split(None, 1)
+            _frozen.append((h, p.strip()))
+
+_data_present = bool(_frozen) and all(os.path.exists(os.path.join(ROOT, p)) for _, p in _frozen)
+pytestmark = pytest.mark.skipif(
+    not _data_present, reason="frozen fiwg12bD3 data absent (gitignored); reproducibility gate skipped")
+
+EXP = json.load(open(EXP_PATH, encoding="utf-8")) if os.path.exists(EXP_PATH) else {}
+
+ATOL_RELIABILITY = 2e-3   # alpha/CR/AVE are deterministic formulas
+ATOL_BETA = 5e-3          # semopy ML estimates; tight enough to catch any real change
+
+
+def _sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def test_frozen_inputs_unchanged():
+    for h, p in _frozen:
+        assert _sha(os.path.join(ROOT, p)) == h, f"FROZEN input changed: {p}"
+
+
+def test_reliability_numbers_reproduce():
+    import reliability_table as RT
+    from sem_analysis import build_survey_dataset
+    hm, _ = RT.metrics(build_survey_dataset(grouping="mgnmg"))
+    am, _ = RT.metrics(RT.ai_df_run1(RT.AI_CP))
+    for c in RT.CONS:
+        exp = EXP["reliability_alpha_cr_ave"][c]
+        for i, name in enumerate(("alpha", "CR", "AVE")):
+            assert abs(hm[c][i] - exp["human"][i]) < ATOL_RELIABILITY, f"human {c} {name} drifted"
+            assert abs(am[c][i] - exp["ai"][i]) < ATOL_RELIABILITY, f"AI {c} {name} drifted"
+
+
+def test_structure_betas_reproduce():
+    import fig_structure_full as FS
+    from sem_analysis import build_survey_dataset, load_llm_dataset
+    hb, _ = FS.fit_betas(build_survey_dataset(grouping="mgnmg"))
+    ab, _ = FS.fit_betas(load_llm_dataset(FS.AI_CSV))
+    for iv, dv in FS.PATHS:
+        exp = EXP["structure_beta"][f"{iv}->{dv}"]
+        assert abs(hb[(iv, dv)] - exp["human"]) < ATOL_BETA, f"human {iv}->{dv} beta drifted"
+        assert abs(ab[(iv, dv)] - exp["ai"]) < ATOL_BETA, f"AI {iv}->{dv} beta drifted"
