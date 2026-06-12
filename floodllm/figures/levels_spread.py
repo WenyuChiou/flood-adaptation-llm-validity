@@ -19,6 +19,7 @@ from floodllm import config
 from floodllm.datasets import build_survey_dataset
 from floodllm.figures import style as F
 from floodllm.paths import ARMS
+from floodllm.reliability import alpha_for_construct as cron
 F.apply_style()
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
@@ -33,16 +34,6 @@ INCOH_THRESH = 0.60
 def comp(df, c):
     its = [i for i in config.CONSTRUCT_ITEMS[c] if i in df.columns]
     return df[its].mean(axis=1).dropna().values
-
-
-def cron(df, c):
-    its = [i for i in config.CONSTRUCT_ITEMS[c] if i in df.columns]
-    X = df[its].apply(pd.to_numeric, errors="coerce").dropna()
-    k = X.shape[1]
-    if k < 2 or X.shape[0] < 3:
-        return float("nan")
-    iv = X.var(0, ddof=1).sum(); tv = X.sum(1).var(ddof=1)
-    return (k / (k - 1)) * (1 - iv / tv) if tv else float("nan")
 
 
 def cohens_d(a, h):

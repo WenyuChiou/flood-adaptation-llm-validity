@@ -3,50 +3,14 @@ alpha on ONE representative run; run-averaging inflates alpha). Tests whether th
 sec-4.1 measurement finding (SC/SP do not cohere; PA/TP/CP do) survives removing the
 think channel. nothink is partial (MG full, NMG ~73%). Delete after run finishes.
 """
-import os, sys, json
+import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import io
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 import numpy as np, pandas as pd
 import config
+from floodllm.reliability import CONS, cronbach, items_run1
 from sem_analysis import build_survey_dataset
-
-CONS = ["SC", "PA", "TP", "CP", "SP"]
-
-
-def cronbach(M):
-    M = np.asarray(M, float)
-    if M.ndim != 2 or M.shape[0] < 5 or M.shape[1] < 2:
-        return np.nan
-    k = M.shape[1]
-    iv = M.var(axis=0, ddof=1).sum()
-    tv = M.sum(axis=1).var(ddof=1)
-    return np.nan if tv == 0 else (k / (k - 1)) * (1 - iv / tv)
-
-
-def items_run1(cp_path, run_id=1):
-    data = {c: {"ALL": [], "MG": [], "NMG": []} for c in CONS}
-    for line in open(cp_path, encoding="utf-8"):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            r = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if r.get("run_id") != run_id:
-            continue
-        g = r.get("group")
-        ratings = r.get("ratings", {})
-        for c in CONS:
-            got = ratings.get(c, {})
-            cols = config.CONSTRUCT_ITEMS[c]
-            if all(col in got for col in cols):
-                vec = [float(got[col]) for col in cols]
-                data[c]["ALL"].append(vec)
-                if g in ("MG", "NMG"):
-                    data[c][g].append(vec)
-    return data
 
 
 def alpha_table(data, label):

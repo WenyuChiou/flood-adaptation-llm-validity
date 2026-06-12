@@ -7,27 +7,17 @@ lock: run-averaging inflates alpha). Message: the AI reproduces 4 of 5 construct
 Run from repo root:  python src/fig_measurement.py
 """
 import json
-import numpy as np
 import pandas as pd
 from floodllm import config
 from floodllm.datasets import build_survey_dataset
 from floodllm.figures import style as figstyle
 from floodllm.figures.style import plt
 from floodllm.paths import ARMS
+from floodllm.reliability import cronbach
 
 CONS = ["SC", "PA", "TP", "CP", "SP"]
 AI_CHECKPOINT = ARMS["nothink"]["checkpoint"]   # score-only, back-compat constant
 THRESH = 0.60
-
-
-def cronbach(M):
-    M = np.asarray(M, float)
-    if M.ndim != 2 or M.shape[0] < 5 or M.shape[1] < 2:
-        return np.nan
-    k = M.shape[1]
-    iv = M.var(axis=0, ddof=1).sum()
-    tv = M.sum(axis=1).var(ddof=1)
-    return np.nan if tv == 0 else (k / (k - 1)) * (1 - iv / tv)
 
 
 def human_alpha():
