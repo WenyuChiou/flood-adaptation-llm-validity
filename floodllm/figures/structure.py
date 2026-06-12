@@ -5,55 +5,39 @@ Per path: standardized beta, human (dark) vs AI (open). Numbers -> companion tab
 
 Run:  python src/fig_structure_full.py
 """
-import numpy as np, pandas as pd
-from floodllm import config
-from floodllm.datasets import build_survey_dataset, load_llm_dataset
+from floodllm.analysis.stats_providers import (
+    FI,
+    STRUCTURE_DESC,
+    STRUCTURE_ITEMS,
+    STRUCTURE_LAB,
+    STRUCTURE_PATHS,
+    STRUCTURE_PNUM,
+    compute_structure,
+    fit_structure_betas,
+)
 from floodllm.figures import style as F
 from floodllm.paths import ARMS
-from floodllm.sem import INSURANCE
 F.apply_style()
 import matplotlib.pyplot as plt
-from semopy import Model
 
 AI_CSV = ARMS["nothink"]["runavg_csv"]
-FI = INSURANCE
-M = {c: config.CONSTRUCT_ITEMS[c] for c in ["SC", "PA", "TP", "CP", "SP"]}
-DESC = "\n".join(f"{c} =~ {' + '.join(M[c])}" for c in M) + f"""
-TP ~ SC + PA
-CP ~ SC + PA
-SP ~ SC + PA
-{FI} ~ TP + CP + SP"""
+M = STRUCTURE_ITEMS
+DESC = STRUCTURE_DESC
 # (IV, DV, display) grouped by outcome
-PATHS = [("SC", "TP"), ("PA", "TP"), ("SC", "CP"), ("PA", "CP"),
-         ("SC", "SP"), ("PA", "SP"), ("TP", FI), ("CP", FI), ("SP", FI)]
-LAB = {FI: "FI"}
+PATHS = STRUCTURE_PATHS
+LAB = STRUCTURE_LAB
 # P-numbers match the human theoretical model (figures_source/Figure3_human_model.png) P1-P9
-PNUM = {("SC", "TP"): 1, ("PA", "TP"): 2, ("SC", "CP"): 3, ("PA", "CP"): 4,
-        ("SC", "SP"): 5, ("PA", "SP"): 6, ("TP", FI): 7, ("CP", FI): 8, ("SP", FI): 9}
-
-
-def fit_betas(df):
-    items = sum(M.values(), []) + [FI]
-    sub = df.dropna(subset=[c for c in items if c in df.columns])
-    m = Model(DESC)
-    m.fit(sub[[c for c in items if c in df.columns]], options={"ftol": 1e-12, "maxiter": 20000})
-    ins = m.inspect(std_est=True)
-    sc = next(c for c in ["Est. Std", "Estimate Std", "est_std"] if c in ins.columns)
-    ins["_std"] = pd.to_numeric(ins[sc], errors="coerce")
-    out = {}
-    for iv, dv in PATHS:
-        r = ins[(ins["op"] == "~") & (ins["lval"] == dv) & (ins["rval"] == iv)]
-        out[(iv, dv)] = float(r["_std"].iloc[0]) if len(r) else np.nan
-    return out, len(sub)
+PNUM = STRUCTURE_PNUM
+fit_betas = fit_structure_betas
 
 
 def main(arm="nothink"):
     cfg = ARMS[arm]
-    H = build_survey_dataset(grouping="mgnmg")
-    ai_csv = cfg["runavg_csv"]
-    A = load_llm_dataset(ai_csv)
-    hb, hn = fit_betas(H)
-    ab, an = fit_betas(A)
+    stats = compute_structure(arm)
+    hb = {(row.iv, row.dv): row.human_beta for row in stats.itertuples(index=False)}
+    ab = {(row.iv, row.dv): row.ai_beta for row in stats.itertuples(index=False)}
+    hn = int(stats["human_n"].iloc[0])
+    an = int(stats["ai_n"].iloc[0])
 
     lim = (-0.80, 1.0)
     COL = {"TP": F.ccolor("TP"), "CP": F.ccolor("CP"), "SP": F.ccolor("SP"), FI: "#555555"}
@@ -96,9 +80,8 @@ def main(arm="nothink"):
 
     print(f"\nTable: structural betas, human (n={hn}) vs AI score-only (n={an}); FULL 9-path model")
     print("%-10s %10s %10s %10s" % ("path", "human b", "AI b", "gap"))
-    for iv, dv in PATHS:
-        h, a = hb[(iv, dv)], ab[(iv, dv)]
-        print("%-10s %+10.2f %+10.2f %+10.2f" % (f"{iv}->{LAB.get(dv, dv)}", h, a, a - h))
+    for row in stats.itertuples(index=False):
+        print("%-10s %+10.2f %+10.2f %+10.2f" % (row.path, row.human_beta, row.ai_beta, row.gap))
 
 
 if __name__ == "__main__":

@@ -15,34 +15,33 @@ Run:  python src/fig_equity.py
 """
 import sys
 import numpy as np, pandas as pd
-from floodllm import config
-from floodllm.datasets import build_survey_dataset, load_llm_dataset
+from floodllm.analysis.stats_providers import (
+    CONS,
+    EQUITY_NAME_MAP,
+    EQUITY_NUM,
+    EQUITY_PATHS,
+    FI,
+    STRUCTURE_DESC,
+    STRUCTURE_ITEMS,
+    compute_equity,
+    fit_equity_betas,
+)
 from floodllm.figures import style as F
 from floodllm.paths import ARMS
-from floodllm.sem import INSURANCE
 F.apply_style()
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from semopy import Model
 
-CONS = ["SC", "PA", "TP", "CP", "SP"]
-FI = INSURANCE
-NAME_MAP = {"fiwg12bD3nt": "gemma4:12b, score-only", "fiwg12bD3": "gemma4:12b"}
+NAME_MAP = EQUITY_NAME_MAP
 SPREAD_CSV = ARMS["nothink"]["singlerun_csv"]  # single run (design lock)
 SEM_CSV = ARMS["nothink"]["runavg_csv"]        # run-averaged SEM input
-M = {c: config.CONSTRUCT_ITEMS[c] for c in CONS}
-DESC = "\n".join(f"{c} =~ {' + '.join(M[c])}" for c in CONS) + f"""
-TP ~ SC + PA
-CP ~ SC + PA
-SP ~ SC + PA
-{FI} ~ TP + CP + SP"""
-PATHS = [("TP~SC", "social capital -> TP"), ("TP~PA", "place attachment -> TP"),
-         ("CP~SC", "social capital -> CP"), ("CP~PA", "place attachment -> CP"),
-         ("SP~SC", "social capital -> SP"), ("SP~PA", "place attachment -> SP"),
-         (f"{FI}~TP", "TP -> FI"), (f"{FI}~CP", "CP -> FI"), (f"{FI}~SP", "SP -> FI")]
-NUM = {k: i + 1 for i, (k, _) in enumerate(PATHS)}
+M = STRUCTURE_ITEMS
+DESC = STRUCTURE_DESC
+PATHS = EQUITY_PATHS
+NUM = EQUITY_NUM
 DVLAB = {"TP": "to TP", "CP": "to CP", "SP": "to SP", FI: "to FI"}
+fit_betas = fit_equity_betas
 
 
 def _ensure_utf8_stdout():
@@ -52,11 +51,6 @@ def _ensure_utf8_stdout():
 
 def star(p):
     return "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else ""
-
-
-def comp(df, c):
-    its = [i for i in M[c] if i in df.columns]
-    return df[its].apply(pd.to_numeric, errors="coerce").mean(axis=1).dropna().values
 
 
 def half(ax, data, pos, side, face, edge, dashed=False):
@@ -75,38 +69,13 @@ def half(ax, data, pos, side, face, edge, dashed=False):
     ax.hlines([med - sd, med + sd], xw - 0.05, xw + 0.05, color=edge, lw=1.0, zorder=6)
 
 
-def violins(ax, Hg, Ag):
-    for i, c in enumerate(CONS):
-        half(ax, comp(Hg, c), i, "left", "#CFCFCF", F.HUMAN["color"])
-        half(ax, comp(Ag, c), i, "right", "white", F.LLM["color"], dashed=True)
+def violins(ax, spread_rows):
+    for i, row in enumerate(spread_rows.itertuples(index=False)):
+        half(ax, row.human_values, i, "left", "#CFCFCF", F.HUMAN["color"])
+        half(ax, row.ai_values, i, "right", "white", F.LLM["color"], dashed=True)
     ax.set_xticks(range(len(CONS)))
     ax.set_xticklabels(["Social\ncapital", "Place\nattach.", "TP", "CP", "SP"], fontsize=6.8)
     ax.set_ylim(1, 5); ax.set_xlim(-0.7, len(CONS) - 0.3)
-
-
-def fit_betas(df, group):
-    sub = df if group == "POOLED" else df[df["group"] == group]
-    items = sum(M.values(), []) + [FI]
-    sub = sub.dropna(subset=[c for c in items if c in df.columns])
-    out = {}
-    try:
-        m = Model(DESC)
-        m.fit(sub[[c for c in items if c in df.columns]])
-        ins = m.inspect(std_est=True)
-    except Exception as e:                                      # noqa: BLE001
-        print(f"  [warn] {group} fit failed: {e}")
-        return out, len(sub)
-    sc = next((c for c in ["Est. Std", "Estimate Std", "est_std"] if c in ins.columns), None)
-    ins["_std"] = pd.to_numeric(ins[sc], errors="coerce")
-    ins["_p"] = pd.to_numeric(ins.get("p-value", np.nan), errors="coerce")
-    for k, _ in PATHS:
-        dv, iv = k.split("~")
-        r = ins[(ins["op"] == "~") & (ins["lval"] == dv) & (ins["rval"] == iv)]
-        if len(r):
-            b = float(r["_std"].iloc[0])
-            p = r["_p"].iloc[0]
-            out[k] = (b, 1.0 if pd.isna(p) else float(p))
-    return out, len(sub)
 
 
 def concord(ax, HB, AB, lim):
@@ -133,16 +102,28 @@ def concord(ax, HB, AB, lim):
 def main(arm="nothink"):
     _ensure_utf8_stdout()
     cfg = ARMS[arm]
-    tag = cfg["singlerun_tag"]
-    name = NAME_MAP.get(tag, tag)
-    H = build_survey_dataset(grouping="mgnmg")
-    Asp = pd.read_csv(cfg["singlerun_csv"])
-    Asem = load_llm_dataset(cfg["runavg_csv"])
-    NMAP = {g: int((H["group"] == g).sum()) for g in ["MG", "NMG"]}
+    stats = compute_equity(arm)
+    tag = stats["tag"].iloc[0]
+    name = stats["model_name"].iloc[0]
+    spread = stats[stats["section"] == "spread"]
+    structure = stats[stats["section"] == "structure"]
+    NMAP = {g: int(spread[spread["group"] == g]["human_n"].iloc[0]) for g in ["MG", "NMG"]}
 
-    HB = {g: fit_betas(H, g)[0] for g in ["MG", "NMG"]}
-    AB = {g: fit_betas(Asem, g)[0] for g in ["MG", "NMG"]}
-    allb = [abs(v[0]) for g in ("MG", "NMG") for d in (HB, AB) for v in d[g].values() if not pd.isna(v[0])]
+    HB = {
+        g: {row.path_key: (row.human_beta, row.human_p)
+            for row in structure[structure["group"] == g].itertuples(index=False)}
+        for g in ["MG", "NMG"]
+    }
+    AB = {
+        g: {row.path_key: (row.ai_beta, row.ai_p)
+            for row in structure[structure["group"] == g].itertuples(index=False)}
+        for g in ["MG", "NMG"]
+    }
+    allb = [
+        abs(v)
+        for col in ("human_beta", "ai_beta")
+        for v in structure[col].dropna().tolist()
+    ]
     lim = float(max(0.75, np.ceil(max(allb, default=0.7) * 10) / 10 + 0.10))
 
     fig = plt.figure(figsize=(185 * F.MM, 165 * F.MM))
@@ -153,7 +134,7 @@ def main(arm="nothink"):
     axS["NMG"] = fig.add_subplot(gs[1, 1], sharey=axS["MG"])
 
     for g in ["MG", "NMG"]:
-        violins(axV[g], H[H["group"] == g], Asp[Asp["group"] == g])
+        violins(axV[g], spread[spread["group"] == g])
         axV[g].text(0.5, 1.06, f"{g}  (n={NMAP[g]})", transform=axV[g].transAxes,
                     ha="center", fontsize=9, fontweight="bold")
     axV["MG"].set_ylabel("Construct score per household (1-5)")
@@ -188,12 +169,10 @@ def main(arm="nothink"):
     print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}).")
     print("ratio < ~0.9 = AI flattens within-group household-to-household variation.")
     print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [95% CI]"))
-    for g in ["MG", "NMG"]:
-        for c in CONS:
-            h, a = comp(H[H["group"] == g], c), comp(Asp[Asp["group"] == g], c)
-            r = np.std(a, ddof=1) / np.std(h, ddof=1)
-            lo, hi = F.boot_ratio(a, h, lambda x: np.std(x, ddof=1))
-            print("%-4s %-22s %.2f [%.2f, %.2f]" % (g, F.CONSTRUCT_FULL[c].title(), r, lo, hi))
+    for row in spread.itertuples(index=False):
+        print("%-4s %-22s %.2f [%.2f, %.2f]"
+              % (row.group, row.construct_label.title(), row.sd_ratio,
+                 row.sd_ratio_ci_low, row.sd_ratio_ci_high))
 
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI ({name}).")
     print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.) -- the 4 sig states are read here, NOT on the plot.")

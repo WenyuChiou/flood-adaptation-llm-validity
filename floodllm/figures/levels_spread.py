@@ -14,31 +14,19 @@ Cohen's d, SD ratio + 95% CI) lives in the companion TABLE printed below.
 Usage:  python src/fig_levels_spread.py [TAG]      (default fiwg12b = anchor)
 Switch the model by changing TAG; nothing else changes.
 """
-import numpy as np, pandas as pd
-from floodllm import config
-from floodllm.datasets import build_survey_dataset
+import numpy as np
+from floodllm.analysis.stats_providers import (
+    CONS,
+    INCOH_THRESH,
+    LEVEL_NAME_MAP,
+    compute_levels_spread,
+)
 from floodllm.figures import style as F
-from floodllm.paths import ARMS
-from floodllm.reliability import alpha_for_construct as cron
 F.apply_style()
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 
-CONS = F.CONS_ORDER
-NAME_MAP = {"fiwg12b": "gemma4:12b", "fiwg12bD3": "gemma4:12b", "fiwllama": "llama3.1:8b",
-            "fiwe4b": "gemma4:e4b", "fiwolmo": "olmo2:7b", "fiwq38": "qwen3:8b",
-            "fiwq35": "qwen3.5:4b", "fiwg12bD3nt": "gemma4:12b, score-only"}
-INCOH_THRESH = 0.60
-
-
-def comp(df, c):
-    its = [i for i in config.CONSTRUCT_ITEMS[c] if i in df.columns]
-    return df[its].mean(axis=1).dropna().values
-
-
-def cohens_d(a, h):
-    sp = np.sqrt((np.std(a, ddof=1) ** 2 + np.std(h, ddof=1) ** 2) / 2)
-    return (np.mean(a) - np.mean(h)) / sp if sp else float("nan")
+NAME_MAP = LEVEL_NAME_MAP
 
 
 def half(ax, data, pos, side, face, edge, hatch=None, dashed=False, muted=False):
@@ -61,13 +49,11 @@ def half(ax, data, pos, side, face, edge, hatch=None, dashed=False, muted=False)
 
 
 def main(arm="nothink"):
-    cfg = ARMS[arm]
-    tag = cfg["singlerun_tag"]
-    name = NAME_MAP.get(tag, tag)
-    H = build_survey_dataset(grouping="mgnmg")
-    A = pd.read_csv(cfg["singlerun_csv"])
-    Hc = {c: comp(H, c) for c in CONS}; Ac = {c: comp(A, c) for c in CONS}
-    incoh = {c for c in CONS if cron(A, c) < INCOH_THRESH}
+    stats = compute_levels_spread(arm)
+    tag = stats["tag"].iloc[0]
+    name = stats["model_name"].iloc[0]
+    Hc = {row.construct: row.human_values for row in stats.itertuples(index=False)}
+    Ac = {row.construct: row.ai_values for row in stats.itertuples(index=False)}
 
     fig, ax = plt.subplots(figsize=(118 * F.MM, 74 * F.MM))
     # uniform styling for all constructs (no hatch/grey on incoherent ones);
@@ -87,17 +73,15 @@ def main(arm="nothink"):
     F.save(fig, f"fig_levels_spread_{tag}")
 
     # ---- companion TABLE (every number lives HERE, never on the figure) ----
-    print(f"\nTable: levels + spread, human vs AI ({name}); n={len(H)} / {len(A)}")
+    print(f"\nTable: levels + spread, human vs AI ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")
     print("construct               human mean(SD)   AI mean(SD)     Cohen_d   SD ratio [95% CI]   coheres")
-    for c in CONS:
-        r = np.std(Ac[c], ddof=1) / np.std(Hc[c], ddof=1)
-        lo, hi = F.boot_ratio(Ac[c], Hc[c], lambda x: np.std(x, ddof=1))
+    for row in stats.itertuples(index=False):
         print("%-22s  %.2f (%.2f)      %.2f (%.2f)     %+.2f     %.2f [%.2f, %.2f]    %s"
-              % (F.CONSTRUCT_FULL[c].title(),
-                 np.mean(Hc[c]), np.std(Hc[c], ddof=1),
-                 np.mean(Ac[c]), np.std(Ac[c], ddof=1),
-                 cohens_d(Ac[c], Hc[c]), r, lo, hi,
-                 "no" if c in incoh else "yes"))
+              % (row.construct_label.title(),
+                 row.human_mean, row.human_sd,
+                 row.ai_mean, row.ai_sd,
+                 row.cohen_d, row.sd_ratio, row.sd_ratio_ci_low, row.sd_ratio_ci_high,
+                 "yes" if row.coheres else "no"))
 
 
 if __name__ == "__main__":

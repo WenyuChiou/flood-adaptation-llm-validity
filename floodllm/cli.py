@@ -193,13 +193,12 @@ def _dry_run_figures(name, arm):
 
 
 def _run_tables(name, arm):
-    targets = ("t1", "t2", "t3", "t4") if name == "all" else (name,)
+    from .tables import TABLE_REGISTRY
+
+    targets = tuple(TABLE_REGISTRY) if name == "all" else (name,)
     for target in targets:
-        if target == "t1":
-            print(f"[table] t1 arm={arm}")
-            _run_reliability_table(write_table=True)
-        else:
-            print(f"[table] {target}: not yet (Phase 4)")
+        print(f"[table] {target} arm={arm}")
+        TABLE_REGISTRY[target](arm=arm)
 
 
 def cmd_elicit(args):
