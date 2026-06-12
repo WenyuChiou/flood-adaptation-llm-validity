@@ -1,8 +1,11 @@
+import json
+
 import numpy as np
 import pandas as pd
 
 from . import config
 from .constructs import GROUP_PREDICTOR, INSURANCE, _used_item_columns
+from .paths import ARMS, ROOT
 
 def _all_item_columns():
     """Ordered list of every item column that should appear in the dataset."""
@@ -92,6 +95,107 @@ def prepare_sem_dataset(aggregated):
             if len(sub):
                 print(f"  {group} {construct}: mean={sub.values.mean():.2f} "
                       f"sd={sub.values.std():.2f}")
+    return df
+
+
+def extract_single_run(arm, run_id=1):
+    """Build the design-lock single-run itemwise CSV for an arm.
+
+    This is the packaged version of ``src/build_singlerun_itemwise.py``. It is
+    a pure function of the frozen checkpoint plus ``run_id`` and writes the
+    arm's configured ``singlerun_csv``.
+    """
+    if arm in ARMS:
+        cfg = ARMS[arm]
+        checkpoint = ROOT / cfg["checkpoint"]
+        out = ROOT / cfg["singlerun_csv"]
+        tag = cfg.get("singlerun_tag", arm)
+    else:
+        # Back-compat for the legacy script: allow a raw tag.
+        tag = arm
+        candidates = [
+            ROOT / f"outputs/llm_checkpoint_{tag}_itemwise.jsonl",
+            ROOT / f"outputs/itemwise_full/llm_checkpoint_{tag}_itemwise.jsonl",
+        ]
+        checkpoint = next((p for p in candidates if p.exists()), None)
+        if checkpoint is None:
+            raise FileNotFoundError(
+                f"no checkpoint for tag={tag} (looked in {[str(p) for p in candidates]})")
+        out = ROOT / f"outputs/itemwise_full/llm_sem_data_{tag}_itemwise.csv"
+
+    if not checkpoint.exists():
+        raise FileNotFoundError(f"no checkpoint for arm={arm}: {checkpoint}")
+
+    item_cols = [
+        col
+        for construct in config.CONSTRUCTS
+        if construct != "FE"
+        for col in config.CONSTRUCT_ITEMS[construct]
+    ]
+
+    rows, seen, n_run = [], set(), 0
+    with open(checkpoint, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if r.get("run_id") != run_id:
+                continue
+            n_run += 1
+            key = (r["group"], r["profile_id"])
+            if key in seen:
+                continue
+            ratings = r.get("ratings", {})
+            arat = r.get("action_ratings", {})
+            row = {
+                "group": r["group"],
+                "profile_id": r["profile_id"],
+                "FE": float(r.get("fe_value", 0)),
+            }
+            ok = True
+            for construct in config.CONSTRUCTS:
+                if construct == "FE":
+                    continue
+                got = ratings.get(construct, {})
+                for col in config.CONSTRUCT_ITEMS[construct]:
+                    if col not in got:
+                        ok = False
+                        break
+                    row[col] = float(got[col])
+                if not ok:
+                    break
+            if not ok or not all(action in arat for action in config.ACTIONS):
+                continue
+            for action in config.ACTIONS:
+                row[f"action_{action}"] = float(arat[action])
+            row[GROUP_PREDICTOR] = 1 if r["group"] == "MG" else 0
+            row["n_runs_used"] = 1
+            rows.append(row)
+            seen.add(key)
+
+    if not rows:
+        raise ValueError(f"no fully-parsed records for run_id={run_id} in {checkpoint}")
+
+    ordered = (
+        ["group", "profile_id", "FE"]
+        + item_cols
+        + [f"action_{action}" for action in config.ACTIONS]
+        + [GROUP_PREDICTOR, "n_runs_used"]
+    )
+    df = pd.DataFrame(rows)
+    df = df[[col for col in ordered if col in df.columns]]
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out, index=False)
+    print(f"[single-run] tag={tag} run_id={run_id}  ({n_run} records at this run_id) -> {out}")
+    print(
+        f"  rows kept={len(df)}  MG={int((df['group'] == 'MG').sum())}  "
+        f"NMG={int((df['group'] == 'NMG').sum())}"
+    )
     return df
 
 def build_survey_dataset(path=config.SURVEY_CSV, grouping="mgnmg"):

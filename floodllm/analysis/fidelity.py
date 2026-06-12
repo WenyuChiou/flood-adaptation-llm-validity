@@ -14,7 +14,7 @@ from scipy.stats import norm
 
 from floodllm import config
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
-from floodllm.paths import ARMS
+from floodllm.paths import ARMS, ROOT
 
 CONS = ["SC", "PA", "TP", "CP", "SP"]
 NB = 2000
@@ -65,8 +65,8 @@ def dg(hN, hM, lN, lM):
 def _paths_for_arm(arm):
     tag = ARMS[arm]["singlerun_tag"]
     candidates = [
-        os.path.join("outputs", f"sem_paths_{tag}.csv"),
-        os.path.join("outputs", f"sem_paths_{tag.replace('nt', '')}.csv"),
+        str(ROOT / "outputs" / f"sem_paths_{tag}.csv"),
+        str(ROOT / "outputs" / f"sem_paths_{tag.replace('nt', '')}.csv"),
     ]
     for path in candidates:
         if os.path.exists(path):
@@ -129,7 +129,7 @@ def main(arm="nothink", llm=None, paths=None, label=None):
     print("=" * 80)
     print("C. STRUCTURE (L4) - delta-beta = AI-human (analytic CI), SESOI +/-%.2f" % SESOI_DB)
     print("=" * 80)
-    H = struc("outputs/sem_paths_survey.csv")
+    H = struc(str(ROOT / "outputs" / "sem_paths_survey.csv"))
     E = struc(paths)
     m = H[["path", "est_std", "p_value"]].merge(
         E[["path", "est_std", "p_value"]],

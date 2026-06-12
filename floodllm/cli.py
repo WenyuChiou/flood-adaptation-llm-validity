@@ -1,0 +1,415 @@
+"""Command line entry point for the floodllm paper workflow."""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from . import paths
+
+
+PAPER_ARM_ORDER = ("think", "nothink")
+ANALYSIS_ORDER = ("sem", "reliability", "invariance", "determinism", "sc_check", "fidelity")
+ANALYSIS_MODULES = {
+    "invariance": "floodllm.analysis.invariance",
+    "determinism": "floodllm.analysis.determinism",
+    "sc_check": "floodllm.analysis.sc_check",
+    "fidelity": "floodllm.analysis.fidelity",
+}
+FIGURE_INPUTS = {
+    "measurement": ("processed_data_value_EY.csv", "checkpoint"),
+    "levels_spread": ("processed_data_value_EY.csv", "singlerun_csv"),
+    "structure": ("processed_data_value_EY.csv", "runavg_csv"),
+    "equity": ("processed_data_value_EY.csv", "singlerun_csv", "runavg_csv"),
+    "prompt_design": (),
+    "attr_corr": ("processed_data_value_EY.csv", "singlerun_csv"),
+    "determinism": ("processed_data_value_EY.csv", "singlerun_csv"),
+}
+
+
+class CliError(RuntimeError):
+    pass
+
+
+def _abs_path(path):
+    p = Path(path)
+    return p if p.is_absolute() else paths.ROOT / p
+
+
+def _display_path(path):
+    p = Path(path)
+    try:
+        return p.resolve().relative_to(paths.ROOT).as_posix()
+    except ValueError:
+        return str(p)
+
+
+def _arm_names(value):
+    if value == "all":
+        return [arm for arm in PAPER_ARM_ORDER if arm in paths.ARMS]
+    names = [part.strip() for part in value.split(",") if part.strip()]
+    if not names:
+        raise CliError("no arms specified")
+    unknown = [name for name in names if name not in paths.ARMS]
+    if unknown:
+        raise CliError(f"unknown arm(s): {', '.join(unknown)}")
+    return names
+
+
+def _normalize_list(value, default, allowed):
+    if not value or value == "all":
+        return list(default)
+    names = [part.strip().replace("-", "_") for part in value.split(",") if part.strip()]
+    unknown = [name for name in names if name not in allowed]
+    if unknown:
+        raise CliError(f"unknown item(s): {', '.join(unknown)}")
+    return names
+
+
+def _figure_targets(name):
+    from .figures import FIGURE_REGISTRY
+
+    if name == "all":
+        return list(FIGURE_REGISTRY)
+    normalized = name.replace("-", "_")
+    if normalized not in FIGURE_REGISTRY:
+        raise CliError(f"unknown figure: {name}")
+    return [normalized]
+
+
+def _run_reliability_table(write_table=False):
+    script = paths.ROOT / "src" / "reliability_table.py"
+    env = os.environ.copy()
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=paths.ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        check=False,
+    )
+    if proc.stdout:
+        print(proc.stdout, end="")
+    if proc.stderr:
+        print(proc.stderr, end="", file=sys.stderr)
+    if proc.returncode:
+        raise CliError(f"reliability table failed with exit code {proc.returncode}")
+    if write_table:
+        out = paths.ROOT / "outputs" / "paper_tables" / "T4.1_measurement_CFA.txt"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(proc.stdout, encoding="utf-8")
+        print(f"saved -> {_display_path(out)}")
+    return proc.stdout
+
+
+def _build_dataset(arm, run_id=1):
+    from .datasets import aggregate_responses, extract_single_run, prepare_sem_dataset
+    from .io import load_checkpoint
+
+    cfg = paths.ARMS[arm]
+    checkpoint = _abs_path(cfg["checkpoint"])
+    responses, _done = load_checkpoint(str(checkpoint))
+    if not responses:
+        raise CliError(f"no responses loaded from {checkpoint}")
+    n_runs = max(int(resp.run_id) for resp in responses)
+    aggregated = aggregate_responses(responses, n_runs)
+    if not aggregated:
+        raise CliError(f"no complete profiles survived aggregation for arm {arm}")
+    sem_df = prepare_sem_dataset(aggregated)
+    # Extract the single-run CSV FIRST: it raises early on a bad checkpoint, so we
+    # never overwrite the run-averaged CSV and leave the two derived files out of
+    # sync (the equity/attr figures read both). Only write run-averaged once both
+    # are known-good.
+    extract_single_run(arm, run_id=run_id)
+    out = _abs_path(cfg["runavg_csv"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sem_df.to_csv(out, index=False)
+    print(f"[run-averaged] arm={arm} n={len(sem_df)} -> {_display_path(out)}")
+
+
+def _run_sem(arm):
+    from . import config
+    from .datasets import build_survey_dataset, load_llm_dataset
+    from .sem import _save, fit_sem
+
+    cfg = paths.ARMS[arm]
+    out_dir = paths.ROOT / config.OUTPUT_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    print("[sem] survey")
+    survey = build_survey_dataset(grouping="mgnmg")
+    survey_paths = fit_sem(survey, "survey", groups=config.GROUPS)
+    _save(survey_paths, str(out_dir / "sem_paths_survey.csv"))
+
+    label = cfg.get("singlerun_tag", arm)
+    print(f"[sem] arm={arm} label={label}")
+    llm = load_llm_dataset(_abs_path(cfg["runavg_csv"]))
+    llm_paths = fit_sem(llm, label, groups=config.GROUPS)
+    _save(llm_paths, str(out_dir / f"sem_paths_{label}.csv"))
+
+
+def _run_analysis(name, arm):
+    if name == "sem":
+        return _run_sem(arm)
+    if name == "reliability":
+        return _run_reliability_table(write_table=False)
+    module_name = ANALYSIS_MODULES[name]
+    module = importlib.import_module(module_name)
+    return module.main(arm=arm)
+
+
+def _run_figures(name, arm):
+    from .figures import FIGURE_REGISTRY
+
+    for target in _figure_targets(name):
+        print(f"[figure] {target} arm={arm}")
+        FIGURE_REGISTRY[target](arm=arm)
+
+
+def _dry_run_figures(name, arm):
+    missing = []
+    cfg = paths.ARMS[arm]
+    for target in _figure_targets(name):
+        print(f"[figure:dry-run] {target} arm={arm}")
+        inputs = FIGURE_INPUTS.get(target, ())
+        if not inputs:
+            print("  no file inputs")
+            continue
+        for item in inputs:
+            rel = cfg[item] if item in cfg else item
+            path = _abs_path(rel)
+            print(f"  {_display_path(path)}")
+            if not path.exists():
+                missing.append(_display_path(path))
+    if missing:
+        raise CliError("missing figure input(s): " + ", ".join(missing))
+
+
+def _run_tables(name, arm):
+    targets = ("t1", "t2", "t3", "t4") if name == "all" else (name,)
+    for target in targets:
+        if target == "t1":
+            print(f"[table] t1 arm={arm}")
+            _run_reliability_table(write_table=True)
+        else:
+            print(f"[table] {target}: not yet (Phase 4)")
+
+
+def cmd_elicit(args):
+    cfg = paths.ARMS.get(args.arm)
+    if cfg is None:
+        raise CliError(f"unknown arm: {args.arm}")
+    if cfg.get("frozen"):
+        raise CliError(f"Refusing to elicit frozen arm {args.arm!r}; use frozen checkpoints instead.")
+
+    from . import config
+    from .backends import get_backend
+    from .datasets import aggregate_responses, prepare_sem_dataset
+    from .elicit import _print_usage, run_experiment
+    from .personas import load_survey
+
+    survey = load_survey()
+    model = args.model or ("mock" if args.mock else config.MODELS[0])
+    cap = args.cap if args.cap is not None else (config.SMOKE_N_PROFILES if args.smoke else None)
+    runs = args.runs or (config.SMOKE_N_RUNS if args.smoke else config.N_RUNS)
+    prompt_variant = cfg.get(
+        "prompt_variant",
+        "itemwise_nothink" if "nothink" in args.arm else "itemwise",
+    )
+    backend = get_backend(model, use_mock=args.mock)
+    responses = run_experiment(
+        survey,
+        backend,
+        cap,
+        runs,
+        seed=args.seed,
+        checkpoint_path=str(_abs_path(cfg["checkpoint"])),
+        prompt_variant=prompt_variant,
+        overwrite=not args.resume,
+    )
+    aggregated = aggregate_responses(responses, runs)
+    if not aggregated:
+        raise CliError(f"no profiles survived parsing for arm {args.arm}")
+    sem_df = prepare_sem_dataset(aggregated)
+    out = _abs_path(cfg["runavg_csv"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sem_df.to_csv(out, index=False)
+    print(f"Done: arm={args.arm} n_obs={len(sem_df)} -> {_display_path(out)}")
+    _print_usage(backend)
+
+
+def cmd_build_datasets(args):
+    for arm in _arm_names(args.arm):
+        print(f"== build-datasets: {arm} ==")
+        _build_dataset(arm)
+
+
+def cmd_analyze(args):
+    names = _normalize_list(args.only, ANALYSIS_ORDER, set(ANALYSIS_ORDER))
+    for name in names:
+        print(f"== analyze: {name} arm={args.arm} ==")
+        _run_analysis(name, args.arm)
+
+
+def cmd_figures(args):
+    if args.dry_run:
+        _dry_run_figures(args.name, args.arm)
+    else:
+        _run_figures(args.name, args.arm)
+
+
+def cmd_tables(args):
+    _run_tables(args.name, args.arm)
+
+
+def cmd_show_prompts(args):
+    from . import config
+    from .personas import build_profile, load_survey
+    from .prompts import build_measurement_prompt, build_persona_prompt
+
+    df = load_survey()
+    groups = [args.group] if args.group else ["MG", "NMG"]
+    first_persona = None
+    for group in groups:
+        matches = df.index[df["_group"] == group]
+        if len(matches) == 0:
+            raise CliError(f"no survey rows for group {group}")
+        idx = int(matches[0])
+        profile = build_profile(df.loc[idx], group, idx)
+        persona = build_persona_prompt(profile)
+        if first_persona is None:
+            first_persona = persona
+        print("=" * 78)
+        print(f"PERSONA EXAMPLE ({group}, source row {idx})")
+        print("=" * 78)
+        print(persona)
+        print()
+
+    items = [(col, config.ITEM_TEXT[col]) for col in config.CONSTRUCT_ITEMS["TP"]]
+    prompt = build_measurement_prompt(
+        first_persona,
+        items,
+        variant=args.variant,
+        construct="TP",
+    )
+    print("=" * 78)
+    print(f"ITEMWISE MEASUREMENT PROMPT (construct = TP, variant = {args.variant})")
+    print("=" * 78)
+    print(prompt)
+
+
+def cmd_verify_frozen(_args):
+    from .io import verify_frozen
+
+    records = verify_frozen()
+    bad = [record for record in records if not record["ok"]]
+    for record in records:
+        status = "OK" if record["ok"] else "FAIL"
+        print(f"[{status}] {record['path']}")
+        if not record["ok"]:
+            print(f"  expected: {record['expected']}")
+            print(f"  actual:   {record['actual'] or record['error']}")
+    return 1 if bad else 0
+
+
+def cmd_reproduce_paper(args):
+    from .io import append_provenance
+
+    arms = _arm_names(args.arms)
+    if cmd_verify_frozen(args) != 0:
+        return 1
+
+    for arm in arms:
+        print(f"\n== reproduce: build-datasets {arm} ==")
+        _build_dataset(arm)
+
+    for arm in arms:
+        for name in ANALYSIS_ORDER:
+            print(f"\n== reproduce: analyze {name} {arm} ==")
+            _run_analysis(name, arm)
+
+    if not args.skip_figures:
+        for arm in arms:
+            print(f"\n== reproduce: figures all {arm} ==")
+            _run_figures("all", arm)
+
+    table_arm = "nothink" if "nothink" in arms else arms[0]
+    print(f"\n== reproduce: tables all {table_arm} ==")
+    _run_tables("all", table_arm)
+
+    line = append_provenance(arms)
+    print(f"[provenance] {line}")
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="python -m floodllm")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("elicit", help="run a non-frozen elicitation arm")
+    p.add_argument("--arm", required=True)
+    p.add_argument("--mock", action="store_true")
+    p.add_argument("--smoke", action="store_true")
+    p.add_argument("--resume", action="store_true")
+    p.add_argument("--model", default=None)
+    p.add_argument("--runs", type=int, default=None)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--cap", type=int, default=None)
+    p.set_defaults(func=cmd_elicit)
+
+    p = sub.add_parser("build-datasets", help="regenerate derived CSVs from frozen checkpoints")
+    p.add_argument("--arm", choices=["all", *PAPER_ARM_ORDER], default="all")
+    p.set_defaults(func=cmd_build_datasets)
+
+    p = sub.add_parser("analyze", help="run SEM and analysis scripts")
+    p.add_argument("--only", default="all")
+    p.add_argument("--arm", choices=sorted(paths.ARMS), default="nothink")
+    p.set_defaults(func=cmd_analyze)
+
+    p = sub.add_parser("figures", help="generate or dry-run paper figures")
+    p.add_argument("name", nargs="?", default="all")
+    p.add_argument("--arm", choices=sorted(paths.ARMS), default="nothink")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_figures)
+
+    p = sub.add_parser("tables", help="generate paper tables")
+    p.add_argument("name", nargs="?", choices=["all", "t1", "t2", "t3", "t4"], default="all")
+    p.add_argument("--arm", choices=sorted(paths.ARMS), default="nothink")
+    p.set_defaults(func=cmd_tables)
+
+    p = sub.add_parser("show-prompts", help="print production persona and item prompts")
+    p.add_argument("--group", choices=["MG", "NMG"], default=None)
+    p.add_argument("--variant", choices=["itemwise", "itemwise_nothink"], default="itemwise")
+    p.set_defaults(func=cmd_show_prompts)
+
+    p = sub.add_parser("verify-frozen", help="verify frozen input hashes")
+    p.set_defaults(func=cmd_verify_frozen)
+
+    p = sub.add_parser("reproduce-paper", help="rebuild paper artifacts from frozen inputs")
+    p.add_argument("--arms", default="think,nothink")
+    p.add_argument("--skip-figures", action="store_true")
+    p.set_defaults(func=cmd_reproduce_paper)
+
+    return parser
+
+
+def run(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        result = args.func(args)
+    except (CliError, FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return int(result or 0)
+
+
+def main(argv=None):
+    raise SystemExit(run(argv))
