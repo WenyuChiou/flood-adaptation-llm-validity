@@ -1,8 +1,21 @@
 """SI: how DETERMINISTIC is the AI? (sec 5 mechanism evidence; user chose option A 2026-06-10)
 
 Cross-validated R^2 of each construct COMPOSITE regressed on the SUPPLIED profile attributes
-(STRUCT + the 6 demographics), surveyed vs AI -- RandomForest, 5-fold CV. The reading is strictly
-about DETERMINISM: "how much of the appraisal is a FUNCTION of the attributes the model was given".
+(STRUCT + the 6 demographics), surveyed vs AI -- OLS LINEAR regression, 5-fold CV. The reading is
+about DETERMINISM: "how much of the appraisal is a (linear) FUNCTION of the attributes given".
+The contrast is method-independent (OLS, ridge, and random forest all give human ~0 vs AI ~0.7,
+2026-06-10), so linear regression is reported as the familiar, interpretable choice.
+
+METHOD PRECEDENT (verified 2026-06-10, arXiv 2402.10811): regressing a response on persona /
+demographic attributes and reading the variance explained (R^2) is the lens of Hu & Collier
+2024, "Quantifying the Persona Effect in LLM Simulations" (ACL 2024.acl-long.554). They fit a
+mixed-effect regression annotation ~ persona + (1|text_id) and report the MARGINAL R^2 on HUMAN
+annotations, finding persona variables explain only 1.4-10.6% of the variance. We EXTEND that
+lens: compute the same R^2 for BOTH the surveyed and the AI-generated households and CONTRAST
+them. The surveyed R^2 ~ 0 here reproduces their <10% finding; the AI R^2 ~ 0.7 (the determinism)
+is the new, contrasting result they did not test (they ran the human side only). Our instantiation
+uses OLS with 5-fold CV (out-of-sample) rather than a mixed-effect marginal R^2, because each
+household contributes ONE construct composite (no repeated-annotator / text_id structure).
 
   R2_AI  high  AND  R2_human ~ 0   ==>  the AI reduces psychological appraisal to an attribute
   LOOKUP, while real households' appraisals are NOT a function of those attributes -- so the AI
@@ -29,7 +42,7 @@ import config
 import run_elicitation as RE
 from sem_analysis import build_survey_dataset
 import feature_ceiling as FC
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression
 
 CONS = ["SC", "PA", "TP", "CP", "SP"]
 NM = {"SC": "social capital", "PA": "place attachment", "TP": "threat appraisal",
@@ -77,16 +90,16 @@ def main():
     # R2 is strictly "how much of the attitude is a function of the SUPPLIED attributes".
     demo_supplied = [c for c in FC.DEMO_COLS if c != "Q12"]
     X = FC.design(raw, FC.STRUCT_COLS + demo_supplied)
-    rf = lambda: RandomForestRegressor(n_estimators=300, random_state=0, n_jobs=-1)
+    lm = lambda: LinearRegression()
 
     print(f"\nSI -- DETERMINISM: construct score as a function of supplied attributes ({NAME.get(TAG, TAG)})")
-    print("5-fold CV R^2, RandomForest, %d profile-attribute dummies, n=%d." % (X.shape[1], len(raw)))
+    print("5-fold CV R^2, OLS linear regression, %d profile-attribute dummies, n=%d." % (X.shape[1], len(raw)))
     print("%-20s %10s %10s %8s   %s" % ("construct", "R2_surv", "R2_AI", "gap", "AI alpha (context)"))
     for c in CONS:
         yh = FC.composite(raw, c)
         A2 = A[["group", "profile_id"]].copy(); A2["ai"] = FC.composite(A, c).values
         ya = raw[["group", "profile_id"]].merge(A2, on=["group", "profile_id"], how="left")["ai"]
-        rh = FC.cv_r2(X, yh, rf()); ra = FC.cv_r2(X, ya, rf())
+        rh = FC.cv_r2(X, yh, lm()); ra = FC.cv_r2(X, ya, lm())
         note = "  <- low reliability, noisy target" if alpha(A, c) < 0.60 else ""
         print("%-20s %+10.3f %+10.3f %+8.3f   %.2f%s" % (NM[c], rh, ra, ra - rh, alpha(A, c), note))
     print("\nReading: R2_AI high while R2_surv ~ 0  =>  the AI reduces appraisal to an attribute")

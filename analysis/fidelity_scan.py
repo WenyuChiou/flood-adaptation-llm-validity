@@ -50,7 +50,7 @@ h = build_survey_dataset(grouping="mgnmg"); hc = comp(h); hg = h["group"].values
 l = load_llm_dataset(ARGS.llm); lc = comp(l); lg = l["group"].values
 print("### MODEL: %s   (llm=%s)" % (ARGS.label, ARGS.llm))
 
-print("=" * 80); print("A. LEVEL (L1a) — Cohen's d (silicon-human, pooled SD), SESOI +/-%.2f" % SESOI_D); print("=" * 80)
+print("=" * 80); print("A. LEVEL (L1a) — Cohen's d (AI-human, pooled SD), SESOI +/-%.2f" % SESOI_D); print("=" * 80)
 print(f"{'con':4}{'mean_h':>8}{'mean_l':>8}{'d':>7}{'d_lo':>7}{'d_hi':>7}  verdict")
 for c in CONS:
     a = hc[c].dropna().values; b = lc[c].dropna().values
@@ -59,7 +59,7 @@ for c in CONS:
     lo, hi = np.percentile(bs, [2.5, 97.5])
     print(f"{c:4}{a.mean():8.2f}{b.mean():8.2f}{d:7.2f}{lo:7.2f}{hi:7.2f}  {cls_sym(lo, hi, SESOI_D)}")
 
-print(); print("=" * 80); print("B. SPREAD (L1b) — SD ratio (silicon/human), equivalence band [%.2f,%.2f]" % SPREAD_BAND); print("=" * 80)
+print(); print("=" * 80); print("B. SPREAD (L1b) — SD ratio (AI/human), equivalence band [%.2f,%.2f]" % SPREAD_BAND); print("=" * 80)
 print(f"{'con':4}{'sd_h':>8}{'sd_l':>8}{'ratio':>7}{'r_lo':>7}{'r_hi':>7}  verdict")
 for c in CONS:
     a = hc[c].dropna().values; b = lc[c].dropna().values
@@ -74,7 +74,7 @@ for c in CONS:
         v = "DIFFERENT(compressed)" if hi < SPREAD_BAND[0] else "DIFFERENT(expanded)"
     print(f"{c:4}{a.std(ddof=1):8.2f}{b.std(ddof=1):8.2f}{ratio:7.2f}{lo:7.2f}{hi:7.2f}  {v}")
 
-print(); print("=" * 80); print("C. STRUCTURE (L4) — delta-beta = silicon-human (analytic CI), SESOI +/-%.2f" % SESOI_DB); print("=" * 80)
+print(); print("=" * 80); print("C. STRUCTURE (L4) — delta-beta = AI-human (analytic CI), SESOI +/-%.2f" % SESOI_DB); print("=" * 80)
 def struc(path):
     d = pd.read_csv(path); d = d[(d["kind"] == "structural") & (d["group"] == "POOLED")]
     return d[~d["path"].str.contains("MG_dummy")]

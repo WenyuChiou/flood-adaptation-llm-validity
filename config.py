@@ -55,28 +55,26 @@ GROUP_COLUMN = "Indicators_Satisfied"
 MG_VALUE     = 1            # Indicators_Satisfied == 1  -> "MG"
 # everything else (==0) -> "NMG"
 
-# ── CONSTRUCT → ITEM (COLUMN) MAPPING  ◀◀ EDIT THIS ◀◀ ─────────
-# This is the one block you said you would correct. Each construct maps
-# to an ORDERED list of CSV column names. Item text is rendered verbatim
-# from ITEM_TEXT (below) in this same order. FE is handled specially
-# (binary, single column) and is NOT listed here.
+# ── CONSTRUCT → SURVEY-ITEM (COLUMN) MAPPING  ◀◀ THE measurement model ◀◀ ─────
+# THIS is the single place where each latent construct's sub-items are defined.
+# Each construct maps to an ORDERED list of CSV column names; the verbatim item
+# wording lives in ITEM_TEXT (below), keyed by the same columns and rendered in
+# this order. FE (flood experience) is a FACTUAL antecedent (binary, FE_COLUMN),
+# NOT an elicited construct, so it is not listed here.
 #
-# Current values are the INFERRED default — adjust freely.
-# ◀◀ CFA-PURIFIED item sets (published SM Tables S2/S3; low-loading items
-# dropped during CFA). The SAME purified set is used for BOTH the survey
-# baseline and the LLM arm, so the two SEMs share one measurement model
-# (see analysis/PIVOT_ANALYSIS.md §C-NEW). CSV columns map to survey items
-# via a +3 offset (survey Q18 -> CSV Q21, Q19 -> Q22, Q21 -> Q24, Q22 -> Q25).
-#   SC=SC1-4  PA=PA1-5,7  TP=TP1,2,8,9,10,11  CP=CP3,4,6,7,8  SP=SP1,2,3
-# Dropped vs raw instrument: SC5,6 / PA6,8,9 / TP3-7 (preparedness/knowledge)
-# / CP1,2 (self-efficacy, CSV Q24_1/2) + CP5 (CSV Q25_4). FE is factual,
-# handled separately (never an elicited construct).
+# The SAME CFA-purified set is used for BOTH the human survey SEM and the LLM
+# arm, so the two share ONE measurement model (apples-to-apples). Low-loading
+# items were dropped during CFA (published SM Tables S2/S3). CSV column = survey
+# item + 3 (survey Q18 -> CSV Q21, Q19 -> Q22, Q21 -> Q24, Q22 -> Q25).
+#   raw instrument : SC1-6 | PA1-9 | TP1-11 | CP1-8 | SP1-3
+#   dropped at CFA : SC5,6 | PA6,8,9 | TP3-7 (preparedness/knowledge) |
+#                    CP1,2 (self-efficacy, CSV Q24_1/2) + CP5 (CSV Q25_4)
 CONSTRUCT_ITEMS = {
-    "SC": ["Q21_1", "Q21_2", "Q21_3", "Q21_4"],
-    "PA": ["Q21_7", "Q21_8", "Q21_9", "Q21_10", "Q21_11", "Q21_13"],
-    "TP": ["Q22_1", "Q22_2", "Q22_8", "Q22_9", "Q22_10", "Q22_11"],
-    "CP": ["Q25_1", "Q25_2", "Q25_5", "Q25_7", "Q25_8"],
-    "SP": ["Q25_3", "Q25_6", "Q25_9"],
+    "SC": ["Q21_1", "Q21_2", "Q21_3", "Q21_4"],                       # social capital          (4)
+    "PA": ["Q21_7", "Q21_8", "Q21_9", "Q21_10", "Q21_11", "Q21_13"],  # place attachment        (6)
+    "TP": ["Q22_1", "Q22_2", "Q22_8", "Q22_9", "Q22_10", "Q22_11"],   # threat perception       (6)
+    "CP": ["Q25_1", "Q25_2", "Q25_5", "Q25_7", "Q25_8"],              # coping perception       (5)
+    "SP": ["Q25_3", "Q25_6", "Q25_9"],                               # stakeholder perception   (3)
 }
 
 # Flood Experience: FACTUAL antecedent, NOT an elicited construct — a survey
@@ -101,15 +99,10 @@ FE_FREQUENCY_COL = "Q17"         # survey Q14 -> FLOOD_FREQUENCY_LABELS
 INSURANCE_SURVEY_COL = "Q27"
 INSURANCE_LLM_COL    = "action_insurance"
 
-# ── ABLATION-ARM COLUMNS ─────────────────────────────────────
-# All baseline-OUT. Rendered into the persona ONLY when the matching
-# ablation flag is on; NEVER in the baseline persona (they back-door
-# measured constructs). See analysis/ELICITATION_REDESIGN_SPEC.md.
-GOV_ASSIST_COL         = "Q18"   # survey Q15 (1=Yes,2=No)      -> protection arm
-PAST_ACTIONS_COL       = "Q19"   # survey Q16 past adaptation    -> protection arm
-NEIGHBOR_INFLUENCE_COL = "Q20"   # survey Q17 decision influence -> social arm
-# NOTE: SC_DESC_ITEMS removed — deriving any neighborhood description from the
-# SC items was the circularity bug. SC/PA are elicited, never injected.
+# NOTE: the enrichment / permission ablation arms (Q18-Q20 columns) were removed
+# 2026-06-11 — the paper uses only the answer-blind baseline persona. The earlier
+# SC_DESC_ITEMS injection was the circularity bug: SC/PA are ELICITED, never
+# injected into the persona. (Removed arm code remains in git history.)
 
 # ── VERBATIM ITEM TEXT ───────────────────────────────────────
 # Exact statements from Survey_Final.docx, keyed by CSV column.
@@ -289,11 +282,38 @@ CONSTRUCTION_YEAR_LABELS = {  # CSV Q6 (survey Q3); 7 = "not sure" -> omit
     6: "after 2010",
 }
 
-# NOTE: generations (CSV Q12) is deliberately NOT given a baseline render —
-# the rigor audit found tenure/generations near-deterministically drive PA
-# (place attachment), so injecting them re-creates readback. Years-residence
-# (CSV Q11) is retained as a defensible structural fact; generations is left
-# to an optional ablation / leakage-diagnostic only.
+# ── ADDED DEMOGRAPHICS (2026-06-09) ──────────────────────────
+# Audit found the persona OMITTED 7 collected demographics. Added below; label
+# maps verified vs the SM instrument + actual data codes. These render FIRST in
+# the persona (identity before economics); position is fixed.
+# Q12 generations is DEFINED here but DELIBERATELY EXCLUDED from the baseline
+# persona (see _PERSONA_SENTENCE_BUILDERS). Rationale (2026-06-09): generations-
+# at-address has face validity as a place-attachment (PA) proxy, so the conservative
+# de-circularization choice keeps it OUT (years-at-address Q11 covers "rootedness").
+# Excluding it costs ~no predictive signal (single-feature CV-R^2(Q12->PA) = -0.015,
+# ordinal r = -0.014 ~ 0; see src/feature_ceiling.py), so this is conservative AND
+# costless. GENERATIONS_LABELS/GENERATIONS_COL are retained for a leakage ABLATION only.
+GENDER_LABELS = {1: "female", 2: "male", 3: "a transgender man", 4: "a transgender woman"}  # 5=other -> omit
+AGE_LABELS = {1: "between 18 and 30", 2: "between 31 and 40", 3: "between 41 and 50",
+              4: "between 51 and 60", 5: "between 61 and 65", 6: "over 65"}
+EDUCATION_LABELS = {1: "primary school", 2: "high school", 3: "a bachelor's degree",
+                    4: "a master's degree", 5: "a Ph.D"}  # builder appends the period
+RACE_LABELS = {1: "Asian or Pacific Islander", 2: "Black or African American",
+               3: "Hispanic or Latino", 4: "White or Caucasian", 5: "another or multiple races"}
+ENGLISH_LABELS = {1: "very well", 2: "well", 3: "not well", 4: "not at all"}
+GENERATIONS_LABELS = {1: "moved to this address in the current generation",
+                      2: "lived at this address for one generation",
+                      3: "lived at this address for two generations",
+                      4: "lived at this address for three generations",
+                      5: "lived at this address for more than three generations"}
+OCCUPATION_LABELS = {1: "agriculture, construction, or manufacturing",
+                     2: "arts, entertainment, hospitality, or services",
+                     3: "education, healthcare, or social work",
+                     4: "finance, real estate, or professional services",
+                     5: "public administration or government", 6: "retail, wholesale, or trade",
+                     7: "transportation, warehousing, or utilities"}  # 8=other -> omit
+GENDER_COL, AGE_COL, EDUCATION_COL, RACE_COL = "Q35", "Q36", "Q37", "Q38"
+ENGLISH_COL, GENERATIONS_COL, OCCUPATION_COL = "Q40", "Q12", "Q42"
 
 # Binary helpers. Survey Yes/No fields code 1 = Yes, 2 = No; anything else
 # (blank / NaN) means "not answered" and the persona MUST omit that sentence
@@ -327,10 +347,14 @@ MODELS = ["gemma3:4b", "llama3:latest"]   # Western open-weights: Google Gemma +
 
 # Topic-only glosses for the 'rationale' prompt lever (run_elicitation) -- names the
 # SUBJECT of each construct, NEVER the direction/level.
+# Construct gloss = the topic statement shown before each item block. ALIGNED
+# (2026-06-09) to the wording of the HUMAN survey's section instructions, so the
+# AI and the real respondents receive the SAME topic framing (no added frame).
+# Human blocks: Q21 (SC+PA), Q22 (TP), Q25 (CP+SP) -> their intro wording reused.
 DOMAIN_GLOSS = {
-    "SC": "its relationships with neighbors and people in the community",
-    "PA": "its sense of belonging and attachment to where it lives",
-    "TP": "how it views the flood risk it faces",
-    "CP": "its ability to deal with and pay for flood protection",
-    "SP": "its dealings with government and insurers about flooding",
+    "SC": "your living experience, feelings, and understanding of your community",
+    "PA": "your living experience, feelings, and understanding of your community",
+    "TP": "your feelings and perspective on flood impact",
+    "CP": "flood insurance, relocation plans, buyout programs, and house elevation",
+    "SP": "flood insurance, relocation plans, buyout programs, and house elevation",
 }

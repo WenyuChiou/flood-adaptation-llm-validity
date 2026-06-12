@@ -1,7 +1,7 @@
 """P0-4 — measurement-invariance ladder: HUMAN vs LLM (the venue gate).
 
 Stacks the human survey + one LLM run as two 'source' groups and tests whether
-the PMT/PADM constructs are measured equivalently across the human↔silicon
+the PMT/PADM constructs are measured equivalently across the human↔AI-household
 boundary:
   * CONFIGURAL — the same CFA-purified model fit per source; good fit both => same structure.
   * METRIC — per-loading cross-source Wald on UNSTANDARDIZED loadings (marker fixed=1
@@ -121,7 +121,7 @@ def main():
         + (f"{len(bonf)} non-invariant ({', '.join(bonf)})" if bonf
            else "0 survive -> metric invariance across human↔LLM SUPPORTED"))
     out("  (metric NON-invariance across the human↔LLM boundary = a clean RQ result: "
-        "the silicon constructs are not measured on the same scale as the human ones.)")
+        "the AI-generated households' constructs are not measured on the same scale as the human ones.)")
 
     os.makedirs(a.out_dir, exist_ok=True)
     path = os.path.join(a.out_dir, f"invariance_human_vs_{lab}.txt")

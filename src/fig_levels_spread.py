@@ -27,8 +27,9 @@ from sem_analysis import build_survey_dataset
 
 CONS = F.CONS_ORDER
 TAG = sys.argv[1] if len(sys.argv) > 1 else "fiwg12b"
-NAME = {"fiwg12b": "gemma4:12b", "fiwllama": "llama3.1:8b", "fiwe4b": "gemma4:e4b",
-        "fiwolmo": "olmo2:7b", "fiwq38": "qwen3:8b", "fiwq35": "qwen3.5:4b"}.get(TAG, TAG)
+NAME = {"fiwg12b": "gemma4:12b", "fiwg12bD3": "gemma4:12b", "fiwllama": "llama3.1:8b",
+        "fiwe4b": "gemma4:e4b", "fiwolmo": "olmo2:7b", "fiwq38": "qwen3:8b",
+        "fiwq35": "qwen3.5:4b", "fiwg12bD3nt": "gemma4:12b, score-only"}.get(TAG, TAG)
 INCOH_THRESH = 0.60
 
 
@@ -89,8 +90,8 @@ def main():
     ax.set_ylim(1, 5); ax.set_ylabel("Construct score per household (1–5)")
     ax.set_xlim(-0.7, len(CONS) - 0.3)
     F.legend_above(ax, handles=[
-        Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human (reference)"),
-        Patch(fc="white", ec=F.LLM["color"], ls="--", label=f"AI household ({NAME})")], ncol=2)
+        Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human"),
+        Patch(fc="white", ec=F.LLM["color"], ls="--", label=f"AI-generated household ({NAME})")], ncol=2)
     fig.tight_layout()
     F.save(fig, f"fig_levels_spread_{TAG}")
 

@@ -1,7 +1,7 @@
 """T3 — level-gap erasure figure + current per-construct distribution status.
 
-Human survey shows MG<NMG level gaps on SC/PA (the equity signal); the LLM
-silicon samples flatten them. Also prints the per-construct SD-ratio (LLM
+Human survey shows MG<NMG level gaps on SC/PA (the equity signal); the
+AI-generated households flatten them. Also prints the per-construct SD-ratio (LLM
 pooled SD / survey pooled SD) across all available current runs to answer
 "are the TP/CP/... distributions more ideal now?".
 """
@@ -79,7 +79,7 @@ ax.set_xticks(x)
 ax.set_xticklabels(CONS)
 ax.set_ylabel("NMG − MG construct-mean gap (Likert points)")
 ax.set_title("Level-gap erasure: the human survey shows real MG<NMG gaps on SC & PA "
-             "(the equity signal);\nde-circularized LLM silicon samples flatten them toward zero")
+             "(the equity signal);\nde-circularized AI-generated households flatten them toward zero")
 ax.legend(ncol=4, fontsize=8, loc="upper right")
 plt.tight_layout()
 fig.savefig(os.path.join(OUT, "fig4_level_erasure.png"), dpi=150)

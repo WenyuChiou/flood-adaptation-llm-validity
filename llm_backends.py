@@ -37,7 +37,7 @@ class OllamaBackend:
 
     def __init__(self, model, host=config.OLLAMA_HOST,
                  temperature=config.TEMPERATURE,
-                 num_predict=config.NUM_PREDICT, timeout=180, thinking="auto",
+                 num_predict=config.NUM_PREDICT, timeout=600, thinking="auto",
                  force_json=False):
         self.model = model
         self.host = host.rstrip("/")
@@ -329,7 +329,16 @@ class MockBackend:
                           "reason": "Mock reason based on household situation."}
             return json.dumps(out)
 
-        # Construct measurement prompt: count the items presented
+        # Itemwise construct measurement prompt: 'ITEM <n> | [think: ...] | score: R'
+        # (the only measurement arm; think/nothink share this parser-visible format).
+        if "ITEM" in prompt and "score:" in prompt:
+            m = re.search(r"Output exactly (\d+) lines", prompt)
+            n_items = int(m.group(1)) if m else max(len(re.findall(r'\n\s*\d+\)\s', prompt)), 1)
+            return "\n".join(
+                f"ITEM {i} | think: mock reasoning | score: {self._rating(base, f'i{i}')}"
+                for i in range(1, n_items + 1))
+
+        # Legacy comma-separated / JSON measurement prompt (compatibility only)
         n_items = len(re.findall(r'Item\s+\d+\s*:', prompt))
         n_items = max(n_items, 1)
         out = {}

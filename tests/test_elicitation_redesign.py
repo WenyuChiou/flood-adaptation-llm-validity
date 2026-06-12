@@ -37,15 +37,15 @@ def test_purified_counts():
 
 
 # ── P0: FE-detail columns and ablation columns must be distinct ──────
-def test_fe_and_ablation_columns_distinct():
+def test_fe_columns_correct_and_ablation_removed():
+    # FE = the only factual-antecedent column set; the enrichment/permission
+    # ablation arms (and their Q18-20 columns) were removed 2026-06-11.
     fe = {config.FE_COLUMN, config.FE_RECENCY_COL, config.FE_DAMAGE_COL,
           config.FE_FREQUENCY_COL}
-    abl = {config.GOV_ASSIST_COL, config.PAST_ACTIONS_COL,
-           config.NEIGHBOR_INFLUENCE_COL}
-    assert fe.isdisjoint(abl), "FE and ablation columns overlap"
-    assert config.FE_FREQUENCY_COL == "Q17"        # frequency (survey Q14)
-    assert config.NEIGHBOR_INFLUENCE_COL == "Q20"  # neighbor (survey Q17) — NOT Q17
-    assert len(fe) == 4 and len(abl) == 3
+    assert config.FE_COLUMN == "Q14" and config.FE_FREQUENCY_COL == "Q17"
+    assert len(fe) == 4
+    for dead in ("GOV_ASSIST_COL", "PAST_ACTIONS_COL", "NEIGHBOR_INFLUENCE_COL"):
+        assert not hasattr(config, dead), f"removed ablation col {dead} leaked back"
 
 
 def test_circularity_remnants_removed():
@@ -155,38 +155,40 @@ def test_profile_dropped_if_a_construct_never_parses():
     assert agg == []
 
 
-# ── output-format contract: comma-separated integers (llm-aimh style) ──
-def test_csv_rating_parse_happy():
-    cols = ["Q21_1", "Q21_2", "Q21_3", "Q21_4"]
-    ratings, reasons, ok = R.parse_rating_response("3,2,4,5", cols)
-    assert ok
-    assert ratings == {"Q21_1": 3, "Q21_2": 2, "Q21_3": 4, "Q21_4": 5}
-    assert reasons == {}
-
-
-def test_csv_rating_parse_with_surrounding_prose():
-    cols = ["Q22_1", "Q22_2", "Q22_8"]
-    ratings, _, ok = R.parse_rating_response("Sure — here are my answers: 5, 4, 2.", cols)
-    assert ok and ratings == {"Q22_1": 5, "Q22_2": 4, "Q22_8": 2}
-
-
-def test_csv_wrong_count_fails_no_silent_misalign():
-    # 5 numbers for a 4-item construct must NOT be truncated to the first 4
-    _, _, ok = R.parse_rating_response("3,2,4,5,1", ["a", "b", "c", "d"])
-    assert not ok
-
-
-def test_csv_too_few_not_fabricated():
-    # only 2 in-range numbers for a 3-item construct -> fail, never fabricate
-    _, _, ok = R.parse_rating_response("ratings: 4, 2", ["a", "b", "c"])
-    assert not ok
-
-
-def test_json_fallback_still_parses_flat_and_nested():
+# ── MEASUREMENT contract: itemwise 'ITEM n | [think: ...] | score: N' ──
+def test_itemwise_parse_think_and_nothink():
     cols = ["a", "b", "c"]
-    flat, _, ok1 = R.parse_rating_response(
-        '{"item_1": 4, "item_2": 2, "item_3": 5}', cols)
-    nested, _, ok2 = R.parse_rating_response(
-        '{"item_1": {"rating": 4}, "item_2": {"rating": 2}, "item_3": {"rating": 5}}', cols)
-    assert ok1 and flat == {"a": 4, "b": 2, "c": 5}
-    assert ok2 and nested == {"a": 4, "b": 2, "c": 5}
+    think = ("ITEM 1 | think: reason a | score: 4\n"
+             "ITEM 2 | think: reason b | score: 2\n"
+             "ITEM 3 | think: reason c | score: 5")
+    r, rea, ok = R.parse_rating_response(think, cols)
+    assert ok and r == {"a": 4, "b": 2, "c": 5}
+    assert rea["a"] == "reason a"
+    nothink = "ITEM 1 | score: 4\nITEM 2 | score: 2\nITEM 3 | score: 5"
+    r2, _, ok2 = R.parse_rating_response(nothink, cols)
+    assert ok2 and r2 == {"a": 4, "b": 2, "c": 5}
+
+
+def test_itemwise_wrong_count_fails_no_silent_misalign():
+    # 2 ITEM lines for a 3-item construct -> fail (caller retries), never partial
+    _, _, ok = R.parse_rating_response("ITEM 1 | score: 4\nITEM 2 | score: 2", ["a", "b", "c"])
+    assert not ok
+
+
+# ── ACTION contract: comma-separated integers (_parse_csv_ratings) ──
+def test_action_csv_parse_happy():
+    cols = ["do_nothing", "insurance", "elevation", "elevation_plus_insurance", "relocation"]
+    ratings, ok = R._parse_csv_ratings("1,5,2,3,4", cols)
+    assert ok and ratings == dict(zip(cols, [1, 5, 2, 3, 4]))
+
+
+def test_action_csv_with_surrounding_prose():
+    cols = ["a", "b", "c"]
+    ratings, ok = R._parse_csv_ratings("Sure — here are my answers: 5, 4, 2.", cols)
+    assert ok and ratings == {"a": 5, "b": 4, "c": 2}
+
+
+def test_action_csv_wrong_count_fails():
+    # 5 numbers for a 4-item set must NOT be silently truncated to the first 4
+    _, ok = R._parse_csv_ratings("3,2,4,5,1", ["a", "b", "c", "d"])
+    assert not ok

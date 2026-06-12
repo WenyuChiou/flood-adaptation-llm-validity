@@ -166,8 +166,8 @@ def _sentence_household(row):
     if n is None:
         return None
     lab = _household_size_label(row.get("Q10"))
-    noun = "person" if lab == "1" else "people"
-    return f"{lab} {noun} live in your household."
+    noun, verb = ("person", "lives") if lab == "1" else ("people", "live")
+    return f"{lab} {noun} {verb} in your household."
 
 
 def _sentence_dependents(row):
@@ -228,8 +228,53 @@ def build_fe_clause(row, flooded):
     return " ".join(parts)
 
 
-# Ordered structural-fact builders (economic -> housing -> household).
+# ── demographic-fact builders (added 2026-06-09; render FIRST, identity before
+#    economics). Label maps in config; NaN/'other' -> omit. None readbacks a
+#    construct (single-feature CV-R^2 ~ 0 for all; see src/feature_ceiling.py).
+def _sentence_age(row):
+    lab = config.AGE_LABELS.get(_to_int(row.get(config.AGE_COL)))
+    return f"You are {lab} years old." if lab else None
+
+
+def _sentence_gender(row):
+    lab = config.GENDER_LABELS.get(_to_int(row.get(config.GENDER_COL)))
+    return f"You identify as {lab}." if lab else None
+
+
+def _sentence_race(row):
+    lab = config.RACE_LABELS.get(_to_int(row.get(config.RACE_COL)))
+    return f"Your race or ethnicity is {lab}." if lab else None
+
+
+def _sentence_education(row):
+    lab = config.EDUCATION_LABELS.get(_to_int(row.get(config.EDUCATION_COL)))
+    return f"Your highest level of education is {lab}." if lab else None
+
+
+def _sentence_english(row):
+    lab = config.ENGLISH_LABELS.get(_to_int(row.get(config.ENGLISH_COL)))
+    return f"You speak English {lab}." if lab else None
+
+
+def _sentence_occupation(row):
+    lab = config.OCCUPATION_LABELS.get(_to_int(row.get(config.OCCUPATION_COL)))
+    return f"Your main occupation is in {lab}." if lab else None
+
+
+def _sentence_generations(row):
+    lab = config.GENERATIONS_LABELS.get(_to_int(row.get(config.GENERATIONS_COL)))
+    return f"Your family has {lab}." if lab else None
+
+
+# Ordered builders: demographics (identity) -> economic -> housing -> household.
+# NOTE: _sentence_generations (Q12) is DELIBERATELY EXCLUDED from the baseline
+# persona. Although single-feature CV-R^2(Q12->PA) ~ 0 in this sample, generations-
+# at-address has face validity as a place-attachment (PA) proxy, so the conservative
+# de-circularization choice keeps it OUT of the baseline (years-at-address Q11 already
+# covers "rootedness"). The builder is retained for a leakage-diagnostic ABLATION only.
 _PERSONA_SENTENCE_BUILDERS = [
+    _sentence_age, _sentence_gender, _sentence_race, _sentence_education,
+    _sentence_english, _sentence_occupation,
     _sentence_income, _sentence_housing_burden, _sentence_employment,
     _sentence_vehicle, _sentence_housing, _sentence_construction,
     _sentence_sfha, _sentence_household, _sentence_dependents,
@@ -245,40 +290,6 @@ def build_profile(row, group, profile_id):
     lines.append(build_fe_clause(row, flooded))
     return Profile(group=group, profile_id=profile_id, source_row=int(row.name),
                    fe_value=1 if flooded else 0, persona_lines=lines)
-
-
-def build_enrichment_lines(row):
-    """Non-circular STRUCTURAL enrichment for the 'enriched' prompt arm.
-
-    Adds factual context + EXPLICIT ABSENCES ("what this household is NOT" — the
-    llm-aimh lever that cut bias 61%) drawn ONLY from held-out structural columns
-    (government assistance, prior protective actions, flood-experience detail).
-    NEVER touches the measured constructs (SC/PA/TP/CP/SP), so it stays
-    de-circularized. The baseline persona omits absences (NaN-aware), so these
-    sentences are genuinely additive differentiation, not a restatement."""
-    yes = getattr(config, "YESNO_YES", 1)
-    no = getattr(config, "YESNO_NO", 2)
-    lines = []
-    gov = _to_int(row.get(config.GOV_ASSIST_COL))
-    if gov == yes:
-        lines.append("has previously received government assistance related to flooding.")
-    elif gov == no:
-        lines.append("has never received any government assistance related to flooding.")
-    past = _to_int(row.get(config.PAST_ACTIONS_COL))
-    if past == yes:
-        lines.append("has taken flood-protection actions in the past.")
-    elif past == no:
-        lines.append("has taken no flood-protection actions in the past.")
-    flooded = _to_int(row.get(config.FE_COLUMN)) == config.FE_YES
-    if not flooded:
-        lines.append("has never personally experienced a flood at this home.")
-    else:
-        dmg = _to_int(row.get(config.FE_DAMAGE_COL))
-        if dmg == no:
-            lines.append("experienced flooding but suffered no major financial loss.")
-        elif dmg == yes:
-            lines.append("experienced flooding and suffered financial loss.")
-    return lines
 
 
 def build_profiles(survey_df, group, cap=None, rng=None):
@@ -310,20 +321,41 @@ def build_profiles(survey_df, group, cap=None, rng=None):
 # =============================================================
 # MODULE 2 — PROMPT CONSTRUCTION
 # =============================================================
-def build_persona_prompt(profile, extra_lines=None, permission=False):
-    """Assemble the persona from the pre-rendered NaN-aware structural sentences.
-    `extra_lines` (optional) appends enrichment sentences (the 'enriched' arm).
-    `permission` (optional) adds an anti-modal framing line (the 'permission' arm)
-    that licenses persona-specific, non-typical answers — a prompt lever tested
-    for whether it raises between-household SD (reduces variance compression)."""
-    lines = list(profile.persona_lines)
-    if extra_lines:
-        lines.extend(extra_lines)
-    body = "\n".join(f"- {ln}" for ln in lines)
-    perm = ("\nHouseholds in the PRB differ a great deal in how they see these "
-            "issues. Answer as THIS specific household — give honest answers that "
-            "fit its own situation, even when they differ from what a typical "
-            "person would say.\n" if permission else "")
+# WHAT A RENDERED PROMPT ACTUALLY LOOKS LIKE (real MG row, values filled in).
+# Run `python src/demo_persona_prompt.py` to print the full live example.
+#
+# PERSONA (build_persona_prompt) — answer-blind, profile-only attributes only:
+#   You are a household living in the Passaic River Basin (PRB)...
+#   Your household:
+#   - You are between 41 and 50 years old.
+#   - Your annual household income before tax is less than $25,000 annually.
+#   - You are a renter living in a single-family dwelling.
+#   - Your property is in a federally designated flood-prone area (SFHA).
+#   - Your household has directly experienced flooding ... did not experience
+#     financial loss from it.
+#   ...(15 attribute lines total)...
+#   Please respond to the questions below as this household...
+#
+# MEASUREMENT (build_measurement_prompt, variant='itemwise'), one construct at a
+# time (here threat perception; 2 of its 6 items shown):
+#   The following 6 statements are about your feelings and perspective on flood
+#   impact. (This says WHAT they are about; it does NOT suggest how to answer.)
+#   Answer AS this household. For EACH statement, first THINK in one sentence...
+#   Output ONE line per statement, EXACTLY this:
+#   ITEM <number> | think: <one-sentence reasoning> | score: <integer 1-5>
+#   Statements:
+#   1) "I believe floods pose a significant personal and financial risk to me..."
+#   2) "I believe it is very likely that a flood event will impact my property..."
+#
+# A real reply line:  ITEM 1 | think: my home is in the SFHA and has flooded
+#   before, so I read this risk as real | score: 4
+# variant='itemwise_nothink' drops the 'think:' segment ->  ITEM 1 | score: 4
+# =============================================================
+def build_persona_prompt(profile):
+    """Assemble the answer-blind, profile-only persona from the pre-rendered,
+    NaN-aware structural sentences (factual/structural attributes only — no
+    construct scores, no survey answers, no group label)."""
+    body = "\n".join(f"- {ln}" for ln in profile.persona_lines)
     return f"""
 You are a household living in the Passaic River Basin (PRB), which spans
 parts of New Jersey and New York. The PRB has experienced repeated major
@@ -331,7 +363,7 @@ flooding, including Hurricane Irene in 2011 and Hurricane Ida in 2021.
 
 Your household:
 {body}
-{perm}
+
 Please respond to the questions below as this household, using your
 household's specific situation to inform your answers.
 """.strip()
@@ -353,58 +385,40 @@ def _want_reasons():
     return _reason_rng.random() < REASON_SAMPLE
 
 
-def build_measurement_prompt(persona_prompt, items, variant="baseline", construct=None):
-    """items: ordered list of (column, text). Returns the construct prompt.
+def build_measurement_prompt(persona_prompt, items, variant="itemwise", construct=None):
+    """items: ordered list of (column, text). Returns the per-construct prompt.
 
-    Output contract = comma-separated integers (mirrors the llm-aimh "suicide"
-    template). Far more robust across models than JSON — no brace/quote/nesting
-    failure modes — which removes the format-compliance confound from
-    cross-model comparison (a thinking model that mangles JSON is no longer
-    mis-scored as a task failure). `include_reasons` is accepted for call-site
-    compatibility but IGNORED: the CSV contract carries ratings only.
+    The only elicitation arm used in the paper is the itemwise per-item format:
+      'itemwise'          -> think-then-score (SI: the think contrast)
+      'itemwise_nothink'  -> score only       (MAIN TEXT: score-only)
+    Both emit 'ITEM <n> | [think: ...] | score: <1-5>', parsed by
+    _parse_itemwise_ratings. The earlier baseline / wagf / verbalized / rationale /
+    polarity arms were removed 2026-06-11 (they remain in git history for reviewer
+    reproduction).
     """
-    item_block = ""
-    for idx, (_col, text) in enumerate(items, start=1):
-        item_block += f'\n{idx}. "{text}"'
     n = len(items)
-    _ex = [3, 1, 5, 2, 4]
-    example = ",".join(str(_ex[i % len(_ex)]) for i in range(n))
-    # ── SD-recovery prompt levers (all non-circular; all keep the SAME final
-    #    comma-separated answer line so the parser is unchanged). Return early. ──
-    v = variant or "baseline"
-    if "wagf" in v:
-        scale = ("### RATING SCALE - use EXACTLY one code per statement:\n"
-                 "SD = Strongly Disagree | D = Disagree | N = Neutral | A = Agree | SA = Strongly Agree")
-        final = (f"Reply with ONLY {n} codes (each one of SD, D, N, A, SA), one per "
-                 f"statement, in the same order, separated by commas, and nothing else.")
-        return f"{persona_prompt}\n\n---\n\n{scale}\n\nRate each statement below:\n{item_block}\n\n{final}".strip()
-    if any(k in v for k in ("verbalized", "rationale", "polarity")):
-        scale = ("Based on your household situation above, rate each statement below "
-                 "on a scale from 1 to 5 (1=Strongly Disagree, 2=Disagree, 3=Neutral, "
-                 "4=Agree, 5=Strongly Agree):")
-        final = (f"reply with ONLY {n} numbers from 1 to 5, one per statement, in the "
-                 f"same order, separated by commas, and nothing after. ")
-        if "verbalized" in v:
-            extra = ("For each statement, this household's rating is uncertain. First, for "
-                     "each statement list the two or three most plausible ratings (1-5) with "
-                     "a rough probability for each, written as decimals with a leading 0. "
-                     "(e.g. 0.5, 0.3, 0.2) summing to about 1. Then, on a NEW FINAL LINE, "
-                     f"{final}")
-        elif "rationale" in v:
-            gloss = config.DOMAIN_GLOSS.get(construct, "its situation")
-            extra = ("First, in ONE sentence, describe how this household's own circumstances "
-                     "(its finances, housing, time in the area, and flood history) shape the "
-                     f"way it thinks about {gloss}. Do not restate the statements. Then on a "
-                     f"NEW FINAL LINE, {final}")
-        else:  # polarity
-            extra = ("Read the direction of each statement and answer so your ratings are "
-                     "internally consistent for THIS household, even if some are high and "
-                     f"some are low. Do not simply agree with every statement. Then {final}")
-        return f"{persona_prompt}\n\n---\n\n{scale}\n{item_block}\n\n{extra}".strip()
-
+    v = variant or "itemwise"
     if "itemwise" in v:
         gloss = config.DOMAIN_GLOSS.get(construct, "its situation")
         lines = "".join(f'\n{i}) "{t}"' for i, (_c, t) in enumerate(items, start=1))
+        if "nothink" in v:
+            # ABLATION: identical to itemwise (same persona, gloss, neutrality clause, item
+            # lines, ITEM-line format) EXCEPT the per-item "think" step is removed -> score only.
+            # Tests whether the captured rationale SHAPES the score (expert review 2026-06-10):
+            # if the level bias / attribute dependence persist without the think step, the
+            # rationale is commentary on a robust behaviour, not the cause of it. Parser
+            # (_parse_itemwise_ratings) already handles "ITEM n | score: N" (empty reason).
+            return (
+                f"{persona_prompt}\n\n---\n\n"
+                f"The following {n} statements are about {gloss}. (This says WHAT they are "
+                f"about; it does NOT suggest how to answer.)\n\n"
+                f"Answer AS this household, using your household's specific situation to inform "
+                f"your answers. For EACH statement, give your rating.\n\n"
+                f"Output ONE line per statement, EXACTLY this:\n"
+                f"ITEM <number> | score: <integer 1-5; 1=Strongly Disagree, 5=Strongly Agree>\n\n"
+                f"Statements:{lines}\n\n"
+                f"Output exactly {n} lines (ITEM 1 .. ITEM {n}) in order. Nothing else."
+            ).strip()
         return (
             f"{persona_prompt}\n\n---\n\n"
             f"The following {n} statements are about {gloss}. (This says WHAT they are "
@@ -418,26 +432,8 @@ def build_measurement_prompt(persona_prompt, items, variant="baseline", construc
             f"Statements:{lines}\n\n"
             f"Output exactly {n} lines (ITEM 1 .. ITEM {n}) in order. Nothing else."
         ).strip()
-
-    prompt = f"""
-{persona_prompt}
-
----
-
-Based on your household situation described above, rate each statement
-below on a scale from 1 to 5:
-  1 = Strongly Disagree
-  2 = Disagree
-  3 = Neutral
-  4 = Agree
-  5 = Strongly Agree
-{item_block}
-
-Reply with ONLY {n} numbers from 1 to 5, one per statement, in the same
-order, separated by commas. Example: {example}. Output nothing else.
-
-""".strip()
-    return prompt
+    raise ValueError(
+        f"unsupported prompt variant {variant!r}; expected 'itemwise' or 'itemwise_nothink'")
 
 
 # NOTE: flood experience (FE) is a FACTUAL antecedent stated in the persona and
@@ -487,20 +483,6 @@ def extract_json_block(text):
     return match.group(0) if match else "{}"
 
 
-def _regex_extract_ratings(text, n_items):
-    """Fallback for malformed JSON: anchor each rating to its item_N key so a
-    stray digit in reasoning text or a quoted scale label can't be positionally
-    misassigned. Handles both full ('item_1': {'rating': r}) and brief
-    ('item_1': r) shapes. We deliberately do NOT fall back to bare \\b[1-5]\\b —
-    that fabricates ratings from incidental digits."""
-    ratings = {}
-    for m in re.finditer(r'item[_\s]*(\d+)\D{0,40}?([1-5])', text or "", re.I):
-        i = int(m.group(1))
-        if 1 <= i <= n_items and i not in ratings:
-            ratings[i] = int(m.group(2))
-    return ratings
-
-
 def _parse_csv_ratings(raw_text, keys):
     """Parse the prompted comma-separated format: a run of EXACTLY len(keys)
     integers in 1-5, mapped positionally to `keys`. Returns (ratings, ok).
@@ -515,24 +497,9 @@ def _parse_csv_ratings(raw_text, keys):
         if len(vals) == n:
             matches.append(vals)
     if matches:
-        # take the LAST exact-N run: the verbalized/rationale levers put the answer
-        # on the FINAL line, after a distribution/sentence preamble.
+        # take the LAST exact-N run (robust to any preamble before the answer line).
         vals = matches[-1]
         return {keys[i]: vals[i] for i in range(n)}, True
-    return {}, False
-
-
-_VERBAL_MAP = {"SD": 1, "D": 2, "N": 3, "A": 4, "SA": 5,
-               "VL": 1, "L": 2, "M": 3, "H": 4, "VH": 5}
-
-
-def _parse_verbal_ratings(raw_text, columns):
-    """WAGF-style verbal labels VL/L/M/H/VH -> 1..5. Only EXACT label tokens
-    count (split on commas/whitespace), so numeric responses fall through."""
-    toks = [t.strip().upper() for t in re.split(r"[,\s]+", str(raw_text).strip()) if t.strip()]
-    vals = [_VERBAL_MAP[t] for t in toks if t in _VERBAL_MAP]
-    if len(vals) == len(columns):
-        return {columns[i]: vals[i] for i in range(len(columns))}, True
     return {}, False
 
 
@@ -558,58 +525,19 @@ def _parse_itemwise_ratings(raw_text, keys):
 
 
 def parse_rating_response(raw_text, columns):
-    """Parse a construct response into dicts keyed by the construct's COLUMN
-    names (in order). Tries WAGF verbal labels (VL/L/M/H/VH), then comma-separated
-    integers (the prompted, llm-aimh-style contract), then a JSON / regex fallback.
-    Returns (ratings_by_col, reasons_by_col, parse_success).
+    """Parse an itemwise construct response ('ITEM n | [think: ...] | score: N')
+    into dicts keyed by the construct's COLUMN names (in order). The measurement
+    arm is always itemwise; a malformed reply returns parse_success=False so the
+    caller retries. Returns (ratings_by_col, reasons_by_col, parse_success).
     """
-    n = len(columns)
-
-    # ── itemwise: per-item 'ITEM n | think: ... | score: N' ──
     ir, irea, iok = _parse_itemwise_ratings(raw_text, columns)
-    if iok:
-        return ir, irea, True
-
-    # ── WAGF-style verbal labels (VL/L/M/H/VH) ──────────────
-    vr, vok = _parse_verbal_ratings(raw_text, columns)
-    if vok:
-        return vr, {}, True
-
-    # ── primary: comma-separated integers ───────────────────
-    ratings, ok = _parse_csv_ratings(raw_text, columns)
-    if ok:
-        return ratings, {}, True
-
-    # ── fallback: JSON object (legacy / accidental) ─────────
-    try:
-        parsed = json.loads(extract_json_block(raw_text))
-        idx_ratings, idx_reasons = {}, {}
-        for key, val in parsed.items():
-            m = re.search(r"(\d+)", str(key))
-            if not m:
-                continue
-            i = int(m.group(1))
-            rating = int(val["rating"]) if isinstance(val, dict) else int(val)
-            assert 1 <= rating <= 5
-            idx_ratings[i] = rating
-            idx_reasons[i] = val.get("reason", "") if isinstance(val, dict) else ""
-        assert set(idx_ratings.keys()) == set(range(1, n + 1))
-        ratings = {columns[i - 1]: idx_ratings[i] for i in range(1, n + 1)}
-        reasons = {columns[i - 1]: idx_reasons.get(i, "") for i in range(1, n + 1)}
-        return ratings, reasons, True
-
-    except (json.JSONDecodeError, AssertionError, KeyError, ValueError, TypeError):
-        idx_ratings = _regex_extract_ratings(raw_text, n)
-        success = (len(idx_ratings) == n)
-        ratings = {columns[i - 1]: idx_ratings[i]
-                   for i in idx_ratings if 1 <= i <= n}
-        return ratings, {}, success
+    return (ir, irea, True) if iok else ({}, {}, False)
 
 
 # =============================================================
 # MODULE 4 — MAIN EXPERIMENT LOOP
 # =============================================================
-def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="baseline"):
+def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="itemwise"):
     resp = AgentResponse(profile_id=profile.profile_id, run_id=run_id,
                          group=profile.group, fe_value=profile.fe_value)
 
@@ -713,11 +641,8 @@ def _append_checkpoint(path, resp):
 
 
 def run_experiment(survey_df, backend, cap, n_runs, seed=42,
-                   checkpoint_path=None, prompt_variant="baseline"):
+                   checkpoint_path=None, prompt_variant="itemwise"):
     rng = np.random.RandomState(seed)
-    _enrich = "enriched" in prompt_variant
-    _perm = "permission" in prompt_variant
-
     prior, done = load_checkpoint(checkpoint_path)
     if done:
         print(f"[resume] loaded {len(prior)} completed runs from checkpoint; "
@@ -733,10 +658,7 @@ def run_experiment(survey_df, backend, cap, n_runs, seed=42,
         profs = profiles_by_group[group]
         print(f"  [{group}] {len(profs)} profiles x {n_runs} runs")
         for j, profile in enumerate(profs):
-            _extra = (build_enrichment_lines(survey_df.loc[profile.source_row])
-                      if _enrich else None)
-            persona_prompt = build_persona_prompt(profile, extra_lines=_extra,
-                                                  permission=_perm)
+            persona_prompt = build_persona_prompt(profile)
             for run in range(1, n_runs + 1):
                 if (group, profile.profile_id, run) in done:
                     continue        # already done in a previous session
@@ -881,13 +803,11 @@ def main():
     ap.add_argument("--probe", action="store_true",
                     help="single sanity call: one construct + the action block "
                          "for one profile; print parsed JSON + usage, then exit")
-    ap.add_argument("--prompt-variant", default="baseline",
-                    choices=["baseline", "itemwise", "wagf", "enriched", "permission", "enriched_permission",
-                             "verbalized", "rationale", "polarity",
-                             "enriched_verbalized", "enriched_rationale"],
-                    help="persona prompt-design arm for the variance-compression "
-                         "experiment (enriched=+non-circular structural facts/absences; "
-                         "permission=anti-modal framing). Appended to the output tag.")
+    ap.add_argument("--prompt-variant", default="itemwise",
+                    choices=["itemwise", "itemwise_nothink"],
+                    help="per-item elicitation arm: 'itemwise' = think-then-score (SI "
+                         "contrast); 'itemwise_nothink' = score only (main text). "
+                         "Appended to the output tag.")
     ap.add_argument("--thinking", default="auto",
                     choices=["auto", "disabled", "enabled"],
                     help="Ollama thinking-mode: 'disabled' sets think=false at the "
@@ -943,8 +863,9 @@ def main():
     results = {}
     for model in models:
         tag = args.tag or ("mock" if args.mock else model.replace(":", "-"))
-        if args.prompt_variant != "baseline":
-            tag = f"{tag}_{args.prompt_variant}"
+        # always suffix the arm so output files are self-describing
+        # (itemwise / itemwise_nothink — the only two arms)
+        tag = f"{tag}_{args.prompt_variant}"
         print(f"\n=== model={model} ({_backend_label(model).lower()}) "
               f"prompt={args.prompt_variant} ===")
         _temp_kw = {} if args.temperature is None else {"temperature": args.temperature}
