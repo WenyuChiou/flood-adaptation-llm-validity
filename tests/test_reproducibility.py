@@ -113,3 +113,9 @@ def test_nonidentified_betas_guarded():
     fi = [r.ai_beta for r in s.itertuples(index=False) if r.dv not in ("TP", "CP", "SP")]
     assert all(math.isnan(b) for b in ante), "think antecedent->appraisal paths must be non-estimable"
     assert all(not math.isnan(b) for b in fi), "think ->FI outcome paths must remain estimable"
+    # the per-group fits (fit_equity_betas) carry the same guard
+    from floodllm.analysis.stats_providers import compute_equity
+    st = compute_equity("think", "figure3")
+    st = st[st["section"] == "structure"]
+    for r in st.itertuples(index=False):
+        assert math.isnan(r.ai_beta) or abs(r.ai_beta) <= NONID_BETA_MAX, f"equity {r.path_label}/{r.group} past guard"

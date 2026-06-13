@@ -313,6 +313,8 @@ def fit_equity_betas(df, group, model="figure3"):
         row = inspected[(inspected["op"] == "~") & (inspected["lval"] == dv) & (inspected["rval"] == iv)]
         if len(row):
             beta = float(row["_std"].iloc[0])
+            if abs(beta) > NONID_BETA_MAX:   # non-identified blow-up (same guard as fit_structure_betas)
+                beta = np.nan
             p_value = row["_p"].iloc[0]
             out[key] = (beta, 1.0 if pd.isna(p_value) else float(p_value))
     return out, len(sub)
