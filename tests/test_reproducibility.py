@@ -96,3 +96,20 @@ def test_structure_ci_columns_contract():
         # percentile CI brackets the full-sample point (0.06 slack for bootstrap MC noise/skew)
         assert r.human_lo - 0.06 <= r.human_beta <= r.human_hi + 0.06, f"human point outside CI: {r.path}"
         assert r.ai_lo - 0.06 <= r.ai_beta <= r.ai_hi + 0.06, f"AI point outside CI: {r.path}"
+
+
+def test_nonidentified_betas_guarded():
+    """Guard (added 2026-06-12): |standardized beta| > NONID_BETA_MAX = SEM non-identified ->
+    returned NaN, never a degenerate value. The think (reasoning) arm's single-run SEM blows up
+    on the antecedent->appraisal block (construct collinearity); those paths must be
+    non-estimable, while the ->FI outcome paths stay estimable."""
+    import math
+    from floodllm.analysis.stats_providers import NONID_BETA_MAX, compute_structure
+    s = compute_structure("think", "figure3", n_boot=0)
+    for r in s.itertuples(index=False):  # nothing exceeds the non-identification ceiling
+        assert math.isnan(r.ai_beta) or abs(r.ai_beta) <= NONID_BETA_MAX, f"{r.path} AI beta past guard"
+        assert math.isnan(r.human_beta) or abs(r.human_beta) <= NONID_BETA_MAX
+    ante = [r.ai_beta for r in s.itertuples(index=False) if r.dv in ("TP", "CP", "SP")]
+    fi = [r.ai_beta for r in s.itertuples(index=False) if r.dv not in ("TP", "CP", "SP")]
+    assert all(math.isnan(b) for b in ante), "think antecedent->appraisal paths must be non-estimable"
+    assert all(not math.isnan(b) for b in fi), "think ->FI outcome paths must remain estimable"

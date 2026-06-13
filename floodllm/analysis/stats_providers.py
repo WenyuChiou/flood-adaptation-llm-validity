@@ -172,8 +172,16 @@ def compute_levels_spread(arm):
     return pd.DataFrame(rows)
 
 
+NONID_BETA_MAX = 1.2   # |standardized beta| above this = SEM non-identified (collinearity/Heywood) -> non-estimable
+
+
 def fit_structure_betas(df, model="figure3"):
-    """Fit a structural model (default = Figure3 9-path) and return standardized betas + p."""
+    """Fit a structural model (default = Figure3 9-path) and return standardized betas + p.
+
+    A standardized path coefficient with |beta| > NONID_BETA_MAX is a non-identification
+    artifact (near-singular covariance / Heywood), not a real coefficient; it is returned as
+    NaN ("non-estimable") so the pipeline never reports a degenerate value as if it were valid.
+    """
     from semopy import Model
 
     spec = STRUCTURE_MODELS[model]
@@ -189,7 +197,8 @@ def fit_structure_betas(df, model="figure3"):
     for iv, dv in spec["paths"]:
         row = inspected[(inspected["op"] == "~") & (inspected["lval"] == dv) & (inspected["rval"] == iv)]
         if len(row):
-            out[(iv, dv)] = float(row["_std"].iloc[0])
+            val = float(row["_std"].iloc[0])
+            out[(iv, dv)] = val if abs(val) <= NONID_BETA_MAX else np.nan   # guard non-identified blow-up
             pv = row["_p"].iloc[0]
             pvals[(iv, dv)] = 1.0 if pd.isna(pv) else float(pv)
         else:

@@ -24,8 +24,13 @@ def render(arm="nothink", model="figure3"):
           f"{STRUCT_BOOT_N}-resample bootstrap 95% CI.", file=out)
     print("stars on the standardized path: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); "
           "a CI excluding 0 = the path is present.", file=out)
+    print("n/a = non-estimable (|standardized beta| > 1.2: SEM non-identified, e.g. construct collinearity).",
+          file=out)
     print("%-10s %-24s %-24s %7s" % ("path", "human b [95% CI]", "AI b [95% CI]", "gap"), file=out)
+
     def fmt(beta, p_value, lo, hi):
+        if beta != beta:                                                   # non-estimable (guarded blow-up)
+            return "n/a"
         ci = "[CI n/a]" if (lo != lo or hi != hi) else f"[{lo:+.2f}, {hi:+.2f}]"  # nan CI = <20 resamples
         return f"{beta:+.2f}{_star(p_value)} {ci}"
 
