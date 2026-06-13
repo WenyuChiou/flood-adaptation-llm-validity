@@ -33,3 +33,11 @@ _*.log
 _*.pid
 outputs/_*
 *.abandoned
+
+# Scratch / reference / autosave (keep on disk, out of git): agent logs, reference PDFs,
+# run-launcher scripts, drawio autosave backups.
+.ai/
+ref/
+_*.sh
+.$*
+*.drawio.bkp
