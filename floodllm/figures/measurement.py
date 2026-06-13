@@ -52,7 +52,7 @@ def ai_alpha(run_id=1, checkpoint=AI_CHECKPOINT):
     return {c: cronbach(rows[c]) for c in CONS}
 
 
-def main(arm="nothink"):
+def main(arm="nothink", model="figure3"):
     cfg = ARMS[arm]
     figstyle.apply_style()
     ha, na = human_alpha(), ai_alpha(checkpoint=cfg["checkpoint"])
@@ -99,7 +99,7 @@ def main(arm="nothink"):
     figstyle.legend_above(ax, handles=handles, ncol=2, y=1.02)
 
     stem = "fig_measurement" if arm == "nothink" else f"fig_measurement_{cfg['singlerun_tag']}"
-    figstyle.save(fig, stem)
+    figstyle.save(fig, stem, model)
 
 
 if __name__ == "__main__":

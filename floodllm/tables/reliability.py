@@ -9,7 +9,6 @@ from floodllm.paths import ROOT
 from floodllm.reliability import AI_CP, CONS, FULL, ai_df_run1, metrics
 
 
-OUT_PATH = ROOT / "outputs" / "paper_tables" / "T4.1_measurement_CFA.txt"
 
 
 def render(_arm="nothink"):
@@ -37,12 +36,13 @@ def render(_arm="nothink"):
     return out.getvalue()
 
 
-def main(arm="nothink"):
-    text = render(arm)
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(text, encoding="utf-8")
-    print(f"saved -> {OUT_PATH.relative_to(ROOT).as_posix()}")
-    return OUT_PATH
+def main(arm="nothink", model="figure3"):
+    text = render(arm)   # T4.1 measurement CFA is model-independent
+    out = ROOT / "outputs" / model / "paper_tables" / "T4.1_measurement_CFA.txt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"saved -> {out.relative_to(ROOT).as_posix()}")
+    return out
 
 
-__all__ = ["OUT_PATH", "main", "render"]
+__all__ = ["main", "render"]

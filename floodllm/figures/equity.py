@@ -18,8 +18,6 @@ import numpy as np, pandas as pd
 from floodllm.analysis.stats_providers import (
     CONS,
     EQUITY_NAME_MAP,
-    EQUITY_NUM,
-    EQUITY_PATHS,
     FI,
     STRUCTURE_ITEMS,
     compute_equity,
@@ -36,8 +34,6 @@ NAME_MAP = EQUITY_NAME_MAP
 SPREAD_CSV = ARMS["nothink"]["singlerun_csv"]  # single run (design lock)
 SEM_CSV = ARMS["nothink"]["runavg_csv"]        # run-averaged SEM input
 M = STRUCTURE_ITEMS
-PATHS = EQUITY_PATHS
-NUM = EQUITY_NUM
 DVLAB = {"TP": "to TP", "CP": "to CP", "SP": "to SP", FI: "to FI"}
 fit_betas = fit_equity_betas
 
@@ -105,9 +101,11 @@ def main(arm="nothink", model="figure3"):
     name = stats["model_name"].iloc[0]
     spread = stats[stats["section"] == "spread"]
     structure = stats[stats["section"] == "structure"]
-    # model-agnostic ordered (path_key, P-number) list: 9 for figure3, 12 for fe
-    pathnums = list(structure[["path_key", "path_num"]].drop_duplicates()
-                    .sort_values("path_num").itertuples(index=False, name=None))
+    # model-agnostic ordered paths: 9 for figure3, 12 for fe (drives BOTH the scatter and
+    # the console Table B, so neither hardwires the figure3 9-path EQUITY_PATHS alias)
+    ordered = (structure[["path_key", "path_label", "path_num"]].drop_duplicates()
+               .sort_values("path_num"))
+    pathnums = [(r.path_key, int(r.path_num)) for r in ordered.itertuples(index=False)]
     NMAP = {g: int(spread[spread["group"] == g]["human_n"].iloc[0]) for g in ["MG", "NMG"]}
 
     HB = {
@@ -178,12 +176,13 @@ def main(arm="nothink", model="figure3"):
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI ({name}).")
     print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.) -- the 4 sig states are read here, NOT on the plot.")
     print(" #  %-26s %-22s %-22s" % ("path", "MG  H / AI", "NMG  H / AI"))
-    for k, lab in PATHS:
-        def f(B):
-            v = B.get(k, (np.nan, 1))
+    for prow in ordered.itertuples(index=False):
+        k, lab, pn = prow.path_key, prow.path_label, int(prow.path_num)
+        def f(B, _k=k):
+            v = B.get(_k, (np.nan, 1))
             return "n/a" if pd.isna(v[0]) else f"{v[0]:+.2f}{star(v[1])}"
         print(" %2d %-26s %-22s %-22s"
-              % (NUM[k], lab, f"{f(HB['MG'])} / {f(AB['MG'])}", f"{f(HB['NMG'])} / {f(AB['NMG'])}"))
+              % (pn, lab, f"{f(HB['MG'])} / {f(AB['MG'])}", f"{f(HB['NMG'])} / {f(AB['NMG'])}"))
 
 
 if __name__ == "__main__":

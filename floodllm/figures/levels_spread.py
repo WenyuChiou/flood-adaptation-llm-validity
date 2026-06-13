@@ -48,7 +48,7 @@ def half(ax, data, pos, side, face, edge, hatch=None, dashed=False, muted=False)
     ax.hlines([med - sd, med + sd], xw - 0.05, xw + 0.05, color=edge, lw=1.0, zorder=6)
 
 
-def main(arm="nothink"):
+def main(arm="nothink", model="figure3"):
     stats = compute_levels_spread(arm)
     tag = stats["tag"].iloc[0]
     name = stats["model_name"].iloc[0]
@@ -70,7 +70,7 @@ def main(arm="nothink"):
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label=f"AI-generated household ({name})")], ncol=2)
     fig.tight_layout()
-    F.save(fig, f"fig_levels_spread_{tag}")
+    F.save(fig, f"fig_levels_spread_{tag}", model)
 
     # ---- companion TABLE (every number lives HERE, never on the figure) ----
     print(f"\nTable: levels + spread, human vs AI ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")

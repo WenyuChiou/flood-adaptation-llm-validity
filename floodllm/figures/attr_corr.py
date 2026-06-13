@@ -39,13 +39,13 @@ def _ai_csv(arm):
     return ARMS[arm]["singlerun_csv"]
 
 
-def main(arm="nothink"):
+def main(arm="nothink", model="figure3"):
     _ensure_utf8_stdout()
     cfg = ARMS[arm]
     tag = cfg["singlerun_tag"]
     raw = RE.load_survey().reset_index(drop=True)
-    model = build_survey_dataset(grouping="mgnmg").reset_index(drop=True)
-    raw["group"] = model["group"].values
+    surv = build_survey_dataset(grouping="mgnmg").reset_index(drop=True)
+    raw["group"] = surv["group"].values
     raw["profile_id"] = raw.groupby("group").cumcount()
     A = pd.read_csv(_ai_csv(arm))
     A["profile_id"] = pd.to_numeric(A["profile_id"], errors="coerce").astype(int)
@@ -82,7 +82,7 @@ def main(arm="nothink"):
                             Line2D([], [], marker="o", ls="none", color=F.LLM["color"], label="AI")],
                    loc="lower left", fontsize=7.5, frameon=False, handletextpad=0.3)
     fig.tight_layout()
-    F.save(fig, f"fig_attr_corr_{tag}")
+    F.save(fig, f"fig_attr_corr_{tag}", model)
 
 
 if __name__ == "__main__":

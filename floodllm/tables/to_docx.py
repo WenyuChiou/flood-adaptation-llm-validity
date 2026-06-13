@@ -16,7 +16,6 @@ from docx import Document
 from floodllm.analysis.stats_providers import compute_structure
 from floodllm.paths import ROOT
 
-OUT_PATH = ROOT / "table.docx"
 
 
 def _star(p_value):
@@ -131,7 +130,7 @@ SECTION_BUILDERS = {
 def build(arm="nothink", out_path=None, sections=None, model="figure3"):
     sections = sections or tuple(SECTION_BUILDERS)   # default: every registered section in order
     if out_path is None:
-        out_path = OUT_PATH if model == "figure3" else (ROOT / "outputs" / model / "table.docx")
+        out_path = ROOT / "outputs" / model / "table.docx"   # symmetric: outputs/figure3 | outputs/fe
     out_path = Path(out_path)   # accept str from the --out CLI arg / legacy callers
     doc = Document()
     for name in sections:

@@ -90,7 +90,7 @@ def arrow(ax, start, end, *, color=MAIN_ARROW, linestyle="-", mutation_scale=8.5
     return arr
 
 
-def main(arm="nothink"):
+def main(arm="nothink", model="figure3"):
     fig, ax = plt.subplots(figsize=(figstyle.W15, 215 * figstyle.MM))
     ax.set_axis_off()
     ax.set_xlim(0, 100)
@@ -276,7 +276,7 @@ def main(arm="nothink"):
     )
     arrow(ax, (50.0, 27.0), (50.0, 24.2))
 
-    figstyle.save(fig, "fig_prompt_design")
+    figstyle.save(fig, "fig_prompt_design", model)
 
 
 if __name__ == "__main__":

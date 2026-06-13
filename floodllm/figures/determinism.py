@@ -35,13 +35,13 @@ def _ai_csv(arm):
     return ARMS[arm]["singlerun_csv"]
 
 
-def main(arm="nothink"):
+def main(arm="nothink", model="figure3"):
     _ensure_utf8_stdout()
     cfg = ARMS[arm]
     tag = cfg["singlerun_tag"]
     raw = RE.load_survey().reset_index(drop=True)
-    model = build_survey_dataset(grouping="mgnmg").reset_index(drop=True)
-    raw["group"] = model["group"].values
+    surv = build_survey_dataset(grouping="mgnmg").reset_index(drop=True)
+    raw["group"] = surv["group"].values
     raw["profile_id"] = raw.groupby("group").cumcount()
     A = pd.read_csv(_ai_csv(arm))
     A["profile_id"] = pd.to_numeric(A["profile_id"], errors="coerce").astype(int)
@@ -80,7 +80,7 @@ def main(arm="nothink"):
                 plt.setp(ax.get_yticklabels(), visible=False)
             print(f"  {lab}/{src}: R2={r2:.3f}")
     fig.tight_layout()
-    F.save(fig, f"fig_determinism_{tag}")
+    F.save(fig, f"fig_determinism_{tag}", model)
 
 
 if __name__ == "__main__":
