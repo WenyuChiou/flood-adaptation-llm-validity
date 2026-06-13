@@ -22,7 +22,6 @@ ANALYSIS_MODULES = {
 }
 _SURVEY = config.SURVEY_CSV  # resolves to data/survey/... when present, else legacy root path
 FIGURE_INPUTS = {
-    "measurement": (_SURVEY, "checkpoint"),
     "levels_spread": (_SURVEY, "singlerun_csv"),
     "structure": (_SURVEY, "singlerun_csv"),
     "equity": (_SURVEY, "singlerun_csv"),

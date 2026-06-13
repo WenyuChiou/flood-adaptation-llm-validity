@@ -16,7 +16,6 @@ def _main(module_name):
 
 
 FIGURE_REGISTRY = {
-    "measurement": _main("measurement"),
     "levels_spread": _main("levels_spread"),
     "structure": _main("structure"),
     "equity": _main("equity"),
