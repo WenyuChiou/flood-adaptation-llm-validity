@@ -85,11 +85,12 @@ def concord(ax, HB, AB, lim, pathnums):
         if pd.isna(h) or pd.isna(a):
             continue
         dv = k.split("~")[0]; col = F.ccolor(dv)
+        mshape = "D" if k.split("~")[1] == "FE" else "o"  # diamond = FE-augmented path (P10-P12)
         both_ns = (h_t[1] >= 0.05) and (a_t[1] >= 0.05)   # no signal either side -> hollow marker
         if both_ns:
-            mk, = ax.plot(h, a, "o", ms=7, mfc="white", mec=col, mew=1.4, zorder=4)
+            mk, = ax.plot(h, a, mshape, ms=7, mfc="white", mec=col, mew=1.4, zorder=4)
         else:
-            mk, = ax.plot(h, a, "o", ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
+            mk, = ax.plot(h, a, mshape, ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
         mk.set_path_effects(marker_halo(1.4))             # white underlay: overlapping discs stay distinct
         items.append({"x": h, "y": a, "text": f"P{int(pnum)}", "artist": mk})
         seen.add(dv)
@@ -165,6 +166,9 @@ def main(arm="nothink", model="figure3"):
                  label=DVLAB[d], ms=6) for d in ["TP", "CP", "SP", FI] if d in seen]
     sc.append(Line2D([], [], marker="o", ls="none", mfc="white", mec="#333", mew=1.2,
                      label="n.s. both", ms=6))   # hollow = no signal either side
+    if any(k.split("~")[1] == "FE" for k, _ in pathnums):     # diamond = FE-augmented path (FE model only)
+        sc.append(Line2D([], [], marker="D", ls="none", mfc="#c9c9c9", mec="#333", mew=0.5,
+                         label="flood experience (FE)", ms=5.5))
     # legend in the conventional lower-right, unless a plotted NMG point sits there (then lower-left).
     # nothink: P2/P4 occupy lower-right -> lower-left; think: those paths are non-identified -> lower-right.
     leg_lr_blocked = any(it["x"] > 0.10 * lim and it["y"] < -0.15 * lim for it in panel_items["NMG"])

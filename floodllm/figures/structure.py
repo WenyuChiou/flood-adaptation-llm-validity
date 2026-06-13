@@ -50,15 +50,18 @@ def main(arm="nothink", model="figure3"):
     ax.axhline(0, color="#eeeeee", lw=0.8, zorder=0)
     ax.axvline(0, color="#eeeeee", lw=0.8, zorder=0)
     items = []
+    has_fe = False
     for row in stats.itertuples(index=False):
-        dv, h, a = row.dv, row.human_beta, row.ai_beta
+        iv, dv, h, a = row.iv, row.dv, row.human_beta, row.ai_beta
         if not (np.isfinite(h) and np.isfinite(a)):
             continue                                               # non-identified path -> table shows n/a
         col = COL.get(dv, "#555")
+        mshape = "D" if iv == "FE" else "o"                        # diamond = FE-augmented path (P10-P12); circle = SC/PA + appraisal
+        has_fe = has_fe or (iv == "FE")
         if (row.human_p >= 0.05) and (row.ai_p >= 0.05):           # no signal either side -> hollow
-            mk, = ax.plot(h, a, "o", ms=MS, mfc="white", mec=col, mew=1.6, zorder=3)
+            mk, = ax.plot(h, a, mshape, ms=MS, mfc="white", mec=col, mew=1.6, zorder=3)
         else:
-            mk, = ax.plot(h, a, "o", ms=MS, color=col, mfc=col, mec="#222", mew=0.7, zorder=3)
+            mk, = ax.plot(h, a, mshape, ms=MS, color=col, mfc=col, mec="#222", mew=0.7, zorder=3)
         mk.set_path_effects(marker_halo(1.5))                      # white underlay: overlapping discs stay distinct
         items.append({"x": h, "y": a, "text": f"P{row.path_num}", "artist": mk})
     diag = ax.text(0.66, 0.74, "AI = human", rotation=45, color="#b0b0b0", fontsize=6.5,
@@ -73,6 +76,9 @@ def main(arm="nothink", model="figure3"):
                 ("SP", "→ stakeholder"), (FI, "→ insurance")]]
     handles.append(plt.Line2D([], [], marker="o", ls="none", ms=7, mfc="white", mec="#222",
                               mew=1.4, label="n.s. both"))
+    if has_fe:                                                     # diamond marks the flood-experience antecedent paths
+        handles.append(plt.Line2D([], [], marker="D", ls="none", ms=6.5, mfc="#c9c9c9",
+                                  mec="#222", mew=0.6, label="flood experience (FE)"))
     leg = ax.legend(handles=handles, loc="lower right", fontsize=5.8, frameon=True,
                     handletextpad=0.25, labelspacing=0.2, borderaxespad=0.15, borderpad=0.3)
     leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
