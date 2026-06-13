@@ -19,8 +19,6 @@ FIGURE_REGISTRY = {
     "levels_spread": _main("levels_spread"),
     "structure": _main("structure"),
     "equity": _main("equity"),
-    "attr_corr": _main("attr_corr"),
-    "determinism": _main("determinism"),
 }
 
 __all__ = ["FIGURE_REGISTRY"]

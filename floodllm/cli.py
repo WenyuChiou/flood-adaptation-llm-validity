@@ -25,8 +25,6 @@ FIGURE_INPUTS = {
     "levels_spread": (_SURVEY, "singlerun_csv"),
     "structure": (_SURVEY, "singlerun_csv"),
     "equity": (_SURVEY, "singlerun_csv"),
-    "attr_corr": (_SURVEY, "singlerun_csv"),
-    "determinism": (_SURVEY, "singlerun_csv"),
 }
 
 
