@@ -203,7 +203,7 @@ def compute_structure(arm, model="figure3"):
     spec = STRUCTURE_MODELS[model]
     cfg = ARMS[arm]
     human = build_survey_dataset(grouping="mgnmg")
-    ai = load_llm_dataset(cfg["runavg_csv"])
+    ai = load_llm_dataset(cfg["singlerun_csv"])
     human_betas, human_pvals, human_n = fit_structure_betas(human, model)
     ai_betas, ai_pvals, ai_n = fit_structure_betas(ai, model)
 
@@ -264,7 +264,7 @@ def compute_equity(arm, model="figure3"):
     tag = cfg["singlerun_tag"]
     human = build_survey_dataset(grouping="mgnmg")
     ai_spread = pd.read_csv(cfg["singlerun_csv"])
-    ai_sem = load_llm_dataset(cfg["runavg_csv"])
+    ai_sem = load_llm_dataset(cfg["singlerun_csv"])
     model_name = EQUITY_NAME_MAP.get(tag, tag)
 
     rows = []

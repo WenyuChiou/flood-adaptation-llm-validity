@@ -52,7 +52,7 @@ def _fitstats(model):
 
 def main_source(arm="nothink", llm=None, label=None, out_dir="outputs/sem_results"):
     cfg = ARMS[arm]
-    llm = llm or cfg["runavg_csv"]
+    llm = llm or cfg["singlerun_csv"]
     lab = label or os.path.basename(llm).replace("llm_sem_data_", "").replace(".csv", "")
 
     H = build_survey_dataset(grouping="mgnmg")

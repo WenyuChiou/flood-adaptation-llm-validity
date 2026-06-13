@@ -80,7 +80,7 @@ def diagnose(desc, df, items):
 
 def main(arm="nothink"):
     _ensure_utf8_stdout()
-    ai_csv = ARMS[arm]["runavg_csv"]
+    ai_csv = ARMS[arm]["singlerun_csv"]
     H = build_survey_dataset(grouping="mgnmg")
     A = load_llm_dataset(ai_csv)
     print(f"AI score-only SEM input: {ai_csv}\n")

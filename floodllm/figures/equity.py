@@ -32,7 +32,7 @@ from matplotlib.patches import Patch
 
 NAME_MAP = EQUITY_NAME_MAP
 SPREAD_CSV = ARMS["nothink"]["singlerun_csv"]  # single run (design lock)
-SEM_CSV = ARMS["nothink"]["runavg_csv"]        # run-averaged SEM input
+SEM_CSV = ARMS["nothink"]["singlerun_csv"]     # single run (design lock); no averaging (averaging shrinks SD)
 M = STRUCTURE_ITEMS
 DVLAB = {"TP": "to TP", "CP": "to CP", "SP": "to SP", FI: "to FI"}
 fit_betas = fit_equity_betas

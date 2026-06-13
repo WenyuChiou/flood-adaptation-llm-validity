@@ -24,8 +24,8 @@ _SURVEY = config.SURVEY_CSV  # resolves to data/survey/... when present, else le
 FIGURE_INPUTS = {
     "measurement": (_SURVEY, "checkpoint"),
     "levels_spread": (_SURVEY, "singlerun_csv"),
-    "structure": (_SURVEY, "runavg_csv"),
-    "equity": (_SURVEY, "singlerun_csv", "runavg_csv"),
+    "structure": (_SURVEY, "singlerun_csv"),
+    "equity": (_SURVEY, "singlerun_csv"),
     "prompt_design": (),
     "attr_corr": (_SURVEY, "singlerun_csv"),
     "determinism": (_SURVEY, "singlerun_csv"),
@@ -125,9 +125,9 @@ def _build_dataset(arm, run_id=1):
         raise CliError(f"no complete profiles survived aggregation for arm {arm}")
     sem_df = prepare_sem_dataset(aggregated)
     # Extract the single-run CSV FIRST: it raises early on a bad checkpoint, so we
-    # never overwrite the run-averaged CSV and leave the two derived files out of
-    # sync (the equity/attr figures read both). Only write run-averaged once both
-    # are known-good.
+    # never overwrite the run-averaged build artifact before the single-run extraction
+    # succeeds, keeping the two derived files in sync. Analysis reads single-run only;
+    # the run-averaged CSV is kept as an optional robustness artifact.
     extract_single_run(arm, run_id=run_id)
     out = _abs_path(cfg["runavg_csv"])
     out.parent.mkdir(parents=True, exist_ok=True)

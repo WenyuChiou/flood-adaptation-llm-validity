@@ -59,12 +59,14 @@ def test_module_help_lists_subcommands():
         assert name in proc.stdout
 
 
-def test_figures_dry_run_resolves_nothink_inputs():
+def test_figures_dry_run_resolves_singlerun_inputs():
     _require_frozen_data()
     proc = _run("figures", "--dry-run", "--arm", "nothink")
     assert proc.returncode == 0, proc.stderr
-    assert "llm_sem_data_fiwg12bD3_itemwise_nothink.csv" in proc.stdout
+    # single-run throughout: structure/equity read the run-1 single-run CSV, not the
+    # run-averaged one (averaging shrinks household SD -> would fake compression).
     assert "llm_sem_data_fiwg12bD3nt_itemwise.csv" in proc.stdout
+    assert "llm_sem_data_fiwg12bD3_itemwise_nothink.csv" not in proc.stdout  # run-averaged CSV retired from analysis
     # survey input must resolve to the canonical data/ location (guards against
     # config.SURVEY_CSV regressing to the bare repo-root filename).
     assert "data/survey/processed_data_value_EY.csv" in proc.stdout

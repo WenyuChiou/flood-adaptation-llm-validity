@@ -12,6 +12,11 @@ def _input(primary, fallback):
     return primary if (ROOT / primary).exists() else fallback
 
 
+# SINGLE-RUN policy (2026-06-12): all AI analysis (reliability, levels, spread, the SEM
+# structural + equity betas, invariance) reads `singlerun_csv` = run 1. Run-averaging is
+# NOT used anywhere: averaging across runs shrinks household-to-household SD (would fake
+# compression) and inflates reliability. `runavg_csv` is still built by build-datasets and
+# kept only as an optional robustness artifact; nothing in the analysis path reads it.
 ARMS = {
     "think": {
         "checkpoint": _input("data/elicited/fiwg12bD3/llm_checkpoint_fiwg12bD3_itemwise.jsonl",

@@ -79,6 +79,7 @@ def write_readme(model):
         "- `spread_by_group.csv` - within-group SD ratio (AI / human) + 95% bootstrap CI per construct.\n"
         "- `think_si/` - the same three files for the reasoning (think) arm (SI).\n\n"
         f"Arms: top level = {_ARM_LABEL['nothink']}; `think_si/` = {_ARM_LABEL['think']}.\n"
+        "All betas are single-run (run 1); no run-averaging (averaging shrinks household SD).\n"
         "Formatted paper versions live in `../paper_tables/` (T4.3 structure, T4.4 equity); "
         "figures in `../paper_figs/`.\n\n"
         f"semopy model specification:\n```\n{spec['desc']}\n```\n",

@@ -57,7 +57,7 @@ def dg(hN, hM, lN, lM):
 
 def main(arm="nothink", llm=None):
     cfg = ARMS[arm]
-    llm = llm or cfg["runavg_csv"]
+    llm = llm or cfg["singlerun_csv"]
     label = cfg["singlerun_tag"]
     rng = np.random.RandomState(7)
 

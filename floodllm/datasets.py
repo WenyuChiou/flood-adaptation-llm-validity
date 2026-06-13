@@ -27,7 +27,7 @@ def aggregate_responses(all_responses, n_runs):
     NOTE: the between-household SD for the variance headline must be computed on
     a SINGLE representative run from llm_raw_*.json — run-averaging here shrinks
     between-household SD — and ICC needs the unaveraged runs. Both live in the
-    raw JSON; this CSV is the run-averaged SEM input only."""
+    raw JSON; this CSV is a run-averaged build artifact (not read by any analysis path)."""
     from collections import defaultdict
     runs_by_profile = defaultdict(list)
     attempted = defaultdict(set)

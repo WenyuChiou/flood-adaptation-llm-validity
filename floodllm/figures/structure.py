@@ -19,7 +19,7 @@ from floodllm.paths import ARMS
 F.apply_style()
 import matplotlib.pyplot as plt
 
-AI_CSV = ARMS["nothink"]["runavg_csv"]
+AI_CSV = ARMS["nothink"]["singlerun_csv"]
 M = STRUCTURE_ITEMS
 # (IV, DV, display) grouped by outcome
 PATHS = STRUCTURE_PATHS
