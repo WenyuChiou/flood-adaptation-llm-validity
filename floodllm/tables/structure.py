@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 
-from floodllm.analysis.stats_providers import STRUCT_BOOT_N, compute_structure
+from floodllm.analysis.stats_providers import MODEL_DISPLAY, STRUCT_BOOT_N, compute_structure
 from floodllm.paths import ROOT
 
 
@@ -19,8 +19,8 @@ def render(arm="nothink", model="figure3"):
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
     out = io.StringIO()
-    print(f"Table: structural betas ({model} model, {len(stats)} paths), "
-          f"human (n={human_n}) vs AI score-only (n={ai_n}); single run, "
+    print(f"Table (sec 4.3): structural betas, {MODEL_DISPLAY.get(model, model)} model "
+          f"({len(stats)} paths), human (n={human_n}) vs AI score-only (n={ai_n}); single run, "
           f"{STRUCT_BOOT_N}-resample bootstrap 95% CI.", file=out)
     print("stars on the standardized path: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); "
           "a CI excluding 0 = the path is present.", file=out)

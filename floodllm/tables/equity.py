@@ -7,7 +7,7 @@ import io
 import numpy as np
 import pandas as pd
 
-from floodllm.analysis.stats_providers import compute_equity
+from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity
 from floodllm.paths import ROOT
 
 
@@ -46,8 +46,8 @@ def render(arm="nothink", model="figure3"):
               % (row.group, row.construct_label.title(), row.sd_ratio,
                  row.sd_ratio_ci_low, row.sd_ratio_ci_high), file=out)
 
-    print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI ({name}).",
-          file=out)
+    print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI "
+          f"({name}, {MODEL_DISPLAY.get(model, model)} model).", file=out)
     print("significance: *** p<.001  ** p<.01  * p<.05  "
           "(blank = n.s.) -- the 4 sig states are read here, NOT on the plot.", file=out)
     print(" #  %-26s %-22s %-22s" % ("path", "MG  H / AI", "NMG  H / AI"), file=out)

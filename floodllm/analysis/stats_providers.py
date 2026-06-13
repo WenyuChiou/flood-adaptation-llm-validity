@@ -86,6 +86,9 @@ STRUCTURE_MODELS = {
     "fe": _model_spec(_FE_PATHS),
 }
 
+# Reader-facing labels (the internal keys figure3/fe stay as-is).
+MODEL_DISPLAY = {"figure3": "no-FE baseline", "fe": "with-FE"}
+
 # Back-compat aliases (default model = figure3). Existing imports keep working byte-identically;
 # _build_desc(figure3) reproduces the previous STRUCTURE_DESC exactly, so pinned betas do not move.
 STRUCTURE_PATHS = STRUCTURE_MODELS["figure3"]["paths"]

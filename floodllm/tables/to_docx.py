@@ -35,7 +35,7 @@ def _header_row(table, labels):
 
 
 _MODEL_LABEL = {
-    "figure3": "Figure 3 model (SC, PA → TP, CP, SP → FI)",
+    "figure3": "No-FE baseline model (SC, PA → TP, CP, SP → FI)",
     "fe": "FE-augmented model (SC, PA, FE → TP, CP, SP → FI)",
 }
 
