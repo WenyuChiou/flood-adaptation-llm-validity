@@ -50,7 +50,7 @@ def _fitstats(model):
         return {}
 
 
-def main_source(arm="nothink", llm=None, label=None, out_dir="outputs/llm_runs/t1_roster"):
+def main_source(arm="nothink", llm=None, label=None, out_dir="outputs/sem_results"):
     cfg = ARMS[arm]
     llm = llm or cfg["runavg_csv"]
     lab = label or os.path.basename(llm).replace("llm_sem_data_", "").replace(".csv", "")
@@ -117,7 +117,7 @@ def main_source(arm="nothink", llm=None, label=None, out_dir="outputs/llm_runs/t
     out(f"\nsaved -> {path}")
 
 
-def main_ladder(grouping="tenure", out_dir="outputs/tenure"):
+def main_ladder(grouping="tenure", out_dir="outputs/sem_results"):
     groups = config.TENURE_GROUPS if grouping == "tenure" else config.GROUPS
     gA, gB = groups[0], groups[1]
 
@@ -233,7 +233,7 @@ if __name__ == "__main__":
             arm=args.arm,
             llm=args.llm,
             label=args.label,
-            out_dir=args.out_dir or "outputs/llm_runs/t1_roster",
+            out_dir=args.out_dir or "outputs/sem_results",
         )
     else:
-        main_ladder(grouping=args.mode, out_dir=args.out_dir or "outputs/tenure")
+        main_ladder(grouping=args.mode, out_dir=args.out_dir or "outputs/sem_results")

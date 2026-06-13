@@ -19,6 +19,8 @@ processed_data_value*.csv
 outputs/llm_raw_*.json
 outputs/llm_checkpoint_*.jsonl
 outputs/_pilot_*.log
+# derived AI construct-score CSVs (regenerable from data/elicited/ frozen checkpoints)
+outputs/ai_sem_data/
 
 # Advisor's pre-redesign results — kept locally for provenance, not part of the public repo
 professor_archive/outputs_pre_redesign/

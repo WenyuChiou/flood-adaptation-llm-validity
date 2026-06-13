@@ -196,7 +196,9 @@ def main():
             continue
         sem_df = prepare_sem_dataset(aggregated)
 
-        csv_path = os.path.join(config.OUTPUT_DIR, f"llm_sem_data_{tag}.csv")
+        sem_dir = os.path.join(config.OUTPUT_DIR, "ai_sem_data")
+        os.makedirs(sem_dir, exist_ok=True)
+        csv_path = os.path.join(sem_dir, f"llm_sem_data_{tag}.csv")  # derived CSVs live under outputs/ai_sem_data/
         raw_path = os.path.join(config.OUTPUT_DIR, f"llm_raw_{tag}.json")
         sem_df.to_csv(csv_path, index=False)
         with open(raw_path, "w", encoding="utf-8") as f:

@@ -59,6 +59,6 @@ python viz_distributions.py                                            # human c
 python run_elicitation.py --full --profiles 30 --runs 2 --brief --fresh
 python pilot_diagnostics.py --label gemma3-4b        # L1 SD / signal / FE-direction / degeneracy
 python viz_distributions.py --llm gemma3-4b llama3-latest
-python sem_analysis.py --data outputs/llm_sem_data_gemma3-4b.csv --label gemma3-4b
+python sem_analysis.py --data outputs/ai_sem_data/llm_sem_data_gemma3-4b.csv --label gemma3-4b
 python path_hypothesis_check.py --paths outputs/sem_paths_gemma3-4b.csv   # does the LLM reproduce SC→CP / SP→INS?
 ```

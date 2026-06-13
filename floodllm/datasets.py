@@ -115,13 +115,13 @@ def extract_single_run(arm, run_id=1):
         tag = arm
         candidates = [
             ROOT / f"outputs/llm_checkpoint_{tag}_itemwise.jsonl",
-            ROOT / f"outputs/itemwise_full/llm_checkpoint_{tag}_itemwise.jsonl",
+            ROOT / f"outputs/ai_sem_data/single_run/llm_checkpoint_{tag}_itemwise.jsonl",
         ]
         checkpoint = next((p for p in candidates if p.exists()), None)
         if checkpoint is None:
             raise FileNotFoundError(
                 f"no checkpoint for tag={tag} (looked in {[str(p) for p in candidates]})")
-        out = ROOT / f"outputs/itemwise_full/llm_sem_data_{tag}_itemwise.csv"
+        out = ROOT / f"outputs/ai_sem_data/single_run/llm_sem_data_{tag}_itemwise.csv"
 
     if not checkpoint.exists():
         raise FileNotFoundError(f"no checkpoint for arm={arm}: {checkpoint}")

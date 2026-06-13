@@ -15,6 +15,6 @@ if __name__ == "__main__":
     ap.add_argument("--arm", choices=sorted(ARMS), default="nothink")
     ap.add_argument("--llm", default=None, help="LLM sem-data CSV")
     ap.add_argument("--label", default=None)
-    ap.add_argument("--out-dir", default="outputs/llm_runs/t1_roster")
+    ap.add_argument("--out-dir", default="outputs/sem_results")
     args = ap.parse_args()
     main_source(arm=args.arm, llm=args.llm, label=args.label, out_dir=args.out_dir)
