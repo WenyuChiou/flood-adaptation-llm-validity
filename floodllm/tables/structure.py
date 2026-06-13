@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 
-from floodllm.analysis.stats_providers import compute_structure
+from floodllm.analysis.stats_providers import STRUCT_BOOT_N, compute_structure
 from floodllm.paths import ROOT
 
 
@@ -15,19 +15,24 @@ def _star(p_value):
 
 
 def render(arm="nothink", model="figure3"):
-    stats = compute_structure(arm, model)
+    stats = compute_structure(arm, model, n_boot=STRUCT_BOOT_N)
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
     out = io.StringIO()
     print(f"Table: structural betas ({model} model, {len(stats)} paths), "
-          f"human (n={human_n}) vs AI score-only (n={ai_n}).", file=out)
-    print("significance on the standardized path: *** p<.001  ** p<.01  * p<.05  (blank = n.s.)",
-          file=out)
-    print("%-10s %12s %12s %10s" % ("path", "human b", "AI b", "gap"), file=out)
+          f"human (n={human_n}) vs AI score-only (n={ai_n}); single run, "
+          f"{STRUCT_BOOT_N}-resample bootstrap 95% CI.", file=out)
+    print("stars on the standardized path: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); "
+          "a CI excluding 0 = the path is present.", file=out)
+    print("%-10s %-24s %-24s %7s" % ("path", "human b [95% CI]", "AI b [95% CI]", "gap"), file=out)
+    def fmt(beta, p_value, lo, hi):
+        ci = "[CI n/a]" if (lo != lo or hi != hi) else f"[{lo:+.2f}, {hi:+.2f}]"  # nan CI = <20 resamples
+        return f"{beta:+.2f}{_star(p_value)} {ci}"
+
     for row in stats.itertuples(index=False):
-        human = f"{row.human_beta:+.2f}{_star(row.human_p)}"
-        ai = f"{row.ai_beta:+.2f}{_star(row.ai_p)}"
-        print("%-10s %12s %12s %+10.2f" % (row.path, human, ai, row.gap), file=out)
+        human = fmt(row.human_beta, row.human_p, row.human_lo, row.human_hi)
+        ai = fmt(row.ai_beta, row.ai_p, row.ai_lo, row.ai_hi)
+        print("%-10s %-24s %-24s %+7.2f" % (row.path, human, ai, row.gap), file=out)
     return out.getvalue()
 
 

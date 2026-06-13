@@ -79,3 +79,20 @@ def test_structure_betas_reproduce():
         exp = EXP["structure_beta"][f"{iv}->{dv}"]
         assert abs(hb[(iv, dv)] - exp["human"]) < ATOL_BETA, f"human {iv}->{dv} beta drifted"
         assert abs(ab[(iv, dv)] - exp["ai"]) < ATOL_BETA, f"AI {iv}->{dv} beta drifted"
+
+
+def test_structure_ci_columns_contract():
+    """Bootstrap-CI contract (added 2026-06-12): n_boot=0 stays CI-free (the fast figure
+    path); n_boot>0 adds human_lo/hi + ai_lo/hi forming a valid interval that brackets the
+    point estimate. Guards the T4.3 table + sem_results pooled-CSV schema."""
+    from floodllm.analysis.stats_providers import compute_structure
+    base = compute_structure("nothink", "figure3", n_boot=0)
+    assert "ai_lo" not in base.columns and "human_lo" not in base.columns  # fast path: no CI
+    ci = compute_structure("nothink", "figure3", n_boot=40)
+    for col in ("human_lo", "human_hi", "ai_lo", "ai_hi"):
+        assert col in ci.columns, f"missing CI column {col}"
+    for r in ci.itertuples(index=False):
+        assert r.human_lo <= r.human_hi and r.ai_lo <= r.ai_hi, f"invalid CI for {r.path}"
+        # percentile CI brackets the full-sample point (0.06 slack for bootstrap MC noise/skew)
+        assert r.human_lo - 0.06 <= r.human_beta <= r.human_hi + 0.06, f"human point outside CI: {r.path}"
+        assert r.ai_lo - 0.06 <= r.ai_beta <= r.ai_hi + 0.06, f"AI point outside CI: {r.path}"

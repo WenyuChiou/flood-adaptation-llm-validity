@@ -198,20 +198,69 @@ def fit_structure_betas(df, model="figure3"):
     return out, pvals, len(sub)
 
 
-def compute_structure(arm, model="figure3"):
-    """Return human and AI standardized betas for a structural model (default Figure3 9-path)."""
+_STRUCT_CI_CACHE = {}
+STRUCT_BOOT_N = 500   # bootstrap resamples for the structural-beta 95% CI (tables/sem_results)
+
+
+def _boot_structure_ci(df, model, n_boot, seed=7):
+    """Nonparametric bootstrap 95% CI per standardized structural beta.
+
+    Resamples households with replacement and refits the SEM n_boot times; returns
+    {(iv,dv): (lo, hi)} from the 2.5/97.5 percentiles. Operates on single-run input.
+    """
+    spec = STRUCTURE_MODELS[model]
+    fit_cols = _fit_columns(model, df)
+    sub = df.dropna(subset=fit_cols)
+    rng = np.random.RandomState(seed)
+    n = len(sub)
+    acc = {p: [] for p in spec["paths"]}
+    for _ in range(n_boot):
+        bs = sub.iloc[rng.randint(0, n, n)]
+        try:
+            betas, _, _ = fit_structure_betas(bs, model)
+        except Exception:  # noqa: BLE001 -- degenerate resample; skip it
+            continue
+        for p in spec["paths"]:
+            v = betas.get(p)
+            if v is not None and v == v:
+                acc[p].append(v)
+    out = {}
+    for p in spec["paths"]:
+        a = np.asarray(acc[p], float)
+        out[p] = ((float(np.percentile(a, 2.5)), float(np.percentile(a, 97.5)))
+                  if len(a) >= 20 else (float("nan"), float("nan")))
+    return out
+
+
+def _cached_structure_ci(key, df, model, n_boot):
+    if key not in _STRUCT_CI_CACHE:
+        _STRUCT_CI_CACHE[key] = _boot_structure_ci(df, model, n_boot)
+    return _STRUCT_CI_CACHE[key]
+
+
+def compute_structure(arm, model="figure3", n_boot=0):
+    """Human and AI standardized betas for a structural model (default Figure3 9-path).
+
+    n_boot > 0 adds bootstrap 95% CI columns (human_lo/hi, ai_lo/hi); 0 (default, used by
+    the figures) skips the bootstrap. Human CI is keyed by model only (arm-independent).
+    """
     spec = STRUCTURE_MODELS[model]
     cfg = ARMS[arm]
     human = build_survey_dataset(grouping="mgnmg")
     ai = load_llm_dataset(cfg["singlerun_csv"])
     human_betas, human_pvals, human_n = fit_structure_betas(human, model)
     ai_betas, ai_pvals, ai_n = fit_structure_betas(ai, model)
+    if n_boot:
+        human_ci = _cached_structure_ci(("h", model, n_boot), human, model, n_boot)
+        ai_ci = _cached_structure_ci(("a", arm, model, n_boot), ai, model, n_boot)
+    else:
+        human_ci = ai_ci = None
 
     rows = []
     for iv, dv in spec["paths"]:
         human_beta = human_betas[(iv, dv)]
         ai_beta = ai_betas[(iv, dv)]
-        rows.append({
+        row = {
             "path_num": spec["pnum"][(iv, dv)],
             "iv": iv,
             "dv": dv,
@@ -223,7 +272,11 @@ def compute_structure(arm, model="figure3"):
             "gap": ai_beta - human_beta,
             "human_n": human_n,
             "ai_n": ai_n,
-        })
+        }
+        if human_ci is not None:
+            row["human_lo"], row["human_hi"] = human_ci[(iv, dv)]
+            row["ai_lo"], row["ai_hi"] = ai_ci[(iv, dv)]
+        rows.append(row)
     return pd.DataFrame(rows)
 
 

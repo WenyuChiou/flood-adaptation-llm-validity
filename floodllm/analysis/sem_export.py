@@ -14,6 +14,7 @@ at sem_results/think_si/.
 from __future__ import annotations
 
 from floodllm.analysis.stats_providers import (
+    STRUCT_BOOT_N,
     STRUCTURE_LAB,
     STRUCTURE_MODELS,
     compute_equity,
@@ -51,7 +52,7 @@ def export_model(model, arm):
     out = base if _ARM_DIR[arm] == "." else base / _ARM_DIR[arm]
     out.mkdir(parents=True, exist_ok=True)
 
-    struct = compute_structure(arm, model)   # no ghost/list columns
+    struct = compute_structure(arm, model, n_boot=STRUCT_BOOT_N)   # incl. bootstrap 95% CI
     struct.to_csv(out / "structural_betas_pooled.csv", index=False)
 
     equity = compute_equity(arm, model)
@@ -74,7 +75,8 @@ def write_readme(model):
         f"{_MODEL_DESC.get(model, model)}\n\n"
         f"## Structural paths ({len(spec['paths'])})\n```\n{paths}\n```\n\n"
         "## Files\n"
-        "- `structural_betas_pooled.csv` - full-sample human vs AI standardized beta + p + n, per path.\n"
+        "- `structural_betas_pooled.csv` - full-sample human vs AI standardized beta + p + n, per path,\n"
+        "  with bootstrap 95% CI (human_lo/hi, ai_lo/hi; single run, 500 resamples).\n"
         "- `structural_betas_by_group.csv` - per-group (MG / NMG) human vs AI beta + p.\n"
         "- `spread_by_group.csv` - within-group SD ratio (AI / human) + 95% bootstrap CI per construct.\n"
         "- `think_si/` - the same three files for the reasoning (think) arm (SI).\n\n"

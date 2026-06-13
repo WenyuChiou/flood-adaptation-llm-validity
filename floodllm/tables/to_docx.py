@@ -13,7 +13,7 @@ from pathlib import Path
 
 from docx import Document
 
-from floodllm.analysis.stats_providers import compute_structure
+from floodllm.analysis.stats_providers import STRUCT_BOOT_N, compute_structure
 from floodllm.paths import ROOT
 
 
@@ -40,9 +40,17 @@ _MODEL_LABEL = {
 }
 
 
+def _beta_ci(beta, p_value, lo, hi):
+    if beta != beta:
+        return "n/a"
+    if lo != lo or hi != hi:   # nan CI bounds = <20 successful bootstrap resamples
+        return f"{_beta(beta, p_value)} [CI n/a]"
+    return f"{_beta(beta, p_value)} [{lo:+.2f}, {hi:+.2f}]"
+
+
 def add_structure_table(doc, arm="nothink", model="figure3"):
-    """Section 4.3: pooled full-sample structural betas, human vs AI, with per-path p."""
-    stats = compute_structure(arm, model)
+    """Section 4.3: pooled full-sample structural betas, human vs AI, with p + 95% CI."""
+    stats = compute_structure(arm, model, n_boot=STRUCT_BOOT_N)
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
 
@@ -50,11 +58,11 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
     cap = doc.add_paragraph()
     cap.add_run(
         f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) "
-        f"vs AI-generated household, score-only (n={ai_n}). Standardized β; "
-        f"*** p<.001, ** p<.01, * p<.05."
+        f"vs AI-generated household, score-only (n={ai_n}). Standardized β with "
+        f"{STRUCT_BOOT_N}-resample bootstrap 95% CI; *** p<.001, ** p<.01, * p<.05."
     ).italic = True
 
-    headers = ["#", "Path", "Human β", "AI β", "Gap"]
+    headers = ["#", "Path", "Human β [95% CI]", "AI β [95% CI]", "Gap"]
     table = doc.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     _header_row(table, headers)
@@ -62,8 +70,8 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
         cells = table.add_row().cells
         cells[0].text = str(row.path_num)
         cells[1].text = row.path.replace("->", " → ")
-        cells[2].text = _beta(row.human_beta, row.human_p)
-        cells[3].text = _beta(row.ai_beta, row.ai_p)
+        cells[2].text = _beta_ci(row.human_beta, row.human_p, row.human_lo, row.human_hi)
+        cells[3].text = _beta_ci(row.ai_beta, row.ai_p, row.ai_lo, row.ai_hi)
         cells[4].text = f"{row.gap:+.2f}"
     return table
 
