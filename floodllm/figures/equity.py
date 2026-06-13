@@ -76,20 +76,20 @@ def violins(ax, spread_rows):
     ax.set_ylim(1, 5); ax.set_xlim(-0.7, len(CONS) - 0.3)
 
 
-def concord(ax, HB, AB, lim):
+def concord(ax, HB, AB, lim, pathnums):
     ax.axhspan(0, lim, xmin=0.5, xmax=1, color="#000", alpha=0.05, zorder=0)        # upper-left reversed
     ax.axhspan(-lim, 0, xmin=0, xmax=0.5, color="#000", alpha=0.05, zorder=0)       # lower-right reversed
     ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)
     ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
     seen = set()
-    for k, _ in PATHS:
+    for k, pnum in pathnums:
         h = HB.get(k, (np.nan, 1))[0]
         a = AB.get(k, (np.nan, 1))[0]
         if pd.isna(h) or pd.isna(a):
             continue
         dv = k.split("~")[0]; col = F.ccolor(dv)
         ax.plot(h, a, "o", ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
-        ax.annotate(f"P{NUM[k]}", (h, a), textcoords="offset points", xytext=(5, 3),
+        ax.annotate(f"P{int(pnum)}", (h, a), textcoords="offset points", xytext=(5, 3),
                     fontsize=6.6, color="#333", fontweight="bold")
         seen.add(dv)
     ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
@@ -97,14 +97,17 @@ def concord(ax, HB, AB, lim):
     return seen
 
 
-def main(arm="nothink"):
+def main(arm="nothink", model="figure3"):
     _ensure_utf8_stdout()
     cfg = ARMS[arm]
-    stats = compute_equity(arm)
+    stats = compute_equity(arm, model)
     tag = stats["tag"].iloc[0]
     name = stats["model_name"].iloc[0]
     spread = stats[stats["section"] == "spread"]
     structure = stats[stats["section"] == "structure"]
+    # model-agnostic ordered (path_key, P-number) list: 9 for figure3, 12 for fe
+    pathnums = list(structure[["path_key", "path_num"]].drop_duplicates()
+                    .sort_values("path_num").itertuples(index=False, name=None))
     NMAP = {g: int(spread[spread["group"] == g]["human_n"].iloc[0]) for g in ["MG", "NMG"]}
 
     HB = {
@@ -140,7 +143,7 @@ def main(arm="nothink"):
 
     seen = set()
     for g in ["MG", "NMG"]:
-        seen |= concord(axS[g], HB[g], AB[g], lim)
+        seen |= concord(axS[g], HB[g], AB[g], lim, pathnums)
         axS[g].set_xlabel(r"Human path coefficient ($\beta$)")
         axS[g].text(0.5, 1.04, f"{g}  (n={NMAP[g]})", transform=axS[g].transAxes,
                     ha="center", fontsize=9, fontweight="bold")
@@ -162,7 +165,7 @@ def main(arm="nothink"):
     leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
     leg.get_frame().set_alpha(0.9)
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
-    F.save(fig, stem)
+    F.save(fig, stem, model)
 
     print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}).")
     print("ratio < ~0.9 = AI flattens within-group household-to-household variation.")
