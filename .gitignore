@@ -23,7 +23,7 @@ outputs/_pilot_*.log
 outputs/ai_sem_data/
 
 # Advisor's pre-redesign results — kept locally for provenance, not part of the public repo
-professor_archive/outputs_pre_redesign/
+archive/professor/outputs_pre_redesign/
 
 # Augmented 2026-06-06: catch subdir checkpoints + run logs/scratch the patterns above miss
 *.jsonl

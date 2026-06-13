@@ -9,7 +9,7 @@ Passaic River Basin (PRB, NJ/NY) household survey study. **This is a flood-adapt
 
 ## Our work vs the advisor's old materials (kept separate)
 - **OURS** = `analysis/` (new scope), `outputs/` (this session's results only), and the code we wrote/rewrote.
-- **Advisor's old** = `professor_archive/`: rough Claude drafts + original instrument/hypotheses docx + `outputs_pre_redesign/` (37 pre-redesign result files, built on the retracted levee/EBS findings). Reference only.
+- **Advisor's old** = `archive/professor/`: rough Claude drafts + original instrument/hypotheses docx + `outputs_pre_redesign/` (37 pre-redesign result files, built on the retracted levee/EBS findings). Reference only.
 - **Code provenance** = `CODE_PROVENANCE.md` — code can't be foldered (every script imports `config`/`sem_analysis` from root), so this marks which scripts are ours-new / ours-rewritten / advisor-origin-superseded.
 
 ## Layout
@@ -20,7 +20,7 @@ Passaic River Basin (PRB, NJ/NY) household survey study. **This is a flood-adapt
 | `tests/` | Regression tests (`test_elicitation_redesign.py`, 14 passing) |
 | `outputs/` | **OUR results only** (this session): corrected `sem_paths_survey.csv`, gemma3:4b / llama3 Western pilots, `fig_distributions.png`, `fig_radar_*.png` |
 | `analysis/` | **Our analysis + the new paper scope** (read order below) + `source_extracts/` |
-| `professor_archive/` | Advisor's old materials: rough Claude drafts + instrument/hypotheses docx + **`outputs_pre_redesign/`** (37 pre-redesign result files) |
+| `archive/professor/` | Advisor's old materials: rough Claude drafts + instrument/hypotheses docx + **`outputs_pre_redesign/`** (37 pre-redesign result files) |
 
 ## `analysis/` — the authoritative scope, read in order
 1. **`PIVOT_ANALYSIS.md`** — rigor diagnosis + **corrections banner** (FE-coding artifact → the "levee effect" is **retracted**; "equity blind spot" **retracted**; the "MG coping chain breaks" narrowed to two paths).
