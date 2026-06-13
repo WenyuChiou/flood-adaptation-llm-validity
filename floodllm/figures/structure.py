@@ -62,8 +62,6 @@ def main(arm="nothink", model="figure3"):
                     arrowprops=dict(arrowstyle="-", lw=0.5, color="#999") if lead else None)
     ax.text(0.66, 0.74, "AI = human", rotation=45, color="#b0b0b0", fontsize=6.5,
             style="italic", ha="center", va="center", rotation_mode="anchor")
-    ax.text(-0.40, 0.92, "AI inflates\n(above line)", color="#888", fontsize=6, style="italic", ha="center")
-    ax.text(0.42, -0.70, "AI reverses sign", color="#b00000", fontsize=6.2, style="italic", ha="center")
 
     ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
     ax.set_xlabel("Human standardized β", fontsize=8.5)
