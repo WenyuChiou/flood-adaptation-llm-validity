@@ -79,12 +79,16 @@ def concord(ax, HB, AB, lim, pathnums):
     ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
     seen = set()
     for k, pnum in pathnums:
-        h = HB.get(k, (np.nan, 1))[0]
-        a = AB.get(k, (np.nan, 1))[0]
+        h_t = HB.get(k, (np.nan, 1)); a_t = AB.get(k, (np.nan, 1))
+        h, a = h_t[0], a_t[0]
         if pd.isna(h) or pd.isna(a):
             continue
         dv = k.split("~")[0]; col = F.ccolor(dv)
-        ax.plot(h, a, "o", ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
+        both_ns = (h_t[1] >= 0.05) and (a_t[1] >= 0.05)   # no signal either side -> hollow marker
+        if both_ns:
+            ax.plot(h, a, "o", ms=7, mfc="white", mec=col, mew=1.4, zorder=4)
+        else:
+            ax.plot(h, a, "o", ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
         ax.annotate(f"P{int(pnum)}", (h, a), textcoords="offset points", xytext=(5, 3),
                     fontsize=6.6, color="#333", fontweight="bold")
         seen.add(dv)
@@ -157,6 +161,8 @@ def main(arm="nothink", model="figure3"):
         loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=8)
     sc = [Line2D([], [], marker="o", ls="none", color=F.ccolor(d), mec="#333", mew=0.4,
                  label=DVLAB[d], ms=6) for d in ["TP", "CP", "SP", FI] if d in seen]
+    sc.append(Line2D([], [], marker="o", ls="none", mfc="white", mec="#333", mew=1.2,
+                     label="n.s. both", ms=6))   # hollow = no signal either side
     leg = axS["NMG"].legend(handles=sc, loc="lower right", fontsize=5.8, frameon=True,
                             handletextpad=0.25, labelspacing=0.2, borderaxespad=0.15,
                             borderpad=0.3)

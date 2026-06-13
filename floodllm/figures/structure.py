@@ -53,7 +53,11 @@ def main(arm="nothink", model="figure3"):
     ax.axvline(0, color="#eeeeee", lw=0.8, zorder=0)
     for row in stats.itertuples(index=False):
         iv, dv, h, a = row.iv, row.dv, row.human_beta, row.ai_beta
-        ax.plot(h, a, "o", ms=8.5, color=COL.get(dv, "#555"), mec="#222", mew=0.6, zorder=3)
+        col = COL.get(dv, "#555")
+        if (row.human_p >= 0.05) and (row.ai_p >= 0.05):           # no signal either side -> hollow
+            ax.plot(h, a, "o", ms=8.5, mfc="white", mec=col, mew=1.6, zorder=3)
+        else:
+            ax.plot(h, a, "o", ms=8.5, color=col, mfc=col, mec="#222", mew=0.6, zorder=3)
         dx, dy = OFF.get((iv, dv), (10, 6))
         lead = (iv, dv) in {("SC", "TP"), ("SC", "CP")}
         ax.annotate(f"P{row.path_num}", (h, a), textcoords="offset points",
@@ -70,6 +74,8 @@ def main(arm="nothink", model="figure3"):
                           mew=0.6, label=lab) for k, lab in
                [("TP", "→ threat"), ("CP", "→ coping"),
                 ("SP", "→ stakeholder"), (FI, "→ insurance")]]
+    handles.append(plt.Line2D([], [], marker="o", ls="none", ms=7, mfc="white", mec="#222",
+                              mew=1.4, label="n.s. both"))
     leg = ax.legend(handles=handles, loc="lower right", fontsize=5.8, frameon=True,
                     handletextpad=0.25, labelspacing=0.2, borderaxespad=0.15, borderpad=0.3)
     leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
