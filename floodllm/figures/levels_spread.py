@@ -74,12 +74,12 @@ def main(arm="nothink", model="figure3"):
 
     # ---- companion TABLE (every number lives HERE, never on the figure) ----
     print(f"\nTable: levels + spread, human vs AI ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")
-    print("construct               human mean(SD)   AI mean(SD)     Cohen_d   SD ratio [95% CI]   coheres")
+    print("construct               human median(SD)   AI median(SD)   Cohen_d   SD ratio [95% CI]   coheres")
     for row in stats.itertuples(index=False):
-        print("%-22s  %.2f (%.2f)      %.2f (%.2f)     %+.2f     %.2f [%.2f, %.2f]    %s"
+        print("%-22s  %.2f (%.2f)        %.2f (%.2f)      %+.2f     %.2f [%.2f, %.2f]    %s"
               % (row.construct_label.title(),
-                 row.human_mean, row.human_sd,
-                 row.ai_mean, row.ai_sd,
+                 row.human_median, row.human_sd,
+                 row.ai_median, row.ai_sd,
                  row.cohen_d, row.sd_ratio, row.sd_ratio_ci_low, row.sd_ratio_ci_high,
                  "yes" if row.coheres else "no"))
 
