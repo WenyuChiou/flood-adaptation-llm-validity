@@ -24,6 +24,7 @@ from floodllm.analysis.stats_providers import (
     fit_equity_betas,
 )
 from floodllm.figures import style as F
+from floodllm.figures._labels import annotate_scatter, marker_halo
 from floodllm.paths import ARMS
 F.apply_style()
 import matplotlib.pyplot as plt
@@ -77,7 +78,7 @@ def concord(ax, HB, AB, lim, pathnums):
     ax.axhspan(-lim, 0, xmin=0, xmax=0.5, color="#000", alpha=0.05, zorder=0)       # lower-right reversed
     ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)
     ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
-    seen = set()
+    seen = set(); items = []
     for k, pnum in pathnums:
         h_t = HB.get(k, (np.nan, 1)); a_t = AB.get(k, (np.nan, 1))
         h, a = h_t[0], a_t[0]
@@ -86,15 +87,15 @@ def concord(ax, HB, AB, lim, pathnums):
         dv = k.split("~")[0]; col = F.ccolor(dv)
         both_ns = (h_t[1] >= 0.05) and (a_t[1] >= 0.05)   # no signal either side -> hollow marker
         if both_ns:
-            ax.plot(h, a, "o", ms=7, mfc="white", mec=col, mew=1.4, zorder=4)
+            mk, = ax.plot(h, a, "o", ms=7, mfc="white", mec=col, mew=1.4, zorder=4)
         else:
-            ax.plot(h, a, "o", ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
-        ax.annotate(f"P{int(pnum)}", (h, a), textcoords="offset points", xytext=(5, 3),
-                    fontsize=6.6, color="#333", fontweight="bold")
+            mk, = ax.plot(h, a, "o", ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
+        mk.set_path_effects(marker_halo(1.4))             # white underlay: overlapping discs stay distinct
+        items.append({"x": h, "y": a, "text": f"P{int(pnum)}", "artist": mk})
         seen.add(dv)
     ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
-    ax.text(-0.95 * lim, 0.84 * lim, "reversed", color="#999", style="italic", fontsize=6)
-    return seen
+    rev = ax.text(-0.95 * lim, 0.84 * lim, "reversed", color="#999", style="italic", fontsize=6)
+    return seen, items, rev
 
 
 def main(arm="nothink", model="figure3"):
@@ -143,9 +144,10 @@ def main(arm="nothink", model="figure3"):
     axV["MG"].set_ylabel("Construct score per household (1-5)")
     plt.setp(axV["NMG"].get_yticklabels(), visible=False)
 
-    seen = set()
+    seen = set(); panel_items = {}; rev_txt = {}
     for g in ["MG", "NMG"]:
-        seen |= concord(axS[g], HB[g], AB[g], lim, pathnums)
+        s, items_g, rev = concord(axS[g], HB[g], AB[g], lim, pathnums)
+        seen |= s; panel_items[g] = items_g; rev_txt[g] = rev
         axS[g].set_xlabel(r"Human path coefficient ($\beta$)")
         axS[g].text(0.5, 1.04, f"{g}  (n={NMAP[g]})", transform=axS[g].transAxes,
                     ha="center", fontsize=9, fontweight="bold")
@@ -163,11 +165,17 @@ def main(arm="nothink", model="figure3"):
                  label=DVLAB[d], ms=6) for d in ["TP", "CP", "SP", FI] if d in seen]
     sc.append(Line2D([], [], marker="o", ls="none", mfc="white", mec="#333", mew=1.2,
                      label="n.s. both", ms=6))   # hollow = no signal either side
-    leg = axS["NMG"].legend(handles=sc, loc="lower right", fontsize=5.8, frameon=True,
-                            handletextpad=0.25, labelspacing=0.2, borderaxespad=0.15,
-                            borderpad=0.3)
+    # legend in the conventional lower-right, unless a plotted NMG point sits there (then lower-left).
+    # nothink: P2/P4 occupy lower-right -> lower-left; think: those paths are non-identified -> lower-right.
+    leg_lr_blocked = any(it["x"] > 0.10 * lim and it["y"] < -0.15 * lim for it in panel_items["NMG"])
+    leg = axS["NMG"].legend(handles=sc, loc="lower left" if leg_lr_blocked else "lower right",
+                            fontsize=5.8, frameon=True, handletextpad=0.25, labelspacing=0.2,
+                            borderaxespad=0.15, borderpad=0.3)
     leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
     leg.get_frame().set_alpha(0.9)
+    for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
+        obstacles = [rev_txt[g]] + ([leg] if g == "NMG" else [])
+        annotate_scatter(axS[g], panel_items[g], marker_ms=7, fontsize=6.6, obstacles=obstacles)
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
     F.save(fig, stem, model)
 
