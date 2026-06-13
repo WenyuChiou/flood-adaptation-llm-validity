@@ -19,7 +19,6 @@ FIGURE_REGISTRY = {
     "levels_spread": _main("levels_spread"),
     "structure": _main("structure"),
     "equity": _main("equity"),
-    "prompt_design": _main("prompt_design"),
     "attr_corr": _main("attr_corr"),
     "determinism": _main("determinism"),
 }
