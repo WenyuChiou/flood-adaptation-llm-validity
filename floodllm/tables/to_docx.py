@@ -15,6 +15,7 @@ report, not in these descriptive tables).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from docx import Document
@@ -86,6 +87,13 @@ def _beta_ci(beta, p_value, lo, hi):
 
 _BASE_SM_DOCX = ROOT / "sem_paper_base" / "SCS_SM_Clean.docx"
 
+# Table S2 (model configuration + compute) reads the main score-only arm's usage log.
+_USAGE_JSON = ROOT / "outputs" / "usage_fiwg12bD3x10_itemwise_nothink.json"
+_N_HH = 937            # households per run
+_MG, _NMG = 148, 789   # marginalized / non-marginalized split (148 + 789 = 937)
+_CALLS_PER_HH = 6      # 5 per-construct measurement calls + 1 adaptation-action call (itemwise)
+_N_RUNS = 10           # design target; checkpoint independently confirms run_id 1..10 (9,370 records)
+
 
 def _find_s10(src_doc):
     """Locate the demographics table (SM Table S10) in the base supplementary docx by its
@@ -154,6 +162,101 @@ def add_demographics_table(doc, arm="nothink", model="figure3"):
         ("Number / %", "Household count and within-group percentage.", "percentages column-wise within each group"),
     ])
     return table
+
+
+def add_compute_table(doc, arm="nothink", model="figure3"):
+    """SI Table S2: model configuration + compute cost for the main score-only arm. Two blocks
+    under one heading -- (a) the elicitation/model settings, (b) the metered token + runtime cost.
+    Numbers come live from the usage log (drift-proof). arm/model are ignored (a fixed methods
+    table). The usage counter reset on a checkpoint resume, so it metered 7 of the 10 (identical)
+    runs; per-run = metered total / runs-metered, and the 10-run total = per-run x 10. The
+    checkpoint independently holds all 10 runs (9,370 records), so the 10-run total is a tight
+    estimate, not a guess."""
+    from floodllm.config import NUM_PREDICT, TEMPERATURE   # design-locked sampling params
+
+    if not _USAGE_JSON.exists():
+        raise FileNotFoundError(f"Usage log not found: {_USAGE_JSON} (run the elicitation first).")
+    u = json.loads(_USAGE_JSON.read_text(encoding="utf-8"))
+    # The usage counter reset on resume so it metered 7 of 10 runs; derive runs-metered from the
+    # call count (calls = 6/household x 937 x runs). Guard against a partial/corrupt run silently
+    # snapping to the wrong integer -- this assertion is exactly what would have caught the
+    # original 7-vs-10 mislabel.
+    _exact = u["calls"] / (_CALLS_PER_HH * _N_HH)
+    metered_runs = round(_exact)
+    if metered_runs < 1 or abs(_exact - metered_runs) > 0.01:
+        raise ValueError(
+            f"usage calls {u['calls']} is not a near-integer multiple of "
+            f"{_CALLS_PER_HH}x{_N_HH}={_CALLS_PER_HH * _N_HH} (got {_exact:.3f} runs); "
+            "check for a partial run or a changed _CALLS_PER_HH / _N_HH."
+        )
+
+    doc.add_heading("Table S2. Model configuration and compute cost", level=2)
+    doc.add_paragraph().add_run(
+        f"Main AI-generated household arm: {u['model']} via Ollama, answer-blind item-wise "
+        f"score-only elicitation at temperature {TEMPERATURE}, {_N_RUNS} independent runs of "
+        f"n={_N_HH} households; AI statistics are reported as the median across runs. Compute is "
+        "metered from the run usage log. Model-compute time is the hardware-independent Ollama "
+        "generation cost; wall-clock is elapsed time. Tokens are measured, not estimated."
+    ).italic = True
+
+    # --- block (a): configuration ---
+    cfg = [
+        ("Model", f"{u['model']} (Ollama, local)"),
+        ("Sampling temperature", f"{TEMPERATURE}"),
+        ("Max output tokens (num_predict)", f"{NUM_PREDICT}"),
+        ("Reasoning (think)", "disabled"),
+        ("Other sampling (top-p, top-k, repeat penalty, context)", "Ollama defaults"),
+        ("Output format", "plain text, item-wise scores (no JSON grammar)"),
+        ("Elicitation", "answer-blind, score-only, item-wise (one call per construct)"),
+        ("Model input", "socio-economic attributes only (no survey responses, no group label)"),
+        ("Latent constructs elicited", "SC 4, PA 6, TP 6, CP 5, SP 3 items (24 total)"),
+        ("LLM calls per household", f"{_CALLS_PER_HH} (5 constructs + 1 adaptation-action block)"),
+        ("Households per run", f"{_N_HH} ({_MG} marginalized, {_NMG} non-marginalized)"),
+        ("Independent runs", f"{_N_RUNS} (no fixed model seed; median across runs, with the run range)"),
+    ]
+    ct = doc.add_table(rows=1, cols=2)
+    ct.style = "Table Grid"
+    _header_row(ct, ["Setting", "Value"])
+    for k, v in cfg:
+        cells = ct.add_row().cells
+        cells[0].text = k
+        cells[1].text = v
+
+    # --- block (b): compute cost ---
+    doc.add_paragraph().add_run("Compute cost.").bold = True
+
+    def per_run(x):  return x / metered_runs
+    def per_hh(x):   return x / metered_runs / _N_HH
+    def full(x):     return x / metered_runs * _N_RUNS
+    def toks(i, o):  return f"{(i + o) / 1e6:.1f} M ({i / 1e6:.2f} M + {o / 1e6:.2f} M)"
+
+    comp = [
+        ("per household x run",
+         f"{per_hh(u['model_total_s']):.1f} s", f"{per_hh(u['wall_clock_s']):.1f} s",
+         f"{per_hh(u['input_tokens']) + per_hh(u['output_tokens']):.0f}", f"{_CALLS_PER_HH}"),
+        ("per run (937 households)",
+         f"{per_run(u['model_total_s']) / 3600:.2f} h", f"{per_run(u['wall_clock_s']) / 3600:.2f} h",
+         toks(per_run(u["input_tokens"]), per_run(u["output_tokens"])), f"{per_run(u['calls']):.0f}"),
+        ("10 runs (full study)",
+         f"{full(u['model_total_s']) / 3600:.1f} h", f"{full(u['wall_clock_s']) / 3600:.1f} h",
+         toks(full(u["input_tokens"]), full(u["output_tokens"])), f"{full(u['calls']):.0f}"),
+    ]
+    bt = doc.add_table(rows=1, cols=5)
+    bt.style = "Table Grid"
+    _header_row(bt, ["Unit", "Model-compute", "Wall-clock", "Tokens (in + out)", "LLM calls"])
+    for row in comp:
+        cells = bt.add_row().cells
+        for j, val in enumerate(row):
+            cells[j].text = val
+
+    _metric_notes(doc, [
+        ("Model-compute time", "Ollama generation + load time; hardware-independent method cost.", "—"),
+        ("Wall-clock", "Elapsed time; over-states dedicated runtime (the workstation ran concurrent jobs).", "—"),
+        ("Tokens", "Measured input + output tokens from the run usage log (not a character estimate).", "—"),
+        ("Per-run / 10-run", "Per-run is the average across runs; the 10-run total is that average x10 "
+         "(the meter captured 7 of the 10 identical runs after a resume; the checkpoint holds all 10).", "—"),
+    ])
+    return bt
 
 
 def add_measurement_table(doc, arm="nothink", model="figure3"):
@@ -394,16 +497,18 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
 
 SECTION_BUILDERS = {
     "demographics": add_demographics_table,
+    "compute": add_compute_table,
     "measurement": add_measurement_table,
     "levels": add_levels_spread_table,
     "structure": add_structure_table,
     "equity": add_equity_tables,
 }
 
-# Main text = Tables 1-4 (measurement, levels, structure, equity). Sample demographics is a
-# REUSED setup table -> it lives in the SI (table_SI.docx as Table S1), not the main-text doc.
+# Main text = Tables 1-4 (measurement, levels, structure, equity). Sample demographics (S1) and
+# the model-configuration + compute table (S2) are reused/methods setup tables -> they live in the
+# SI (table_SI.docx), not the main-text doc. SI order in the tuple = order in the doc.
 MAIN_SECTIONS = ("measurement", "levels", "structure", "equity")
-SI_SECTIONS = ("demographics",)
+SI_SECTIONS = ("demographics", "compute")
 
 
 def build(arm="nothink", out_path=None, sections=None, model="figure3"):
@@ -420,8 +525,9 @@ def build(arm="nothink", out_path=None, sections=None, model="figure3"):
 
 
 def build_si(arm="nothink", out_path=None, model="figure3"):
-    """SI table doc (table_SI.docx): the reused setup tables, currently the demographics
-    Table S1. Separate from the main-text table.docx."""
+    """SI table doc (table_SI.docx): the reused / methods setup tables -- Table S1 sample
+    demographics and Table S2 model configuration + compute cost. Separate from the
+    main-text table.docx."""
     if out_path is None:
         out_path = ROOT / "outputs" / model / "table_SI.docx"
     return build(arm=arm, out_path=out_path, sections=SI_SECTIONS, model=model)
