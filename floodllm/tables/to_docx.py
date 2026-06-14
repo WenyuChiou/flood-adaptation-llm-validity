@@ -1,9 +1,10 @@
 """Export the paper result tables into a single Word document (table.docx).
 
-Contents, in paper order: Table 1 (sample demographics, reproduced verbatim from the prior
-SEM manuscript SM Table S10), Table 2 measurement reliability (alpha / CR / AVE), Table 3
-construct levels + spread, Table 4 pooled structural betas, Table 5A/5B within-group spread
-+ structure.
+Two docs: the MAIN-TEXT table.docx holds Table 1 measurement reliability (alpha / CR / AVE),
+Table 2 construct levels + spread, Table 3 pooled structural betas, Table 4A/4B within-group
+spread + structure. The SI table_SI.docx holds Table S1 sample demographics (reproduced
+verbatim from the prior SEM manuscript SM Table S10 -- a reused setup table, so it sits in the
+SI, not the main text).
 
 Reproducible + drift-proof: every number is pulled from the SAME providers the .txt tables
 use (metrics for reliability, compute_levels_spread for 4.2, compute_structure for 4.3,
@@ -68,12 +69,12 @@ def _find_s10(src_doc):
 
 
 def add_demographics_table(doc, arm="nothink", model="figure3"):
-    """Table 1: sample demographics (MG vs NMG), REUSED VERBATIM from the prior SEM
+    """SI Table S1: sample demographics (MG vs NMG), REUSED VERBATIM from the prior SEM
     manuscript's supplementary Table S10 (sem_paper_base/SCS_SM_Clean.docx) -- reproduced,
-    not recomputed, so every number is identical to the published base. The base sample is
-    n=936 (MG 148 / NMG 788); the SEM arms here use n=937 (NMG 789), a one-respondent
-    difference that does not change the demographic distribution. arm/model are ignored
-    (demographics is a fixed setup table)."""
+    not recomputed, so every number is identical to the published base. Lives in the SI
+    (not main text) because it is a reused setup table. The base sample is n=936 (MG 148 /
+    NMG 788); the SEM arms here use n=937 (NMG 789), a one-respondent difference that does
+    not change the demographic distribution. arm/model are ignored (a fixed setup table)."""
     if not _BASE_SM_DOCX.exists():
         raise FileNotFoundError(
             f"Base supplementary docx not found: {_BASE_SM_DOCX} "
@@ -98,7 +99,7 @@ def add_demographics_table(doc, arm="nothink", model="figure3"):
     header = logical_cells(src.rows[0])
     ncol = len(header)
 
-    doc.add_heading("Table 1. Sample characteristics (MG vs NMG)", level=2)
+    doc.add_heading("Table S1. Sample characteristics (MG vs NMG)", level=2)
     doc.add_paragraph().add_run(
         "Socio-demographic attributes, household condition, and housing status for "
         "marginalized (MG) vs non-marginalized (NMG) households. Reused verbatim from the "
@@ -133,7 +134,7 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
     def fl(value, threshold):
         return f"{value:.2f}" if value >= threshold else f"{value:.2f}*"
 
-    doc.add_heading("Table 2. Measurement reliability", level=2)
+    doc.add_heading("Table 1. Measurement reliability", level=2)
     doc.add_paragraph().add_run(
         f"Cronbach's α, composite reliability (CR), and average variance extracted (AVE). "
         f"Human survey (n={human_n}) vs AI-generated household, score-only (n={ai_n}). "
@@ -164,7 +165,7 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
 
-    doc.add_heading("Table 3. Construct levels and between-household spread", level=2)
+    doc.add_heading("Table 2. Construct levels and between-household spread", level=2)
     doc.add_paragraph().add_run(
         f"Human survey (n={human_n}) vs AI-generated household ({name}, n={ai_n}). "
         "Cohen's d > 0 = AI level higher than human. SD ratio = SD(AI) / SD(human); a ratio "
@@ -190,7 +191,7 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
 
-    doc.add_heading("Table 4. Structural path coefficients", level=2)
+    doc.add_heading("Table 3. Structural path coefficients", level=2)
     cap = doc.add_paragraph()
     cap.add_run(
         f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) "
@@ -223,7 +224,7 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
     ordered_paths = (structure[["path_key", "path_label", "path_num"]]
                      .drop_duplicates().sort_values("path_num"))
 
-    doc.add_heading("Table 5A. Within-group spread (SD ratio AI / human)", level=2)
+    doc.add_heading("Table 4A. Within-group spread (SD ratio AI / human)", level=2)
     doc.add_paragraph().add_run(
         "AI-generated household, score-only. Ratio < ~0.9 indicates the AI flattens "
         "within-group household-to-household variation. 95% bootstrap CI."
@@ -244,7 +245,7 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
             for r in structure[structure["group"] == g].itertuples(index=False)}
         for g in ["MG", "NMG"]
     }
-    doc.add_heading("Table 5B. Within-group structure (standardized β, human / AI)", level=2)
+    doc.add_heading("Table 4B. Within-group structure (standardized β, human / AI)", level=2)
     doc.add_paragraph().add_run(
         f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. *** p<.001, ** p<.01, * p<.05. "
         "MG n=148 is small; interpret per-group betas with caution."
@@ -273,9 +274,14 @@ SECTION_BUILDERS = {
     "equity": add_equity_tables,
 }
 
+# Main text = Tables 1-4 (measurement, levels, structure, equity). Sample demographics is a
+# REUSED setup table -> it lives in the SI (table_SI.docx as Table S1), not the main-text doc.
+MAIN_SECTIONS = ("measurement", "levels", "structure", "equity")
+SI_SECTIONS = ("demographics",)
+
 
 def build(arm="nothink", out_path=None, sections=None, model="figure3"):
-    sections = sections or tuple(SECTION_BUILDERS)   # default: every registered section in order
+    sections = sections if sections is not None else MAIN_SECTIONS
     if out_path is None:
         out_path = ROOT / "outputs" / model / "table.docx"   # symmetric: outputs/figure3 | outputs/fe
     out_path = Path(out_path)   # accept str from the --out CLI arg / legacy callers
@@ -287,9 +293,20 @@ def build(arm="nothink", out_path=None, sections=None, model="figure3"):
     return out_path
 
 
+def build_si(arm="nothink", out_path=None, model="figure3"):
+    """SI table doc (table_SI.docx): the reused setup tables, currently the demographics
+    Table S1. Separate from the main-text table.docx."""
+    if out_path is None:
+        out_path = ROOT / "outputs" / model / "table_SI.docx"
+    return build(arm=arm, out_path=out_path, sections=SI_SECTIONS, model=model)
+
+
 def main(arm="nothink", out_path=None, sections=None, model="figure3"):
     path = build(arm=arm, out_path=out_path, sections=sections, model=model)
     print(f"saved -> {path}")
+    if out_path is None and sections is None:   # default full build also emits the SI tables doc
+        si_path = build_si(arm=arm, model=model)
+        print(f"saved -> {si_path}")
     return path
 
 

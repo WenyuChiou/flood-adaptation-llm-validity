@@ -1,4 +1,4 @@
-"""Table 2 (sec 4.1): measurement reliability, human survey vs AI-generated household
+"""Table 1 (sec 4.1): measurement reliability, human survey vs AI-generated household
 (MAIN TEXT = score-only elicitation). Per construct: Cronbach alpha + composite
 reliability (CR) + average variance extracted (AVE), Full sample. CR/AVE from a joint
 5-factor CFA (semopy, standardized loadings); alpha single-run (design lock). The AI
@@ -40,7 +40,7 @@ def main():
     def fl(v, thr):
         return f"{v:.2f}" if v >= thr else f"{v:.2f}*"
 
-    print(f"Table 2  Measurement reliability, human survey (n={hn}) vs "
+    print(f"Table 1  Measurement reliability, human survey (n={hn}) vs "
           f"AI-generated household, score-only (n={an}).")
     print(f"{'construct':<24}{'a_H':>6}{'CR_H':>6}{'AVE_H':>7}   {'a_AI':>6}{'CR_AI':>6}{'AVE_AI':>7}")
     for c in CONS:
