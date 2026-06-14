@@ -57,15 +57,13 @@ def _panel(ax, items):
 
 def _ha_legend(ax, ai_lab):
     """Single human/AI key INSIDE the axes (upper-right corner -- empty, since the top rows
-    have the AI estimate on the left), with the significance note in the lower-right corner."""
+    have the AI estimate on the left). The 'n.s. = not significant' convention goes in the caption."""
     handles = [Line2D([], [], marker="o", ls="none", ms=7, color="#222", label="human"),
                Line2D([], [], marker="o", ls="none", ms=7, mfc="white", mec=F.OI["orange"],
                       mew=1.9, label=ai_lab)]
     leg = ax.legend(handles=handles, loc="upper right", ncol=1, fontsize=8, frameon=True,
                     framealpha=0.9, edgecolor="none", borderpad=0.5, handletextpad=0.4)
     leg.get_frame().set_facecolor("white")
-    ax.text(0.985, 0.02, "n.s. = not significant (p ≥ .05);  unlabelled = significant",
-            transform=ax.transAxes, ha="right", va="bottom", fontsize=6.5, color="#888")
 
 
 def main(arm="nothink", model="figure3"):
