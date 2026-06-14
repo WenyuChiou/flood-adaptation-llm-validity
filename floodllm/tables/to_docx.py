@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from docx import Document
+from docx.shared import Pt
 
 from floodllm.analysis.stats_providers import STRUCT_BOOT_N, compute_structure
 from floodllm.paths import ROOT
@@ -38,6 +39,28 @@ def _header_row(table, labels):
     for j, label in enumerate(labels):
         run = table.rows[0].cells[j].paragraphs[0].add_run(label)
         run.bold = True
+
+
+def _metric_notes(doc, items):
+    """Compact 'Metrics and thresholds' key UNDER a result table: a small 3-column table
+    (metric | meaning | standard or cutoff), one row per metric, so the result table reads
+    without external reference. items: list of (metric, meaning, standard) triples."""
+    lead = doc.add_paragraph()
+    lr = lead.add_run("Metrics and thresholds.")
+    lr.bold = True
+    lr.italic = True
+    lr.font.size = Pt(9)
+    note = doc.add_table(rows=1, cols=3)
+    note.style = "Table Grid"
+    for j, label in enumerate(["Metric", "Meaning", "Standard / cutoff"]):
+        run = note.rows[0].cells[j].paragraphs[0].add_run(label)
+        run.bold = True
+        run.font.size = Pt(9)
+    for metric, meaning, standard in items:
+        cells = note.add_row().cells
+        for j, value in enumerate((metric, meaning, standard)):
+            cells[j].paragraphs[0].add_run(value).font.size = Pt(9)
+    return note
 
 
 _MODEL_LABEL = {
@@ -119,6 +142,10 @@ def add_demographics_table(doc, arm="nothink", model="figure3"):
         cells = table.add_row().cells
         for j in range(ncol):
             cells[j].text = vals[j]
+    _metric_notes(doc, [
+        ("MG / NMG", "Marginalized vs non-marginalized groups.", "socio-economic disadvantage (prior SEM study)"),
+        ("Number / %", "Household count and within-group percentage.", "percentages column-wise within each group"),
+    ])
     return table
 
 
@@ -138,8 +165,8 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
     doc.add_paragraph().add_run(
         f"Cronbach's α, composite reliability (CR), and average variance extracted (AVE). "
         f"Human survey (n={human_n}) vs AI-generated household, score-only (n={ai_n}). "
-        "α single-run (design lock); CR / AVE from a joint 5-factor CFA (standardized "
-        "loadings). * = below threshold (α & CR < .60; AVE < .50)."
+        "α single-run (design lock). CR and AVE from a joint 5-factor CFA (standardized "
+        "loadings). * = below threshold (α or CR under .60, or AVE under .50)."
     ).italic = True
     headers = ["Construct", "α (H)", "CR (H)", "AVE (H)", "α (AI)", "CR (AI)", "AVE (AI)"]
     table = doc.add_table(rows=1, cols=len(headers))
@@ -152,6 +179,12 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
         cells[0].text = FULL[construct]
         cells[1].text = fl(a_h, .60); cells[2].text = fl(cr_h, .60); cells[3].text = fl(av_h, .50)
         cells[4].text = fl(a_ai, .60); cells[5].text = fl(cr_ai, .60); cells[6].text = fl(av_ai, .50)
+    _metric_notes(doc, [
+        ("Cronbach's α", "Internal consistency of a construct's items.", "≥ .70 (≥ .60 exploratory)"),
+        ("CR", "Composite reliability, construct reliability from the CFA.", "≥ .70"),
+        ("AVE", "Convergent validity, the share of item variance a construct captures.", "≥ .50"),
+        ("Asterisk (*)", "Flags a value below the exploratory floor.", "α or CR < .60, or AVE < .50"),
+    ])
     return table
 
 
@@ -182,6 +215,14 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
         cells[2].text = f"{row.ai_median:.2f} ({row.ai_sd:.2f})"
         cells[3].text = f"{row.cohen_d:+.2f}"
         cells[4].text = f"{row.sd_ratio:.2f} [{row.sd_ratio_ci_low:.2f}, {row.sd_ratio_ci_high:.2f}]"
+    _metric_notes(doc, [
+        ("Median (SD)", "Central level and household-to-household spread on the 1 to 5 scale.", "—"),
+        ("Cohen's d", "Standardized AI-minus-human level difference (positive = AI higher).",
+         "0.2 small / 0.5 medium / 0.8 large"),
+        ("SD ratio", "SD(AI) divided by SD(human), a dispersion-fidelity measure.",
+         "1.0 = equal, below ~0.9 = AI compresses"),
+        ("95% CI", "Bootstrap interval on the SD ratio.", "excludes 1.0 = reliable difference"),
+    ])
     return table
 
 
@@ -210,6 +251,14 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
         cells[2].text = _beta_ci(row.human_beta, row.human_p, row.human_lo, row.human_hi)
         cells[3].text = _beta_ci(row.ai_beta, row.ai_p, row.ai_lo, row.ai_hi)
         cells[4].text = f"{row.gap:+.2f}"
+    _metric_notes(doc, [
+        ("Standardized β", "Strength and direction of a structural path.",
+         "≈0.10 small / 0.30 moderate / 0.50 large"),
+        ("95% CI", "Bootstrap interval on β.", "excludes 0 = path present"),
+        ("Stars", "Path significance.", "*** p<.001, ** p<.01, * p<.05"),
+        ("Gap", "AI β minus human β, the fidelity gap.", "≈0 = match, opposite sign = opposite direction"),
+        ("n/a", "Non-estimable path.", "|β| > 1.2 (e.g. collinearity)"),
+    ])
     return table
 
 
@@ -226,7 +275,7 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
 
     doc.add_heading("Table 4A. Within-group spread (SD ratio AI / human)", level=2)
     doc.add_paragraph().add_run(
-        "AI-generated household, score-only. Ratio < ~0.9 indicates the AI flattens "
+        "AI-generated household, score-only. Ratio < ~0.9 indicates the AI compresses "
         "within-group household-to-household variation. 95% bootstrap CI."
     ).italic = True
     headers = ["Group", "Construct", "SD ratio", "95% CI"]
@@ -239,6 +288,11 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
         cells[1].text = row.construct_label.title()
         cells[2].text = f"{row.sd_ratio:.2f}"
         cells[3].text = f"[{row.sd_ratio_ci_low:.2f}, {row.sd_ratio_ci_high:.2f}]"
+    _metric_notes(doc, [
+        ("SD ratio (within group)", "SD(AI) divided by SD(human) inside one stratum.",
+         "below ~0.9 = AI compresses within-group variation"),
+        ("95% CI", "Bootstrap interval on the within-group SD ratio.", "excludes 1.0 = reliable difference"),
+    ])
 
     by_group = {
         g: {r.path_key: (r.human_beta, r.human_p, r.ai_beta, r.ai_p)
@@ -263,6 +317,11 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
             hb, hp, ab, ap = by_group[g].get(key, (float("nan"), 1, float("nan"), 1))
             cells[2 + j * 2].text = _beta(hb, hp)   # _beta renders nan as "n/a"
             cells[3 + j * 2].text = _beta(ab, ap)
+    _metric_notes(doc, [
+        ("Standardized β (per group)", "Path coefficient fitted within each group.", "same scale as Table 3"),
+        ("Stars", "Path significance.", "*** p<.001, ** p<.01, * p<.05"),
+        ("Group sizes", "Per-group sample size.", "MG n=148 (small, read with caution), NMG n=789"),
+    ])
     return ta, tb
 
 

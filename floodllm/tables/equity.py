@@ -39,7 +39,7 @@ def render(arm="nothink", model="figure3"):
     out = io.StringIO()
     print(f"TABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}).",
           file=out)
-    print("ratio < ~0.9 = AI flattens within-group household-to-household variation.", file=out)
+    print("ratio < ~0.9 = AI compresses within-group household-to-household variation.", file=out)
     print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [95% CI]"), file=out)
     for row in spread.itertuples(index=False):
         print("%-4s %-22s %.2f [%.2f, %.2f]"

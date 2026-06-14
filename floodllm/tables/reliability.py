@@ -30,7 +30,7 @@ def render(_arm="nothink"):
         a_ai, cr_ai, av_ai = ai_metrics[construct]
         print(f"{FULL[construct]:<24}{fl(a_h,.60):>6}{fl(cr_h,.60):>6}{fl(av_h,.50):>7}   "
               f"{fl(a_ai,.60):>6}{fl(cr_ai,.60):>6}{fl(av_ai,.50):>7}", file=out)
-    print("\n* = below threshold (alpha & CR < .60; AVE < .50).", file=out)
+    print("\n* = below threshold (alpha or CR < .60, or AVE < .50).", file=out)
     print("alpha single-run (design lock); CR/AVE from joint 5-factor CFA (standardized loadings).",
           file=out)
     return out.getvalue()

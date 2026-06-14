@@ -48,7 +48,7 @@ def main():
         aA, crA, avA = am[c]
         print(f"{FULL[c]:<24}{fl(aH,.60):>6}{fl(crH,.60):>6}{fl(avH,.50):>7}   "
               f"{fl(aA,.60):>6}{fl(crA,.60):>6}{fl(avA,.50):>7}")
-    print("\n* = below threshold (alpha & CR < .60; AVE < .50).")
+    print("\n* = below threshold (alpha or CR < .60, or AVE < .50).")
     print("alpha single-run (design lock); CR/AVE from joint 5-factor CFA (standardized loadings).")
 
 
