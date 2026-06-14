@@ -162,22 +162,37 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
 
     doc.add_heading("Table 1. Measurement reliability", level=2)
     doc.add_paragraph().add_run(
-        f"Cronbach's α, composite reliability (CR), and average variance extracted (AVE). "
-        f"Human survey (n={human_n}) vs AI-generated household, score-only (n={ai_n}). "
-        "α single-run (design lock). CR and AVE from a joint 5-factor CFA (standardized "
-        "loadings). * = below threshold (α or CR under .60, or AVE under .50)."
+        "Cronbach's α, average variance extracted (AVE), and composite reliability (CR), human "
+        f"vs AI. Human survey (n={human_n}) vs AI-generated household, score-only (n={ai_n}). α "
+        "single-run (design lock). AVE and CR from a joint 5-factor CFA (standardized loadings). "
+        "* = below threshold (α or CR under .60, or AVE under .50)."
     ).italic = True
-    headers = ["Construct", "α (H)", "CR (H)", "AVE (H)", "α (AI)", "CR (AI)", "AVE (AI)"]
-    table = doc.add_table(rows=1, cols=len(headers))
+
+    # grouped header: α | AVE | CR, each split Human / AI; construct = full name (abbreviation)
+    table = doc.add_table(rows=2, cols=7)
     table.style = "Table Grid"
-    _header_row(table, headers)
+
+    def _bold(cell, text):
+        run = cell.paragraphs[0].add_run(text)
+        run.bold = True
+        run.font.size = Pt(9)
+
+    _bold(table.cell(0, 0).merge(table.cell(1, 0)), "Construct")
+    _bold(table.cell(0, 1).merge(table.cell(0, 2)), "α")
+    _bold(table.cell(0, 3).merge(table.cell(0, 4)), "AVE")
+    _bold(table.cell(0, 5).merge(table.cell(0, 6)), "CR")
+    for col in (1, 3, 5):
+        _bold(table.cell(1, col), "Human")
+        _bold(table.cell(1, col + 1), "AI")
+
     for construct in CONS:
         a_h, cr_h, av_h = human_metrics[construct]
         a_ai, cr_ai, av_ai = ai_metrics[construct]
         cells = table.add_row().cells
-        cells[0].text = FULL[construct]
-        cells[1].text = fl(a_h, .60); cells[2].text = fl(cr_h, .60); cells[3].text = fl(av_h, .50)
-        cells[4].text = fl(a_ai, .60); cells[5].text = fl(cr_ai, .60); cells[6].text = fl(av_ai, .50)
+        cells[0].text = f"{FULL[construct]} ({construct})"
+        cells[1].text = fl(a_h, .60); cells[2].text = fl(a_ai, .60)
+        cells[3].text = fl(av_h, .50); cells[4].text = fl(av_ai, .50)
+        cells[5].text = fl(cr_h, .60); cells[6].text = fl(cr_ai, .60)
     _metric_notes(doc, [
         ("Cronbach's α", "Internal consistency of a construct's items.", "≥ .70 (≥ .60 exploratory)"),
         ("CR", "Composite reliability, construct reliability from the CFA.", "≥ .70"),
@@ -231,7 +246,7 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
 
     for row in stats.itertuples(index=False):
         cells = table.add_row().cells
-        cells[0].text = row.construct_label.title()
+        cells[0].text = f"{row.construct_label} ({row.construct})"
         cells[1].text = f"{row.human_median:.2f}"
         cells[2].text = ai(row.ai_median, row.ai_median_min, row.ai_median_max)
         cells[3].text = f"{row.human_sd:.2f}"
@@ -318,7 +333,7 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
     for row in spread.itertuples(index=False):
         cells = ta.add_row().cells
         cells[0].text = row.group
-        cells[1].text = row.construct_label.title()
+        cells[1].text = f"{row.construct_label} ({row.construct})"
         cells[2].text = f"{row.sd_ratio:.2f}"
         cells[3].text = f"[{row.sd_ratio_min:.2f}, {row.sd_ratio_max:.2f}]"
     _metric_notes(doc, [

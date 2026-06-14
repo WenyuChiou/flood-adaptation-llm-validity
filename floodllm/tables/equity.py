@@ -43,10 +43,10 @@ def render(arm="nothink", model="figure3"):
     print(f"TABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}); "
           f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged).", file=out)
     print("ratio < ~0.9 = AI compresses within-group household-to-household variation.", file=out)
-    print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [run range]"), file=out)
+    print("%-4s %-28s %s" % ("grp", "construct", "SD ratio [run range]"), file=out)
     for row in spread.itertuples(index=False):
-        print("%-4s %-22s %.2f [%.2f, %.2f]"
-              % (row.group, row.construct_label.title(), row.sd_ratio,
+        print("%-4s %-28s %.2f [%.2f, %.2f]"
+              % (row.group, f"{row.construct_label} ({row.construct})", row.sd_ratio,
                  row.sd_ratio_min, row.sd_ratio_max), file=out)
 
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI "

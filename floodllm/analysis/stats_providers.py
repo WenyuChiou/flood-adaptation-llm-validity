@@ -68,8 +68,8 @@ def _build_desc(struct_paths):
 
 
 def _equity_label(iv, dv):
-    iv_disp = CONSTRUCT_FULL.get(iv, iv) if iv in ("SC", "PA", "FE") else iv
-    return f"{iv_disp} -> {'FI' if dv == FI else dv}"
+    # construct codes throughout (SC / PA / FE / TP / CP / SP / FI), per the unified abbreviation style
+    return f"{iv} -> {'FI' if dv == FI else dv}"
 
 
 def _model_spec(struct_paths):

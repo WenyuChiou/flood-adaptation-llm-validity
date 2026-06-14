@@ -69,7 +69,7 @@ def violins(ax, spread_rows):
         half(ax, row.human_values, i, "left", "#CFCFCF", F.HUMAN["color"])
         half(ax, row.ai_values, i, "right", "white", F.LLM["color"], dashed=True)
     ax.set_xticks(range(len(CONS)))
-    ax.set_xticklabels(["Social\ncapital", "Place\nattach.", "TP", "CP", "SP"], fontsize=6.8)
+    ax.set_xticklabels(["SC", "PA", "TP", "CP", "SP"], fontsize=6.8)
     ax.set_ylim(1, 5); ax.set_xlim(-0.7, len(CONS) - 0.3)
 
 
@@ -183,10 +183,10 @@ def main(arm="nothink", model="figure3"):
     print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}); "
           "AI = median of runs, [.,.] = min-max across runs.")
     print("ratio < ~0.9 = AI compresses within-group household-to-household variation.")
-    print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [run range]"))
+    print("%-4s %-10s %s" % ("grp", "construct", "SD ratio [run range]"))
     for row in spread_runs.itertuples(index=False):
-        print("%-4s %-22s %.2f [%.2f, %.2f]"
-              % (row.group, row.construct_label.title(), row.sd_ratio,
+        print("%-4s %-10s %.2f [%.2f, %.2f]"
+              % (row.group, row.construct, row.sd_ratio,
                  row.sd_ratio_min, row.sd_ratio_max))
 
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI ({name}).")

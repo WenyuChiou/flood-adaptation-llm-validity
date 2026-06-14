@@ -23,16 +23,20 @@ def render(_arm="nothink"):
     out = io.StringIO()
     print(f"Table 1  Measurement reliability, human survey (n={human_n}) vs "
           f"AI-generated household, score-only (n={ai_n}).", file=out)
-    print(f"{'construct':<24}{'a_H':>6}{'CR_H':>6}{'AVE_H':>7}   "
-          f"{'a_AI':>6}{'CR_AI':>6}{'AVE_AI':>7}", file=out)
-    for construct in CONS:
-        a_h, cr_h, av_h = human_metrics[construct]
-        a_ai, cr_ai, av_ai = ai_metrics[construct]
-        print(f"{FULL[construct]:<24}{fl(a_h,.60):>6}{fl(cr_h,.60):>6}{fl(av_h,.50):>7}   "
-              f"{fl(a_ai,.60):>6}{fl(cr_ai,.60):>6}{fl(av_ai,.50):>7}", file=out)
+    # grouped header: α | AVE | CR, each split Human / AI; construct = full name (ABBR)
+    print("%-28s %-13s %-13s %-13s" % ("", "------ α ------", "----- AVE -----", "------ CR ------"), file=out)
+    print("%-28s %-6s %-6s %-6s %-6s %-6s %-6s"
+          % ("Construct", "Human", "AI", "Human", "AI", "Human", "AI"), file=out)
+    for c in CONS:
+        a_h, cr_h, av_h = human_metrics[c]
+        a_ai, cr_ai, av_ai = ai_metrics[c]
+        print("%-28s %-6s %-6s %-6s %-6s %-6s %-6s"
+              % (f"{FULL[c]} ({c})",
+                 fl(a_h, .60), fl(a_ai, .60),
+                 fl(av_h, .50), fl(av_ai, .50),
+                 fl(cr_h, .60), fl(cr_ai, .60)), file=out)
     print("\n* = below threshold (alpha or CR < .60, or AVE < .50).", file=out)
-    print("alpha single-run (design lock); CR/AVE from joint 5-factor CFA (standardized loadings).",
-          file=out)
+    print("alpha single-run (design lock); CR / AVE from joint 5-factor CFA (standardized loadings).", file=out)
     return out.getvalue()
 
 

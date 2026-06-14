@@ -27,14 +27,14 @@ def render(arm="nothink"):
     print(f"Table: construct level (Median) + spread (SD), human (n={human_n}) vs AI ({name}). "
           f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged); human is fixed.",
           file=out)
-    print("%-22s %-26s %-26s %s" % ("", "----------- Median -----------",
+    print("%-28s %-26s %-26s %s" % ("", "----------- Median -----------",
                                     "------------- SD -------------", "SD ratio"), file=out)
-    print("%-22s %-7s %-18s %-7s %-18s %s"
+    print("%-28s %-7s %-18s %-7s %-18s %s"
           % ("construct", "Human", "AI [run range]", "Human", "AI [run range]", "AI/human [run range]"),
           file=out)
     for row in stats.itertuples(index=False):
-        print("%-22s %-7.2f %-18s %-7.2f %-18s %s"
-              % (row.construct_label.title(),
+        print("%-28s %-7.2f %-18s %-7.2f %-18s %s"
+              % (f"{row.construct_label} ({row.construct})",
                  row.human_median, ai(row.ai_median, row.ai_median_min, row.ai_median_max),
                  row.human_sd, ai(row.ai_sd, row.ai_sd_min, row.ai_sd_max),
                  ai(row.sd_ratio, row.sd_ratio_min, row.sd_ratio_max)), file=out)

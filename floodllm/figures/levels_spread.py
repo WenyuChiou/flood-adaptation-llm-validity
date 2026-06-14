@@ -63,7 +63,7 @@ def main(arm="nothink", model="figure3"):
         half(ax, Ac[c], i, "right", "white", F.LLM["color"], dashed=True)
     ax.set_xticks(range(len(CONS)))
     # abbreviation convention (matches sec 4.3/4.4): SC/PA spelled out, perception -> TP/CP/SP
-    ax.set_xticklabels(["Social\ncapital", "Place\nattachment", "TP", "CP", "SP"])
+    ax.set_xticklabels(["SC", "PA", "TP", "CP", "SP"])
     ax.set_ylim(1, 5); ax.set_ylabel("Construct score per household (1–5)")
     ax.set_xlim(-0.7, len(CONS) - 0.3)
     F.legend_above(ax, handles=[
@@ -79,8 +79,8 @@ def main(arm="nothink", model="figure3"):
     print(f"\nTable: levels + spread, human vs AI ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")
     print("construct               human median(SD)   AI median(SD)   Cohen_d   SD ratio [95% CI]   coheres")
     for row in stats.itertuples(index=False):
-        print("%-22s  %.2f (%.2f)        %.2f (%.2f)      %+.2f     %.2f [%.2f, %.2f]    %s"
-              % (row.construct_label.title(),
+        print("%-10s  %.2f (%.2f)        %.2f (%.2f)      %+.2f     %.2f [%.2f, %.2f]    %s"
+              % (row.construct,
                  row.human_median, row.human_sd,
                  row.ai_median, row.ai_sd,
                  row.cohen_d, row.sd_ratio, row.sd_ratio_ci_low, row.sd_ratio_ci_high,
