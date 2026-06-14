@@ -7,7 +7,7 @@ verbatim from the prior SEM manuscript SM Table S10 -- a reused setup table, so 
 SI, not the main text).
 
 Reproducible + drift-proof: every number is pulled from the SAME providers the .txt tables
-use (metrics for reliability, compute_levels_spread for 4.2, compute_structure for 4.3,
+use (metrics for reliability, compute_levels_spread_runs for 4.2, compute_structure_runs for 4.3,
 compute_equity for 4.4), so the .docx can never disagree with the figures. Significance stars
 only -- NO concordance / verdict column (the SESOI decision-rule verdicts live in the fidelity
 report, not in these descriptive tables).
@@ -20,7 +20,6 @@ from pathlib import Path
 from docx import Document
 from docx.shared import Pt
 
-from floodllm.analysis.stats_providers import STRUCT_BOOT_N, compute_structure
 from floodllm.paths import ROOT
 
 
@@ -231,20 +230,26 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
 
 
 def add_structure_table(doc, arm="nothink", model="figure3"):
-    """Section 4.3: pooled full-sample structural betas, human vs AI, with p + 95% CI."""
-    stats = compute_structure(arm, model, n_boot=STRUCT_BOOT_N)
+    """Section 4.3: pooled structural betas, human vs AI. Human is fixed; the AI side is the
+    MEDIAN across the N complete runs per path (each fit independently, not run-averaged),
+    with the bracket = [min, max] across runs and the star from the median per-run p."""
+    from floodllm.analysis.stats_providers import compute_structure_runs
+
+    stats = compute_structure_runs(arm, model)
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
+    n_runs = int(stats["n_runs"].iloc[0])
 
     doc.add_heading("Table 3. Structural path coefficients", level=2)
     cap = doc.add_paragraph()
     cap.add_run(
-        f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) "
-        f"vs AI-generated household, score-only (n={ai_n}). Standardized β with "
-        f"{STRUCT_BOOT_N}-resample bootstrap 95% CI; *** p<.001, ** p<.01, * p<.05."
+        f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) vs AI-generated household, "
+        f"score-only (n={ai_n}). The AI standardized β is the median across {n_runs} runs, each fit "
+        "independently (not run-averaged), with the bracket giving the min to max across runs. "
+        "Stars: *** p<.001, ** p<.01, * p<.05 (AI star from the median per-run p)."
     ).italic = True
 
-    headers = ["#", "Path", "Human β [95% CI]", "AI β [95% CI]", "Gap"]
+    headers = ["#", "Path", "Human β", "AI β (median) [run range]", "Gap"]
     table = doc.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     _header_row(table, headers)
@@ -252,14 +257,14 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
         cells = table.add_row().cells
         cells[0].text = f"P{row.path_num}"
         cells[1].text = row.path.replace("->", " → ")
-        cells[2].text = _beta_ci(row.human_beta, row.human_p, row.human_lo, row.human_hi)
-        cells[3].text = _beta_ci(row.ai_beta, row.ai_p, row.ai_lo, row.ai_hi)
+        cells[2].text = _beta(row.human_beta, row.human_p)
+        cells[3].text = _beta_ci(row.ai_beta, row.ai_p, row.ai_beta_min, row.ai_beta_max)
         cells[4].text = f"{row.gap:+.2f}"
     _metric_notes(doc, [
-        ("Standardized β", "Strength and direction of a structural path.",
+        ("Standardized β", "Strength and direction of a structural path (AI = median of runs).",
          "≈0.10 small / 0.30 moderate / 0.50 large"),
-        ("95% CI", "Bootstrap interval on β.", "excludes 0 = path present"),
-        ("Stars", "Path significance.", "*** p<.001, ** p<.01, * p<.05"),
+        ("Run range [ , ]", "Min and max of the AI β across the N runs.", "narrow = run-stable"),
+        ("Stars", "Path significance (AI from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
         ("Gap", "AI β minus human β, the fidelity gap.", "≈0 = match, opposite sign = opposite direction"),
         ("n/a", "Non-estimable path.", "|β| > 1.2 (e.g. collinearity)"),
     ])

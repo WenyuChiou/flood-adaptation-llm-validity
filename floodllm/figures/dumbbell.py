@@ -11,7 +11,7 @@ is the within-group MG | NMG dumbbell (pairs with fig_equity), sharing one human
 Run:  python -c "from floodllm.figures import dumbbell; dumbbell.main('nothink','fe')"
 """
 import numpy as np, pandas as pd
-from floodllm.analysis.stats_providers import FI, compute_equity, compute_structure
+from floodllm.analysis.stats_providers import FI, compute_equity, compute_structure_runs
 from floodllm.figures import style as F
 from floodllm.paths import ARMS
 F.apply_style()
@@ -69,7 +69,7 @@ def _ha_legend(ax, ai_lab):
 def main(arm="nothink", model="figure3"):
     """POOLED dumbbell (sec 4.3) -- one panel, all households."""
     cfg = ARMS[arm]
-    stats = compute_structure(arm, model)
+    stats = compute_structure_runs(arm, model)   # AI betas = median across the 10 runs (B1)
     ai_lab = "AI (score-only)" if arm == "nothink" else "AI (reasoning)"
 
     paths = [(int(r.path_num), _short(f"{r.dv}~{r.iv}"), r.human_beta, r.human_p, r.ai_beta, r.ai_p)

@@ -11,7 +11,7 @@ from floodllm.analysis.stats_providers import (
     STRUCTURE_LAB,
     STRUCTURE_PATHS,
     STRUCTURE_PNUM,
-    compute_structure,
+    compute_structure_runs,
     fit_structure_betas,
 )
 from floodllm.figures import style as F
@@ -38,7 +38,7 @@ def fit_betas(df):
 
 def main(arm="nothink", model="figure3"):
     cfg = ARMS[arm]
-    stats = compute_structure(arm, model)
+    stats = compute_structure_runs(arm, model)   # AI betas = median across the 10 runs (B1)
     hn = int(stats["human_n"].iloc[0])
     an = int(stats["ai_n"].iloc[0])
 

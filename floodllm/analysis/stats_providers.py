@@ -204,6 +204,11 @@ def compute_levels_spread_runs(arm, min_n=937):
     keeps run 1). For each fully-complete run in the 10-run checkpoint, compute the per-construct
     single-run level and spread; report the MEDIAN across runs as the point estimate and the
     [min, max] across runs as the range. Not run-averaging: within-run dispersion is preserved."""
+    if arm not in RUNS_CHECKPOINT:   # no 10-run checkpoint (e.g. think SI arm) -> single run
+        df = compute_levels_spread(arm)
+        df["sd_ratio_min"], df["sd_ratio_max"] = df["sd_ratio"], df["sd_ratio"]
+        df["ai_sd_min"], df["ai_sd_max"], df["n_runs"] = df["ai_sd"], df["ai_sd"], 1
+        return df
     import shutil
     from pathlib import Path
     from floodllm.datasets import extract_single_run
@@ -382,6 +387,83 @@ def compute_structure(arm, model="figure3", n_boot=0):
     return pd.DataFrame(rows)
 
 
+def compute_structure_runs(arm, model="figure3", min_n=937):
+    """Median-of-runs structural betas (A1/B1) for the paper Table 3 and the §4.3 figures.
+
+    The human baseline is fit once (fixed). The AI side is the MEDIAN across the N complete
+    runs per path, with [ai_beta_min, ai_beta_max] = the min/max across runs as the range, and
+    ai_p = the median per-run p (so the star reflects the typical run; at a path significant in
+    exactly half the runs the median p sits on the .05 boundary, so the per-path run-to-run
+    verdict stability is reported separately in SI_RUN_STABILITY). NOT run-averaged: each run is
+    fit independently, so within-run dispersion is preserved; non-estimable runs (NaN beta) are
+    dropped from a path's median. Returns the same columns as compute_structure
+    (human_beta, human_p, ai_beta, ai_p, gap, ...) so the figures consume it unchanged, plus
+    ai_beta_min / ai_beta_max / n_runs for the table's run-range bracket."""
+    if arm not in RUNS_CHECKPOINT:   # no 10-run checkpoint (e.g. think SI arm) -> single run
+        df = compute_structure(arm, model)
+        df["ai_beta_min"], df["ai_beta_max"], df["n_runs"] = df["ai_beta"], df["ai_beta"], 1
+        return df
+    import shutil
+    from pathlib import Path
+    from floodllm.datasets import extract_single_run
+
+    spec = STRUCTURE_MODELS[model]
+    cfg = ARMS[arm]
+    ckpt = RUNS_CHECKPOINT[arm]
+    human = build_survey_dataset(grouping="mgnmg")
+    human_betas, human_pvals, human_n = fit_structure_betas(human, model)
+    runs = _complete_runs(ckpt, min_n)
+
+    csv = ROOT / cfg["singlerun_csv"]
+    bak = str(csv) + ".runsbak"
+    orig = cfg["checkpoint"]
+    shutil.copy(csv, bak)
+    per = {p: {"beta": [], "p": []} for p in spec["paths"]}
+    ai_n = None
+    try:
+        cfg["checkpoint"] = ckpt
+        for r in runs:
+            extract_single_run(arm, run_id=r)
+            ab, ap, ai_n = fit_structure_betas(load_llm_dataset(csv), model)
+            for p in spec["paths"]:
+                b = ab.get(p)
+                if b is not None and b == b:   # drop NaN = non-estimable in this run
+                    per[p]["beta"].append(float(b))
+                    per[p]["p"].append(float(ap[p]))
+    finally:
+        cfg["checkpoint"] = orig
+        shutil.copy(bak, csv)
+        Path(bak).unlink()
+
+    rows = []
+    for iv, dv in spec["paths"]:
+        hb = human_betas[(iv, dv)]
+        betas = per[(iv, dv)]["beta"]
+        ps = per[(iv, dv)]["p"]
+        if betas:
+            ai_beta, ai_p = float(np.median(betas)), float(np.median(ps))
+            lo, hi = float(min(betas)), float(max(betas))
+        else:
+            ai_beta = ai_p = lo = hi = float("nan")
+        rows.append({
+            "path_num": spec["pnum"][(iv, dv)],
+            "iv": iv,
+            "dv": dv,
+            "path": f"{iv}->{STRUCTURE_LAB.get(dv, dv)}",
+            "human_beta": hb,
+            "human_p": human_pvals[(iv, dv)],
+            "ai_beta": ai_beta,
+            "ai_p": ai_p,
+            "ai_beta_min": lo,
+            "ai_beta_max": hi,
+            "gap": ai_beta - hb,
+            "n_runs": len(runs),
+            "human_n": human_n,
+            "ai_n": ai_n,
+        })
+    return pd.DataFrame(rows)
+
+
 def fit_equity_betas(df, group, model="figure3"):
     """Fit the per-group structural model (default Figure3 9-path) for one stratum."""
     from semopy import Model
@@ -494,6 +576,7 @@ __all__ = [
     "compute_equity",
     "compute_levels_spread",
     "compute_levels_spread_runs",
+    "compute_structure_runs",
     "compute_structure",
     "fit_equity_betas",
     "fit_structure_betas",

@@ -14,11 +14,10 @@ at sem_results/think_si/.
 from __future__ import annotations
 
 from floodllm.analysis.stats_providers import (
-    STRUCT_BOOT_N,
     STRUCTURE_LAB,
     STRUCTURE_MODELS,
     compute_equity,
-    compute_structure,
+    compute_structure_runs,
 )
 from floodllm.paths import ROOT
 
@@ -52,7 +51,7 @@ def export_model(model, arm):
     out = base if _ARM_DIR[arm] == "." else base / _ARM_DIR[arm]
     out.mkdir(parents=True, exist_ok=True)
 
-    struct = compute_structure(arm, model, n_boot=STRUCT_BOOT_N)   # incl. bootstrap 95% CI
+    struct = compute_structure_runs(arm, model)   # AI = median across 10 runs; ai_beta_min/max = run range
     struct.to_csv(out / "structural_betas_pooled.csv", index=False)
 
     equity = compute_equity(arm, model)
@@ -75,13 +74,15 @@ def write_readme(model):
         f"{_MODEL_DESC.get(model, model)}\n\n"
         f"## Structural paths ({len(spec['paths'])})\n```\n{paths}\n```\n\n"
         "## Files\n"
-        "- `structural_betas_pooled.csv` - full-sample human vs AI standardized beta + p + n, per path,\n"
-        "  with bootstrap 95% CI (human_lo/hi, ai_lo/hi; single run, 500 resamples).\n"
-        "- `structural_betas_by_group.csv` - per-group (MG / NMG) human vs AI beta + p.\n"
-        "- `spread_by_group.csv` - within-group SD ratio (AI / human) + 95% bootstrap CI per construct.\n"
-        "- `think_si/` - the same three files for the reasoning (think) arm (SI).\n\n"
+        "- `structural_betas_pooled.csv` - full-sample human vs AI standardized beta + p + n, per path.\n"
+        "  The AI beta is the MEDIAN across the 10 runs, with ai_beta_min / ai_beta_max = the [min,max]\n"
+        "  run range (matches T4.3 + the figures). Not run-averaged.\n"
+        "- `structural_betas_by_group.csv` - per-group (MG / NMG) human vs AI beta + p (single run, run 1).\n"
+        "- `spread_by_group.csv` - within-group SD ratio (AI / human) + 95% bootstrap CI per construct (single run).\n"
+        "- `think_si/` - the same three files for the reasoning (think) arm (SI, single run).\n\n"
         f"Arms: top level = {_ARM_LABEL['nothink']}; `think_si/` = {_ARM_LABEL['think']}.\n"
-        "All betas are single-run (run 1); no run-averaging (averaging shrinks household SD).\n"
+        "Pooled AI betas = median across 10 runs; per-group + spread = single run (run 1). No run-averaging\n"
+        "(scores are never averaged across runs, which would shrink household SD).\n"
         "Formatted paper versions live in `../paper_tables/` (T4.3 structure, T4.4 equity); "
         "figures in `../paper_figs/`.\n\n"
         f"semopy model specification:\n```\n{spec['desc']}\n```\n",

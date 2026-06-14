@@ -114,8 +114,8 @@ def main(arm="nothink", llm=None):
     # MG_dummy sem_paths CSVs, so the verdicts cannot drift from the figure again.
     # Lazy import: keeps fidelity's module import light (compute_structure pulls semopy)
     # and avoids import-order coupling with stats_providers.
-    from floodllm.analysis.stats_providers import compute_structure
-    st = compute_structure(arm)
+    from floodllm.analysis.stats_providers import compute_structure_runs
+    st = compute_structure_runs(arm)   # median across 10 runs (matches T4.3 + the §4.3 figures)
     rows = []
     for r in st.itertuples(index=False):
         if np.isnan(r.human_beta) or np.isnan(r.ai_beta):

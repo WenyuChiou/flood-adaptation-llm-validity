@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 
-from floodllm.analysis.stats_providers import MODEL_DISPLAY, STRUCT_BOOT_N, compute_structure
+from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_structure_runs
 from floodllm.paths import ROOT
 
 
@@ -15,29 +15,32 @@ def _star(p_value):
 
 
 def render(arm="nothink", model="figure3"):
-    stats = compute_structure(arm, model, n_boot=STRUCT_BOOT_N)
+    # AI side = MEDIAN across the N complete runs per path (each fit independently, not run-
+    # averaged); [.,.] = min-max across runs; star from the median per-run p. Human is fixed.
+    stats = compute_structure_runs(arm, model)
     human_n = int(stats["human_n"].iloc[0])
     ai_n = int(stats["ai_n"].iloc[0])
+    n_runs = int(stats["n_runs"].iloc[0])
     out = io.StringIO()
     print(f"Table (sec 4.3): structural betas, {MODEL_DISPLAY.get(model, model)} model "
-          f"({len(stats)} paths), human (n={human_n}) vs AI score-only (n={ai_n}); single run, "
-          f"{STRUCT_BOOT_N}-resample bootstrap 95% CI.", file=out)
-    print("stars on the standardized path: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); "
-          "a CI excluding 0 = the path is present.", file=out)
+          f"({len(stats)} paths), human (n={human_n}) vs AI score-only (n={ai_n}); "
+          f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged).", file=out)
+    print("stars: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); AI star from the median per-run p. "
+          "Run-to-run verdict stability is in SI_RUN_STABILITY.", file=out)
     print("n/a = non-estimable (|standardized beta| > 1.2: SEM non-identified, e.g. construct collinearity).",
           file=out)
-    print("%-4s %-10s %-24s %-24s %7s" % ("#", "path", "human b [95% CI]", "AI b [95% CI]", "gap"), file=out)
+    print("%-4s %-10s %-12s %-26s %7s" % ("#", "path", "human b", "AI b (median) [run range]", "gap"), file=out)
 
-    def fmt(beta, p_value, lo, hi):
-        if beta != beta:                                                   # non-estimable (guarded blow-up)
-            return "n/a"
-        ci = "[CI n/a]" if (lo != lo or hi != hi) else f"[{lo:+.2f}, {hi:+.2f}]"  # nan CI = <20 resamples
-        return f"{beta:+.2f}{_star(p_value)} {ci}"
+    def hfmt(beta, p_value):
+        return "n/a" if beta != beta else f"{beta:+.2f}{_star(p_value)}"
+
+    def afmt(beta, p_value, lo, hi):
+        return "n/a" if beta != beta else f"{beta:+.2f}{_star(p_value)} [{lo:+.2f}, {hi:+.2f}]"
 
     for row in stats.itertuples(index=False):
-        human = fmt(row.human_beta, row.human_p, row.human_lo, row.human_hi)
-        ai = fmt(row.ai_beta, row.ai_p, row.ai_lo, row.ai_hi)
-        print("%-4s %-10s %-24s %-24s %+7.2f" % (f"P{row.path_num}", row.path, human, ai, row.gap), file=out)
+        print("%-4s %-10s %-12s %-26s %+7.2f"
+              % (f"P{row.path_num}", row.path, hfmt(row.human_beta, row.human_p),
+                 afmt(row.ai_beta, row.ai_p, row.ai_beta_min, row.ai_beta_max), row.gap), file=out)
     return out.getvalue()
 
 
