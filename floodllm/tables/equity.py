@@ -43,11 +43,16 @@ def render(arm="nothink", model="figure3"):
     print(f"TABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}); "
           f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged).", file=out)
     print("ratio < ~0.9 = AI compresses within-group household-to-household variation.", file=out)
-    print("%-4s %-28s %s" % ("grp", "construct", "SD ratio [run range]"), file=out)
-    for row in spread.itertuples(index=False):
-        print("%-4s %-28s %.2f [%.2f, %.2f]"
-              % (row.group, f"{row.construct_label} ({row.construct})", row.sd_ratio,
-                 row.sd_ratio_min, row.sd_ratio_max), file=out)
+    # wide: one row per construct; MG | NMG columns, each = SD ratio [run range]
+    print("%-28s %-24s %-24s" % ("", "------ MG (n=148) ------", "----- NMG (n=789) -----"), file=out)
+    print("%-28s %-24s %-24s" % ("construct", "SD ratio [run range]", "SD ratio [run range]"), file=out)
+    by_gc = {(r.group, r.construct): r for r in spread.itertuples(index=False)}
+    order = list(dict.fromkeys((r.construct, r.construct_label) for r in spread.itertuples(index=False)))
+    for construct, clabel in order:
+        def cell(group, _c=construct):
+            r = by_gc.get((group, _c))
+            return "—" if r is None else f"{r.sd_ratio:.2f} [{r.sd_ratio_min:.2f}, {r.sd_ratio_max:.2f}]"
+        print("%-28s %-24s %-24s" % (f"{clabel} ({construct})", cell("MG"), cell("NMG")), file=out)
 
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI "
           f"({name}, {MODEL_DISPLAY.get(model, model)} model); AI = median of {n_runs} runs.", file=out)

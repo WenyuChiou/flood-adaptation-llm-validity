@@ -40,6 +40,14 @@ def _header_row(table, labels):
         run.bold = True
 
 
+def _bold(cell, text):
+    """Bold a (possibly merged) header cell at 9pt -- used to build the grouped 2-row
+    headers (a metric / stratum group on top, its Human / AI breakdown underneath)."""
+    run = cell.paragraphs[0].add_run(text)
+    run.bold = True
+    run.font.size = Pt(9)
+
+
 def _metric_notes(doc, items):
     """Compact 'Metrics and thresholds' key UNDER a result table: a small 3-column table
     (metric | meaning | standard or cutoff), one row per metric, so the result table reads
@@ -172,11 +180,6 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
     table = doc.add_table(rows=2, cols=7)
     table.style = "Table Grid"
 
-    def _bold(cell, text):
-        run = cell.paragraphs[0].add_run(text)
-        run.bold = True
-        run.font.size = Pt(9)
-
     _bold(table.cell(0, 0).merge(table.cell(1, 0)), "Construct")
     _bold(table.cell(0, 1).merge(table.cell(0, 2)), "α")
     _bold(table.cell(0, 3).merge(table.cell(0, 4)), "AVE")
@@ -228,11 +231,6 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
     table = doc.add_table(rows=2, cols=6)
     table.style = "Table Grid"
 
-    def _bold(cell, text):
-        run = cell.paragraphs[0].add_run(text)
-        run.bold = True
-        run.font.size = Pt(9)
-
     _bold(table.cell(0, 0).merge(table.cell(1, 0)), "Construct")
     _bold(table.cell(0, 1).merge(table.cell(0, 2)), "Median")
     _bold(table.cell(0, 3).merge(table.cell(0, 4)), "SD")
@@ -283,10 +281,15 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
         "Stars: *** p<.001, ** p<.01, * p<.05 (AI star from the median per-run p)."
     ).italic = True
 
-    headers = ["#", "Path", "Human β", "AI β (median) [run range]", "Gap"]
-    table = doc.add_table(rows=1, cols=len(headers))
+    # grouped header: Standardized β spanning Human / AI; #, Path, Gap span both rows
+    table = doc.add_table(rows=2, cols=5)
     table.style = "Table Grid"
-    _header_row(table, headers)
+    _bold(table.cell(0, 0).merge(table.cell(1, 0)), "#")
+    _bold(table.cell(0, 1).merge(table.cell(1, 1)), "Path")
+    _bold(table.cell(0, 2).merge(table.cell(0, 3)), "Standardized β")
+    _bold(table.cell(0, 4).merge(table.cell(1, 4)), "Gap")
+    _bold(table.cell(1, 2), "Human")
+    _bold(table.cell(1, 3), "AI [run range]")
     for row in stats.itertuples(index=False):
         cells = table.add_row().cells
         cells[0].text = f"P{row.path_num}"
@@ -326,16 +329,24 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
         "averaged), bracket = min to max across runs. A ratio below about 0.9 means the AI "
         "compresses within-group household-to-household variation."
     ).italic = True
-    headers = ["Group", "Construct", "SD ratio", "Run range"]
-    ta = doc.add_table(rows=1, cols=len(headers))
+    # wide layout: one row per construct; grouped header MG | NMG, each split SD ratio | run range
+    ta = doc.add_table(rows=2, cols=5)
     ta.style = "Table Grid"
-    _header_row(ta, headers)
-    for row in spread.itertuples(index=False):
+    _bold(ta.cell(0, 0).merge(ta.cell(1, 0)), "Construct")
+    _bold(ta.cell(0, 1).merge(ta.cell(0, 2)), "MG (n=148)")
+    _bold(ta.cell(0, 3).merge(ta.cell(0, 4)), "NMG (n=789)")
+    for col in (1, 3):
+        _bold(ta.cell(1, col), "SD ratio")
+        _bold(ta.cell(1, col + 1), "Run range")
+    by_gc = {(r.group, r.construct): r for r in spread.itertuples(index=False)}
+    order = list(dict.fromkeys((r.construct, r.construct_label) for r in spread.itertuples(index=False)))
+    for construct, clabel in order:
         cells = ta.add_row().cells
-        cells[0].text = row.group
-        cells[1].text = f"{row.construct_label} ({row.construct})"
-        cells[2].text = f"{row.sd_ratio:.2f}"
-        cells[3].text = f"[{row.sd_ratio_min:.2f}, {row.sd_ratio_max:.2f}]"
+        cells[0].text = f"{clabel} ({construct})"
+        for j, g in enumerate(["MG", "NMG"]):
+            r = by_gc.get((g, construct))
+            cells[1 + j * 2].text = "—" if r is None else f"{r.sd_ratio:.2f}"
+            cells[2 + j * 2].text = "—" if r is None else f"[{r.sd_ratio_min:.2f}, {r.sd_ratio_max:.2f}]"
     _metric_notes(doc, [
         ("SD ratio (within group)", "SD(AI) divided by SD(human) inside one stratum (median of runs).",
          "below ~0.9 = AI compresses within-group variation"),
@@ -353,10 +364,16 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
         "(per-path run range in structural_betas_by_group.csv). *** p<.001, ** p<.01, * p<.05. "
         "MG n=148 is small and power-limited; interpret per-group betas with caution."
     ).italic = True
-    headers = ["#", "Path", "MG human", "MG AI", "NMG human", "NMG AI"]
-    tb = doc.add_table(rows=1, cols=len(headers))
+    # grouped header: MG | NMG strata, each split Human / AI; #, Path span both rows
+    tb = doc.add_table(rows=2, cols=6)
     tb.style = "Table Grid"
-    _header_row(tb, headers)
+    _bold(tb.cell(0, 0).merge(tb.cell(1, 0)), "#")
+    _bold(tb.cell(0, 1).merge(tb.cell(1, 1)), "Path")
+    _bold(tb.cell(0, 2).merge(tb.cell(0, 3)), "MG (n=148)")
+    _bold(tb.cell(0, 4).merge(tb.cell(0, 5)), "NMG (n=789)")
+    for col in (2, 4):
+        _bold(tb.cell(1, col), "Human")
+        _bold(tb.cell(1, col + 1), "AI")
     for prow in ordered_paths.itertuples(index=False):
         key, label, pnum = prow.path_key, prow.path_label, int(prow.path_num)
         cells = tb.add_row().cells

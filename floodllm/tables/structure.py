@@ -29,7 +29,9 @@ def render(arm="nothink", model="figure3"):
           "Run-to-run verdict stability is in SI_RUN_STABILITY.", file=out)
     print("n/a = non-estimable (|standardized beta| > 1.2: SEM non-identified, e.g. construct collinearity).",
           file=out)
-    print("%-4s %-10s %-12s %-26s %7s" % ("#", "path", "human b", "AI b (median) [run range]", "gap"), file=out)
+    # grouped header: 'Standardized beta' spanning Human | AI; #, path, gap stand alone
+    print("%-4s %-10s %-39s %7s" % ("", "", "---------- Standardized beta ----------", ""), file=out)
+    print("%-4s %-10s %-12s %-26s %7s" % ("#", "path", "Human", "AI [run range]", "gap"), file=out)
 
     def hfmt(beta, p_value):
         return "n/a" if beta != beta else f"{beta:+.2f}{_star(p_value)}"
