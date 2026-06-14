@@ -172,7 +172,7 @@ def add_compute_table(doc, arm="nothink", model="figure3"):
     runs; per-run = metered total / runs-metered, and the 10-run total = per-run x 10. The
     checkpoint independently holds all 10 runs (9,370 records), so the 10-run total is a tight
     estimate, not a guess."""
-    from floodllm.config import NUM_PREDICT, TEMPERATURE   # design-locked sampling params
+    from floodllm.config import TEMPERATURE   # design-locked sampling param (only one we set)
 
     if not _USAGE_JSON.exists():
         raise FileNotFoundError(f"Usage log not found: {_USAGE_JSON} (run the elicitation first).")
@@ -202,17 +202,13 @@ def add_compute_table(doc, arm="nothink", model="figure3"):
     ).italic = True
 
     # --- block (a): configuration ---
-    # Decoding values are the gemma4:12b model-card defaults (`ollama show gemma4:12b --parameters`,
-    # Ollama 0.30.7): temperature 1, top_k 64, top_p 0.95. We change ONLY temperature (-> 0.7);
-    # top-k / top-p, the repetition penalty (1.1, the runtime default), and the 4,096-token context
-    # window are left at the model/runtime values (the latter confirmed live via `ollama ps`).
+    # Decoding settings reported: temperature 0.7 (config.py; the only change from the model card),
+    # with top-k 64 / top-p 0.95 the gemma4:12b card defaults (`ollama show gemma4:12b --parameters`,
+    # Ollama 0.30.7). Other runtime knobs (repetition penalty, context window, reply cap) are left
+    # out -- not result-shaping for this short score-only task.
     cfg = [
         ("Language model", f"{u['model']} (11.9 B parameters, 4-bit Q4_K_M), run locally with Ollama 0.30.7"),
-        ("Temperature", f"{TEMPERATURE}"),
-        ("Other generation settings",
-         "top-k 64, top-p 0.95, repetition penalty 1.1, context window 4,096 tokens "
-         "(the model's own defaults, left unchanged)"),
-        ("Maximum reply length", f"{NUM_PREDICT} tokens"),
+        ("Generation settings", f"temperature {TEMPERATURE}, top-k 64, top-p 0.95"),
         ("Step-by-step reasoning", "turned off"),
         ("Response format", "free text, one numeric rating per item"),
         ("Information given to the model",
