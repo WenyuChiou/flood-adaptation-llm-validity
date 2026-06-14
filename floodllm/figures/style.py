@@ -27,6 +27,12 @@ CONSTRUCT_FULL = {"SC": "social capital", "PA": "place attachment", "TP": "threa
                   "CP": "coping perception", "SP": "stakeholder perception", "INS": "insurance intention",
                   "FE": "flood experience"}
 
+# Path encoding for the beta-vs-beta scatters (structure + equity): every path involves exactly
+# one appraisal (TP/CP/SP) -> COLOUR; the OTHER end is the source antecedent (SC/PA/FE) for the
+# antecedent->appraisal layer, or FI for the appraisal->insurance layer -> SHAPE.
+PATH_SHAPE = {"SC": "o", "PA": "s", "FE": "D", "FI": "^"}
+APPRAISAL_COLOR = {c: CONSTRUCT_COLOR[c] for c in ("TP", "CP", "SP")}
+
 # human = anchor (dark, solid, filled); LLM = instrument (accent, dashed, open)
 HUMAN = dict(color="#222222", mfc="#222222", marker="o", ls="-")
 LLM = dict(color=OI["orange"], mfc="white", marker="o", ls="--")
@@ -89,13 +95,20 @@ def mark_preliminary(artists):
 
 
 def save(fig, stem, model="figure3"):
-    """Write <outputs/<model>/paper_figs>/<stem>.pdf + .png. The caller owns the arm/tag suffix:
-    main-text figures pass a tag-free stem (e.g. "fig_measurement"); SI / tag-specific variants
-    pass an already-suffixed stem (e.g. f"fig_levels_spread_{tag}").
+    """Write outputs/<model>/paper_figs/<stem>.pdf + .png, routing SI (think-arm) figures
+    into a paper_figs/si/ subfolder so the main-text (score-only / nothink) figures sit
+    alone in paper_figs/.
 
-    model routes the output folder symmetrically for the two-model comparison:
-    outputs/figure3/paper_figs (main Figure3 model) vs outputs/fe/paper_figs (FE-augmented)."""
-    outdir = os.path.join(OUTPUT_DIR, model, "paper_figs")
+    The caller owns the arm/tag suffix: main-text figures pass a tag-free stem
+    (e.g. "fig_structure_full") or the explicit nothink tag ("..._fiwg12bD3nt"); SI variants
+    pass the think tag ("..._fiwg12bD3"). A stem ending in the think tag (but NOT the "...nt"
+    nothink tag) is the SI signal.
+
+    model routes the output folder for the two-model comparison:
+    outputs/figure3/paper_figs (no-FE baseline) vs outputs/fe/paper_figs (FE-augmented)."""
+    is_si = stem.endswith("_fiwg12bD3")   # think-arm tag; nothink ends "..._fiwg12bD3nt" -> stays main
+    outdir = os.path.join(OUTPUT_DIR, model, "paper_figs", "si") if is_si \
+        else os.path.join(OUTPUT_DIR, model, "paper_figs")
     os.makedirs(outdir, exist_ok=True)
     for ext in ("pdf", "png"):
         fig.savefig(os.path.join(outdir, f"{stem}.{ext}"))

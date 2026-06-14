@@ -35,7 +35,6 @@ NAME_MAP = EQUITY_NAME_MAP
 SPREAD_CSV = ARMS["nothink"]["singlerun_csv"]  # single run (design lock)
 SEM_CSV = ARMS["nothink"]["singlerun_csv"]     # single run (design lock); no averaging (averaging shrinks SD)
 M = STRUCTURE_ITEMS
-DVLAB = {"TP": "to TP", "CP": "to CP", "SP": "to SP", FI: "to FI"}
 fit_betas = fit_equity_betas
 
 
@@ -78,25 +77,26 @@ def concord(ax, HB, AB, lim, pathnums):
     ax.axhspan(-lim, 0, xmin=0, xmax=0.5, color="#000", alpha=0.05, zorder=0)       # lower-right reversed
     ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)
     ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
-    seen = set(); items = []
+    shapes_used = set(); items = []
     for k, pnum in pathnums:
         h_t = HB.get(k, (np.nan, 1)); a_t = AB.get(k, (np.nan, 1))
         h, a = h_t[0], a_t[0]
         if pd.isna(h) or pd.isna(a):
             continue
-        dv = k.split("~")[0]; col = F.ccolor(dv)
-        mshape = "D" if k.split("~")[1] == "FE" else "o"  # diamond = FE-augmented path (P10-P12)
-        both_ns = (h_t[1] >= 0.05) and (a_t[1] >= 0.05)   # no signal either side -> hollow marker
-        if both_ns:
-            mk, = ax.plot(h, a, mshape, ms=7, mfc="white", mec=col, mew=1.4, zorder=4)
-        else:
-            mk, = ax.plot(h, a, mshape, ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
-        mk.set_path_effects(marker_halo(1.4))             # white underlay: overlapping discs stay distinct
+        dv, iv = k.split("~")[0], k.split("~")[1]
+        if dv == FI:                                      # appraisal -> insurance layer
+            appraisal, shape_key = iv, "FI"
+        else:                                             # antecedent -> appraisal layer
+            appraisal, shape_key = dv, iv
+        col = F.APPRAISAL_COLOR.get(appraisal, "#555")    # colour = appraisal; shape = source side
+        mshape = F.PATH_SHAPE.get(shape_key, "o")
+        shapes_used.add(shape_key)
+        mk, = ax.plot(h, a, mshape, ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
+        mk.set_path_effects(marker_halo(1.4))             # white underlay: overlapping markers stay distinct
         items.append({"x": h, "y": a, "text": f"P{int(pnum)}", "artist": mk})
-        seen.add(dv)
     ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
     rev = ax.text(-0.95 * lim, 0.84 * lim, "reversed", color="#999", style="italic", fontsize=6)
-    return seen, items, rev
+    return shapes_used, items, rev
 
 
 def main(arm="nothink", model="figure3"):
@@ -145,10 +145,10 @@ def main(arm="nothink", model="figure3"):
     axV["MG"].set_ylabel("Construct score per household (1-5)")
     plt.setp(axV["NMG"].get_yticklabels(), visible=False)
 
-    seen = set(); panel_items = {}; rev_txt = {}
+    shapes_used = set(); panel_items = {}; rev_txt = {}
     for g in ["MG", "NMG"]:
         s, items_g, rev = concord(axS[g], HB[g], AB[g], lim, pathnums)
-        seen |= s; panel_items[g] = items_g; rev_txt[g] = rev
+        shapes_used |= s; panel_items[g] = items_g; rev_txt[g] = rev
         axS[g].set_xlabel(r"Human path coefficient ($\beta$)")
         axS[g].text(0.5, 1.04, f"{g}  (n={NMAP[g]})", transform=axS[g].transAxes,
                     ha="center", fontsize=9, fontweight="bold")
@@ -162,24 +162,18 @@ def main(arm="nothink", model="figure3"):
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human (reference)"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label=f"AI-generated household ({name})")],
         loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=8)
-    sc = [Line2D([], [], marker="o", ls="none", color=F.ccolor(d), mec="#333", mew=0.4,
-                 label=DVLAB[d], ms=6) for d in ["TP", "CP", "SP", FI] if d in seen]
-    sc.append(Line2D([], [], marker="o", ls="none", mfc="white", mec="#333", mew=1.2,
-                     label="n.s. both", ms=6))   # hollow = no signal either side
-    if any(k.split("~")[1] == "FE" for k, _ in pathnums):     # diamond = FE-augmented path (FE model only)
-        sc.append(Line2D([], [], marker="D", ls="none", mfc="#c9c9c9", mec="#333", mew=0.5,
-                         label="flood experience (FE)", ms=5.5))
-    # legend in the conventional lower-right, unless a plotted NMG point sits there (then lower-left).
-    # nothink: P2/P4 occupy lower-right -> lower-left; think: those paths are non-identified -> lower-right.
-    leg_lr_blocked = any(it["x"] > 0.10 * lim and it["y"] < -0.15 * lim for it in panel_items["NMG"])
-    leg = axS["NMG"].legend(handles=sc, loc="lower left" if leg_lr_blocked else "lower right",
-                            fontsize=5.8, frameon=True, handletextpad=0.25, labelspacing=0.2,
-                            borderaxespad=0.15, borderpad=0.3)
-    leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
-    leg.get_frame().set_alpha(0.9)
+    # shape = source side ; colour = appraisal (same encoding as the structure figure).
+    # One shared, horizontal key along the figure bottom -- OUT of the MG/NMG panels so it costs no plot area.
+    sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=6, mfc="#cfcfcf", mec="#333",
+                 mew=0.5, label=lab)
+          for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
+          if k in shapes_used]
+    co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#333", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
+    fig.legend(handles=sh + co, loc="lower center", bbox_to_anchor=(0.5, -0.01),
+               ncol=len(sh) + len(co), frameon=False, fontsize=6.5, handletextpad=0.35,
+               columnspacing=1.3, title="shape = source  ·  colour = appraisal")
     for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
-        obstacles = [rev_txt[g]] + ([leg] if g == "NMG" else [])
-        annotate_scatter(axS[g], panel_items[g], marker_ms=7, fontsize=6.6, obstacles=obstacles)
+        annotate_scatter(axS[g], panel_items[g], marker_ms=7, fontsize=6.6, obstacles=[rev_txt[g]])
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
     F.save(fig, stem, model)
 

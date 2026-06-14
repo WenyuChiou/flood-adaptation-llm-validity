@@ -20,6 +20,7 @@ from floodllm.paths import ARMS
 F.apply_style()
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
 
 AI_CSV = ARMS["nothink"]["singlerun_csv"]
 M = STRUCTURE_ITEMS
@@ -43,26 +44,31 @@ def main(arm="nothink", model="figure3"):
 
     lim = (-0.80, 1.0)
     MS = 7.5
-    COL = {"TP": F.ccolor("TP"), "CP": F.ccolor("CP"), "SP": F.ccolor("SP"), FI: "#555555"}
+    # Every path involves exactly one appraisal (TP/CP/SP): colour encodes that appraisal,
+    # shape encodes the OTHER end -- the antecedent source (SC/PA/FE) for the antecedent->appraisal
+    # layer, or FI for the appraisal->insurance layer. So marker shape x colour identifies the path.
+    SHAPE = F.PATH_SHAPE
+    APPR_COL = F.APPRAISAL_COLOR
 
     fig, ax = plt.subplots(figsize=(116 * F.MM, 108 * F.MM))
     ax.plot(lim, lim, ls="--", color="#bbb", lw=0.8, zorder=0)              # AI = human (concordance)
     ax.axhline(0, color="#eeeeee", lw=0.8, zorder=0)
     ax.axvline(0, color="#eeeeee", lw=0.8, zorder=0)
     items = []
-    has_fe = False
+    shapes_used = set()
     for row in stats.itertuples(index=False):
         iv, dv, h, a = row.iv, row.dv, row.human_beta, row.ai_beta
         if not (np.isfinite(h) and np.isfinite(a)):
             continue                                               # non-identified path -> table shows n/a
-        col = COL.get(dv, "#555")
-        mshape = "D" if iv == "FE" else "o"                        # diamond = FE-augmented path (P10-P12); circle = SC/PA + appraisal
-        has_fe = has_fe or (iv == "FE")
-        if (row.human_p >= 0.05) and (row.ai_p >= 0.05):           # no signal either side -> hollow
-            mk, = ax.plot(h, a, mshape, ms=MS, mfc="white", mec=col, mew=1.6, zorder=3)
-        else:
-            mk, = ax.plot(h, a, mshape, ms=MS, color=col, mfc=col, mec="#222", mew=0.7, zorder=3)
-        mk.set_path_effects(marker_halo(1.5))                      # white underlay: overlapping discs stay distinct
+        if dv == FI:                                               # appraisal -> insurance layer
+            appraisal, shape_key = iv, "FI"
+        else:                                                      # antecedent -> appraisal layer
+            appraisal, shape_key = dv, iv
+        col = APPR_COL.get(appraisal, "#555")
+        mshape = SHAPE.get(shape_key, "o")
+        shapes_used.add(shape_key)
+        mk, = ax.plot(h, a, mshape, ms=MS, color=col, mfc=col, mec="#222", mew=0.7, zorder=3)
+        mk.set_path_effects(marker_halo(1.5))                      # white underlay: overlapping markers stay distinct
         items.append({"x": h, "y": a, "text": f"P{row.path_num}", "artist": mk})
     diag = ax.text(0.66, 0.74, "AI = human", rotation=45, color="#b0b0b0", fontsize=6.5,
                    style="italic", ha="center", va="center", rotation_mode="anchor")
@@ -70,21 +76,20 @@ def main(arm="nothink", model="figure3"):
     ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
     ax.set_xlabel("Human standardized β", fontsize=8.5)
     ax.set_ylabel("AI (score-only) standardized β", fontsize=8.5)
-    handles = [plt.Line2D([], [], marker="o", ls="none", ms=7, color=COL[k], mec="#222",
-                          mew=0.6, label=lab) for k, lab in
-               [("TP", "→ threat"), ("CP", "→ coping"),
-                ("SP", "→ stakeholder"), (FI, "→ insurance")]]
-    handles.append(plt.Line2D([], [], marker="o", ls="none", ms=7, mfc="white", mec="#222",
-                              mew=1.4, label="n.s. both"))
-    if has_fe:                                                     # diamond marks the flood-experience antecedent paths
-        handles.append(plt.Line2D([], [], marker="D", ls="none", ms=6.5, mfc="#c9c9c9",
-                                  mec="#222", mew=0.6, label="flood experience (FE)"))
-    leg = ax.legend(handles=handles, loc="lower right", fontsize=5.8, frameon=True,
-                    handletextpad=0.25, labelspacing=0.2, borderaxespad=0.15, borderpad=0.3)
+    # legend: shape = source side ; colour = appraisal
+    sh = [plt.Line2D([], [], marker=SHAPE[k], ls="none", ms=7, mfc="#cfcfcf", mec="#222",
+                     mew=0.6, label=lab)
+          for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
+          if k in shapes_used]
+    co = [Patch(fc=APPR_COL[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
+    leg = ax.legend(handles=sh + co, loc="upper left", fontsize=6, frameon=True, ncol=2,
+                    handletextpad=0.4, labelspacing=1.0, columnspacing=1.3, handleheight=1.4,
+                    borderaxespad=0.15, borderpad=0.5, title="shape = source · colour = appraisal")
+    leg.get_title().set_fontsize(5.6)
     leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
     leg.get_frame().set_alpha(0.9)
     fig.tight_layout()
-    annotate_scatter(ax, items, marker_ms=MS, fontsize=7, obstacles=[leg, diag])   # dodge + collision-free P# + leaders
+    annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[leg, diag])   # P# labels: dodge + collision-free + leaders
     stem = "fig_structure_full" if arm == "nothink" else f"fig_structure_full_{cfg['singlerun_tag']}"
     F.save(fig, stem, model)
 

@@ -24,7 +24,9 @@ _SURVEY = config.SURVEY_CSV  # resolves to data/survey/... when present, else le
 FIGURE_INPUTS = {
     "levels_spread": (_SURVEY, "singlerun_csv"),
     "structure": (_SURVEY, "singlerun_csv"),
+    "dumbbell": (_SURVEY, "singlerun_csv"),
     "equity": (_SURVEY, "singlerun_csv"),
+    "equity_dumbbell": (_SURVEY, "singlerun_csv"),
 }
 
 
