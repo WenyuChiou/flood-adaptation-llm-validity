@@ -208,6 +208,7 @@ def compute_levels_spread_runs(arm, min_n=937):
         df = compute_levels_spread(arm)
         df["sd_ratio_min"], df["sd_ratio_max"] = df["sd_ratio"], df["sd_ratio"]
         df["ai_sd_min"], df["ai_sd_max"], df["n_runs"] = df["ai_sd"], df["ai_sd"], 1
+        df["ai_median_min"], df["ai_median_max"] = df["ai_median"], df["ai_median"]
         return df
     import shutil
     from pathlib import Path
@@ -266,6 +267,8 @@ def compute_levels_spread_runs(arm, min_n=937):
             "sd_ratio_max": float(max(per[c]["sd_ratio"])),
             "ai_sd_min": float(min(per[c]["sd"])),
             "ai_sd_max": float(max(per[c]["sd"])),
+            "ai_median_min": float(min(per[c]["median"])),
+            "ai_median_max": float(max(per[c]["median"])),
         })
     return pd.DataFrame(rows)
 

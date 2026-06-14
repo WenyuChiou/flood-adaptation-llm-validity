@@ -11,23 +11,32 @@ from floodllm.paths import ROOT
 
 
 def render(arm="nothink"):
-    # AI side = MEDIAN across the N complete runs (each a single-run estimate; NOT run-averaged),
-    # bracket = [min, max] across runs. The §4.2 violin figure keeps a single representative run.
+    # Grouped table: Median | SD, each split Human / AI. AI side = MEDIAN across the N complete
+    # runs with [min,max] across runs (NOT run-averaged); human is one fixed dataset (no runs).
+    # The §4.2 violin figure keeps a single representative run.
     stats = compute_levels_spread_runs(arm)
     name = stats["model_name"].iloc[0]
     human_n = int(stats["human_n"].iloc[0])
     n_runs = int(stats["n_runs"].iloc[0])
+
+    def ai(val, lo, hi):
+        return f"{val:.2f} [{lo:.2f}, {hi:.2f}]"
+
     out = io.StringIO()
-    print(f"Table: levels + spread, human (n={human_n}) vs AI ({name}); "
-          f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged)", file=out)
-    print("construct               human median(SD)   AI median(SD)   Cohen_d   SD ratio [run range]",
+    print(f"Table: construct level (Median) + spread (SD), human (n={human_n}) vs AI ({name}). "
+          f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged); human is fixed.",
+          file=out)
+    print("%-22s %-26s %-26s %s" % ("", "----------- Median -----------",
+                                    "------------- SD -------------", "SD ratio"), file=out)
+    print("%-22s %-7s %-18s %-7s %-18s %s"
+          % ("construct", "Human", "AI [run range]", "Human", "AI [run range]", "AI/human [run range]"),
           file=out)
     for row in stats.itertuples(index=False):
-        print("%-22s  %.2f (%.2f)        %.2f (%.2f)      %+.2f     %.2f [%.2f, %.2f]"
+        print("%-22s %-7.2f %-18s %-7.2f %-18s %s"
               % (row.construct_label.title(),
-                 row.human_median, row.human_sd,
-                 row.ai_median, row.ai_sd,
-                 row.cohen_d, row.sd_ratio, row.sd_ratio_min, row.sd_ratio_max), file=out)
+                 row.human_median, ai(row.ai_median, row.ai_median_min, row.ai_median_max),
+                 row.human_sd, ai(row.ai_sd, row.ai_sd_min, row.ai_sd_max),
+                 ai(row.sd_ratio, row.sd_ratio_min, row.sd_ratio_max)), file=out)
     return out.getvalue()
 
 

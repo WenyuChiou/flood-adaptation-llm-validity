@@ -201,30 +201,48 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
 
     doc.add_heading("Table 2. Construct levels and between-household spread", level=2)
     doc.add_paragraph().add_run(
-        f"Human survey (n={human_n}) vs AI-generated household ({name}). AI statistics are the "
-        f"median across {n_runs} independent runs, each a complete single-run estimate (not "
-        "run-averaged), with the bracket giving the min to max across runs. Cohen's d above 0 "
-        "means the AI level is higher than human. SD ratio is SD(AI) divided by SD(human); a "
-        "ratio below about 0.9 means the AI compresses household-to-household variation."
+        f"Human survey (n={human_n}) vs AI-generated household ({name}). AI values are the median "
+        f"across {n_runs} runs, each a complete single-run estimate (not run-averaged); the bracket "
+        "is the min to max across runs (the AI median is identical across runs). Human is one fixed "
+        "dataset. SD ratio is SD(AI) divided by SD(human). Below about 0.9 means the AI compresses "
+        "household-to-household variation."
     ).italic = True
-    headers = ["Construct", "Human median (SD)", "AI median (SD)", "Cohen's d", "SD ratio [run range]"]
-    table = doc.add_table(rows=1, cols=len(headers))
+
+    # grouped header: row 0 = Median | SD groups (+ Construct, SD ratio spanning both rows);
+    # row 1 = Human / AI under each group.
+    table = doc.add_table(rows=2, cols=6)
     table.style = "Table Grid"
-    _header_row(table, headers)
+
+    def _bold(cell, text):
+        run = cell.paragraphs[0].add_run(text)
+        run.bold = True
+        run.font.size = Pt(9)
+
+    _bold(table.cell(0, 0).merge(table.cell(1, 0)), "Construct")
+    _bold(table.cell(0, 1).merge(table.cell(0, 2)), "Median")
+    _bold(table.cell(0, 3).merge(table.cell(0, 4)), "SD")
+    _bold(table.cell(0, 5).merge(table.cell(1, 5)), "SD ratio (AI / human)")
+    for col, lab in [(1, "Human"), (2, "AI [run range]"), (3, "Human"), (4, "AI [run range]")]:
+        _bold(table.cell(1, col), lab)
+
+    def ai(val, lo, hi):
+        return f"{val:.2f} [{lo:.2f}, {hi:.2f}]"
+
     for row in stats.itertuples(index=False):
         cells = table.add_row().cells
         cells[0].text = row.construct_label.title()
-        cells[1].text = f"{row.human_median:.2f} ({row.human_sd:.2f})"
-        cells[2].text = f"{row.ai_median:.2f} ({row.ai_sd:.2f})"
-        cells[3].text = f"{row.cohen_d:+.2f}"
-        cells[4].text = f"{row.sd_ratio:.2f} [{row.sd_ratio_min:.2f}, {row.sd_ratio_max:.2f}]"
+        cells[1].text = f"{row.human_median:.2f}"
+        cells[2].text = ai(row.ai_median, row.ai_median_min, row.ai_median_max)
+        cells[3].text = f"{row.human_sd:.2f}"
+        cells[4].text = ai(row.ai_sd, row.ai_sd_min, row.ai_sd_max)
+        cells[5].text = ai(row.sd_ratio, row.sd_ratio_min, row.sd_ratio_max)
     _metric_notes(doc, [
-        ("Median (SD)", "Central level and household-to-household spread on the 1 to 5 scale.", "—"),
-        ("Cohen's d", "Standardized AI-minus-human level difference (positive = AI higher).",
-         "0.2 small / 0.5 medium / 0.8 large"),
+        ("Median", "Construct level (central score) on the 1 to 5 scale, human vs AI.", "—"),
+        ("SD", "Between-household standard deviation (spread) on the 1 to 5 scale.", "—"),
         ("SD ratio", "SD(AI) divided by SD(human), a dispersion-fidelity measure.",
          "1.0 = equal, below ~0.9 = AI compresses"),
-        ("Run range [ , ]", "Min and max of the SD ratio across the N runs.", "narrow = run-stable"),
+        ("AI [run range]", "AI value = median across the N runs; bracket = min-max across runs.",
+         "narrow = run-stable"),
     ])
     return table
 
