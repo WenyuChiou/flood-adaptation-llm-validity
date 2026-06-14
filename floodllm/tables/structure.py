@@ -26,7 +26,7 @@ def render(arm="nothink", model="figure3"):
           "a CI excluding 0 = the path is present.", file=out)
     print("n/a = non-estimable (|standardized beta| > 1.2: SEM non-identified, e.g. construct collinearity).",
           file=out)
-    print("%-10s %-24s %-24s %7s" % ("path", "human b [95% CI]", "AI b [95% CI]", "gap"), file=out)
+    print("%-4s %-10s %-24s %-24s %7s" % ("#", "path", "human b [95% CI]", "AI b [95% CI]", "gap"), file=out)
 
     def fmt(beta, p_value, lo, hi):
         if beta != beta:                                                   # non-estimable (guarded blow-up)
@@ -37,7 +37,7 @@ def render(arm="nothink", model="figure3"):
     for row in stats.itertuples(index=False):
         human = fmt(row.human_beta, row.human_p, row.human_lo, row.human_hi)
         ai = fmt(row.ai_beta, row.ai_p, row.ai_lo, row.ai_hi)
-        print("%-10s %-24s %-24s %+7.2f" % (row.path, human, ai, row.gap), file=out)
+        print("%-4s %-10s %-24s %-24s %+7.2f" % (f"P{row.path_num}", row.path, human, ai, row.gap), file=out)
     return out.getvalue()
 
 

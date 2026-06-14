@@ -68,7 +68,7 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
     _header_row(table, headers)
     for row in stats.itertuples(index=False):
         cells = table.add_row().cells
-        cells[0].text = str(row.path_num)
+        cells[0].text = f"P{row.path_num}"
         cells[1].text = row.path.replace("->", " → ")
         cells[2].text = _beta_ci(row.human_beta, row.human_p, row.human_lo, row.human_hi)
         cells[3].text = _beta_ci(row.ai_beta, row.ai_p, row.ai_lo, row.ai_hi)
