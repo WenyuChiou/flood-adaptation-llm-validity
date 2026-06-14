@@ -192,27 +192,41 @@ def add_compute_table(doc, arm="nothink", model="figure3"):
 
     doc.add_heading("Table S2. Model configuration and compute cost", level=2)
     doc.add_paragraph().add_run(
-        f"Main AI-generated household arm: {u['model']} via Ollama, answer-blind item-wise "
-        f"score-only elicitation at temperature {TEMPERATURE}, {_N_RUNS} independent runs of "
-        f"n={_N_HH} households; AI statistics are reported as the median across runs. Compute is "
-        "metered from the run usage log. Model-compute time is the hardware-independent Ollama "
-        "generation cost; wall-clock is elapsed time. Tokens are measured, not estimated."
+        f"Settings and cost for the main set of AI-generated households ({u['model']}, run locally "
+        "with Ollama 0.30.7). Each household was built only from its socio-economic and demographic "
+        "attributes, with the survey answers and group status withheld, and rated each item without "
+        f"explanation. We generated {_N_RUNS} independent runs of all {_N_HH} households and report "
+        "each AI statistic as the median across runs. Generation time is the model's own processing "
+        "time; elapsed time is longer because the workstation handled other jobs at once. Token "
+        "counts are measured from the run log."
     ).italic = True
 
     # --- block (a): configuration ---
+    # Decoding values are the gemma4:12b model-card defaults (`ollama show gemma4:12b --parameters`,
+    # Ollama 0.30.7): temperature 1, top_k 64, top_p 0.95. We change ONLY temperature (-> 0.7);
+    # top-k / top-p, the repetition penalty (1.1, the runtime default), and the 4,096-token context
+    # window are left at the model/runtime values (the latter confirmed live via `ollama ps`).
     cfg = [
-        ("Model", f"{u['model']} (Ollama, local)"),
-        ("Sampling temperature", f"{TEMPERATURE}"),
-        ("Max output tokens (num_predict)", f"{NUM_PREDICT}"),
-        ("Reasoning (think)", "disabled"),
-        ("Other sampling (top-p, top-k, repeat penalty, context)", "Ollama defaults"),
-        ("Output format", "plain text, item-wise scores (no JSON grammar)"),
-        ("Elicitation", "answer-blind, score-only, item-wise (one call per construct)"),
-        ("Model input", "socio-economic attributes only (no survey responses, no group label)"),
-        ("Latent constructs elicited", "SC 4, PA 6, TP 6, CP 5, SP 3 items (24 total)"),
-        ("LLM calls per household", f"{_CALLS_PER_HH} (5 constructs + 1 adaptation-action block)"),
+        ("Language model", f"{u['model']} (11.9 B parameters, 4-bit Q4_K_M), run locally with Ollama 0.30.7"),
+        ("Temperature", f"{TEMPERATURE}"),
+        ("Other generation settings",
+         "top-k 64, top-p 0.95, repetition penalty 1.1, context window 4,096 tokens "
+         "(the model's own defaults, left unchanged)"),
+        ("Maximum reply length", f"{NUM_PREDICT} tokens"),
+        ("Step-by-step reasoning", "turned off"),
+        ("Response format", "free text, one numeric rating per item"),
+        ("Information given to the model",
+         "each household's socio-economic and demographic attributes only "
+         "(survey answers and group status withheld)"),
+        ("How each household was rated",
+         "answer-blind, one rating per item, asked construct by construct"),
+        ("Constructs measured", "SC 4, PA 6, TP 6, CP 5, SP 3 items (24 total)"),
+        ("Model queries per household",
+         f"{_CALLS_PER_HH} (one per construct, plus one for the five adaptation actions)"),
         ("Households per run", f"{_N_HH} ({_MG} marginalized, {_NMG} non-marginalized)"),
-        ("Independent runs", f"{_N_RUNS} (no fixed model seed; median across runs, with the run range)"),
+        ("Independent runs",
+         f"{_N_RUNS} (no fixed random seed; statistics reported as the median across runs, "
+         "with the run-to-run range)"),
     ]
     ct = doc.add_table(rows=1, cols=2)
     ct.style = "Table Grid"
@@ -231,7 +245,7 @@ def add_compute_table(doc, arm="nothink", model="figure3"):
     def toks(i, o):  return f"{(i + o) / 1e6:.1f} M ({i / 1e6:.2f} M + {o / 1e6:.2f} M)"
 
     comp = [
-        ("per household x run",
+        ("per household, per run",
          f"{per_hh(u['model_total_s']):.1f} s", f"{per_hh(u['wall_clock_s']):.1f} s",
          f"{per_hh(u['input_tokens']) + per_hh(u['output_tokens']):.0f}", f"{_CALLS_PER_HH}"),
         ("per run (937 households)",
@@ -243,18 +257,18 @@ def add_compute_table(doc, arm="nothink", model="figure3"):
     ]
     bt = doc.add_table(rows=1, cols=5)
     bt.style = "Table Grid"
-    _header_row(bt, ["Unit", "Model-compute", "Wall-clock", "Tokens (in + out)", "LLM calls"])
+    _header_row(bt, ["Scope", "Generation time", "Elapsed time", "Tokens (input + output)", "Model queries"])
     for row in comp:
         cells = bt.add_row().cells
         for j, val in enumerate(row):
             cells[j].text = val
 
     _metric_notes(doc, [
-        ("Model-compute time", "Ollama generation + load time; hardware-independent method cost.", "—"),
-        ("Wall-clock", "Elapsed time; over-states dedicated runtime (the workstation ran concurrent jobs).", "—"),
-        ("Tokens", "Measured input + output tokens from the run usage log (not a character estimate).", "—"),
-        ("Per-run / 10-run", "Per-run is the average across runs; the 10-run total is that average x10 "
-         "(the meter captured 7 of the 10 identical runs after a resume; the checkpoint holds all 10).", "—"),
+        ("Generation time", "Time the model spent loading and generating; does not depend on other load on the machine.", "—"),
+        ("Elapsed time", "Real start-to-finish time; longer than generation time because the workstation ran other jobs at once.", "—"),
+        ("Tokens", "Units of text the model reads and writes (about 0.75 words each), counted from the run log, not estimated.", "—"),
+        ("Per run / 10 runs", "Per-run figures are the average across runs; the 10-run total is that average times 10 "
+         "(the meter recorded 7 of the 10 identical runs after a restart; all 10 are saved).", "—"),
     ])
     return bt
 
