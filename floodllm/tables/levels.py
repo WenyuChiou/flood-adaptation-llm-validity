@@ -20,7 +20,8 @@ def render(arm="nothink"):
     n_runs = int(stats["n_runs"].iloc[0])
 
     def ai(val, lo, hi):
-        return f"{val:.2f} [{lo:.2f}, {hi:.2f}]"
+        rng = "" if f"{lo:.2f}" == f"{hi:.2f}" else f" [{lo:.2f}, {hi:.2f}]"   # drop degenerate range
+        return f"{val:.2f}{rng}"
 
     out = io.StringIO()
     print(f"Table: construct level (Median) + spread (SD), human (n={human_n}) vs AI ({name}). "

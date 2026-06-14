@@ -226,7 +226,8 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
         _bold(table.cell(1, col), lab)
 
     def ai(val, lo, hi):
-        return f"{val:.2f} [{lo:.2f}, {hi:.2f}]"
+        rng = "" if f"{lo:.2f}" == f"{hi:.2f}" else f" [{lo:.2f}, {hi:.2f}]"   # drop degenerate range
+        return f"{val:.2f}{rng}"
 
     for row in stats.itertuples(index=False):
         cells = table.add_row().cells
@@ -241,8 +242,8 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
         ("SD", "Between-household standard deviation (spread) on the 1 to 5 scale.", "—"),
         ("SD ratio", "SD(AI) divided by SD(human), a dispersion-fidelity measure.",
          "1.0 = equal, below ~0.9 = AI compresses"),
-        ("AI [run range]", "AI value = median across the N runs; bracket = min-max across runs.",
-         "narrow = run-stable"),
+        ("AI [run range]", "AI value = median across the N runs; bracket = min-max across runs, "
+         "shown only where it varies (the median is identical across runs).", "narrow = run-stable"),
     ])
     return table
 
