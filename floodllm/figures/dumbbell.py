@@ -11,7 +11,7 @@ is the within-group MG | NMG dumbbell (pairs with fig_equity), sharing one human
 Run:  python -c "from floodllm.figures import dumbbell; dumbbell.main('nothink','fe')"
 """
 import numpy as np, pandas as pd
-from floodllm.analysis.stats_providers import FI, compute_equity, compute_structure_runs
+from floodllm.analysis.stats_providers import FI, compute_equity_runs, compute_structure_runs
 from floodllm.figures import style as F
 from floodllm.paths import ARMS
 F.apply_style()
@@ -29,7 +29,7 @@ def _short(path_key):
 def _ncount(s, g):
     rows = s[(s["section"] == "spread") & (s["group"] == g)]["human_n"]
     if rows.empty:
-        raise ValueError(f"compute_equity returned no spread row for group {g!r}")
+        raise ValueError(f"compute_equity_runs returned no spread row for group {g!r}")
     return int(rows.iloc[0])
 
 
@@ -95,7 +95,7 @@ def main(arm="nothink", model="figure3"):
 def main_equity(arm="nothink", model="figure3"):
     """WITHIN-GROUP dumbbell (sec 4.4) -- MG | NMG panels, shared y-axis + one human/AI key."""
     cfg = ARMS[arm]
-    s = compute_equity(arm, model)
+    s = compute_equity_runs(arm, model)   # per-group AI betas = median across the 10 runs (B1)
     st = s[s["section"] == "structure"]
     ai_lab = "AI (score-only)" if arm == "nothink" else "AI (reasoning)"
 

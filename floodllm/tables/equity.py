@@ -7,7 +7,7 @@ import io
 import numpy as np
 import pandas as pd
 
-from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity
+from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity_runs
 from floodllm.paths import ROOT
 
 
@@ -22,8 +22,11 @@ def _fmt_beta(value, p_value):
 
 
 def render(arm="nothink", model="figure3"):
-    stats = compute_equity(arm, model)
+    # AI side = MEDIAN across the N complete runs (not run-averaged); spread shows the [min,max]
+    # run range; per-path structure run range lives in structural_betas_by_group.csv.
+    stats = compute_equity_runs(arm, model)
     name = stats["model_name"].iloc[0]
+    n_runs = int(stats["n_runs"].iloc[0])
     spread = stats[stats["section"] == "spread"]
     structure = stats[stats["section"] == "structure"]
     ordered = (structure[["path_key", "path_label", "path_num"]]
@@ -37,19 +40,19 @@ def render(arm="nothink", model="figure3"):
     }
 
     out = io.StringIO()
-    print(f"TABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}).",
-          file=out)
+    print(f"TABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}); "
+          f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged).", file=out)
     print("ratio < ~0.9 = AI compresses within-group household-to-household variation.", file=out)
-    print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [95% CI]"), file=out)
+    print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [run range]"), file=out)
     for row in spread.itertuples(index=False):
         print("%-4s %-22s %.2f [%.2f, %.2f]"
               % (row.group, row.construct_label.title(), row.sd_ratio,
-                 row.sd_ratio_ci_low, row.sd_ratio_ci_high), file=out)
+                 row.sd_ratio_min, row.sd_ratio_max), file=out)
 
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI "
-          f"({name}, {MODEL_DISPLAY.get(model, model)} model).", file=out)
-    print("significance: *** p<.001  ** p<.01  * p<.05  "
-          "(blank = n.s.) -- the 4 sig states are read here, NOT on the plot.", file=out)
+          f"({name}, {MODEL_DISPLAY.get(model, model)} model); AI = median of {n_runs} runs.", file=out)
+    print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); "
+          "per-path run range is in structural_betas_by_group.csv. MG (n=148) is power-limited.", file=out)
     print(" #  %-26s %-22s %-22s" % ("path", "MG  H / AI", "NMG  H / AI"), file=out)
     for prow in ordered.itertuples(index=False):
         key, label, path_num = prow.path_key, prow.path_label, int(prow.path_num)

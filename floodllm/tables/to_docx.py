@@ -272,10 +272,14 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
 
 
 def add_equity_tables(doc, arm="nothink", model="figure3"):
-    """Section 4.4: within-group spread (SD ratio) + within-group per-group structure (beta+p)."""
-    from floodllm.analysis.stats_providers import compute_equity
+    """Section 4.4: within-group spread (SD ratio) + within-group per-group structure. The AI side
+    is the MEDIAN across the N complete runs (not run-averaged); spread shows the [min,max] run
+    range, structure shows median betas (per-path run range is in structural_betas_by_group.csv).
+    The §4.4 violin figure keeps a single representative run."""
+    from floodllm.analysis.stats_providers import compute_equity_runs
 
-    stats = compute_equity(arm, model)
+    stats = compute_equity_runs(arm, model)
+    n_runs = int(stats["n_runs"].iloc[0])
     spread = stats[stats["section"] == "spread"]
     structure = stats[stats["section"] == "structure"]
     # model-agnostic path list (9 for figure3, 12 for fe), ordered by P-number
@@ -284,10 +288,11 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
 
     doc.add_heading("Table 4A. Within-group spread (SD ratio AI / human)", level=2)
     doc.add_paragraph().add_run(
-        "AI-generated household, score-only. Ratio < ~0.9 indicates the AI compresses "
-        "within-group household-to-household variation. 95% bootstrap CI."
+        f"AI-generated household, score-only. SD ratio = median across {n_runs} runs (not run-"
+        "averaged), bracket = min to max across runs. A ratio below about 0.9 means the AI "
+        "compresses within-group household-to-household variation."
     ).italic = True
-    headers = ["Group", "Construct", "SD ratio", "95% CI"]
+    headers = ["Group", "Construct", "SD ratio", "Run range"]
     ta = doc.add_table(rows=1, cols=len(headers))
     ta.style = "Table Grid"
     _header_row(ta, headers)
@@ -296,11 +301,11 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
         cells[0].text = row.group
         cells[1].text = row.construct_label.title()
         cells[2].text = f"{row.sd_ratio:.2f}"
-        cells[3].text = f"[{row.sd_ratio_ci_low:.2f}, {row.sd_ratio_ci_high:.2f}]"
+        cells[3].text = f"[{row.sd_ratio_min:.2f}, {row.sd_ratio_max:.2f}]"
     _metric_notes(doc, [
-        ("SD ratio (within group)", "SD(AI) divided by SD(human) inside one stratum.",
+        ("SD ratio (within group)", "SD(AI) divided by SD(human) inside one stratum (median of runs).",
          "below ~0.9 = AI compresses within-group variation"),
-        ("95% CI", "Bootstrap interval on the within-group SD ratio.", "excludes 1.0 = reliable difference"),
+        ("Run range [ , ]", "Min and max of the within-group SD ratio across the N runs.", "narrow = run-stable"),
     ])
 
     by_group = {
@@ -310,8 +315,9 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
     }
     doc.add_heading("Table 4B. Within-group structure (standardized β, human / AI)", level=2)
     doc.add_paragraph().add_run(
-        f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. *** p<.001, ** p<.01, * p<.05. "
-        "MG n=148 is small; interpret per-group betas with caution."
+        f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. AI β = median across {n_runs} runs "
+        "(per-path run range in structural_betas_by_group.csv). *** p<.001, ** p<.01, * p<.05. "
+        "MG n=148 is small and power-limited; interpret per-group betas with caution."
     ).italic = True
     headers = ["#", "Path", "MG human", "MG AI", "NMG human", "NMG AI"]
     tb = doc.add_table(rows=1, cols=len(headers))
@@ -327,8 +333,9 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
             cells[2 + j * 2].text = _beta(hb, hp)   # _beta renders nan as "n/a"
             cells[3 + j * 2].text = _beta(ab, ap)
     _metric_notes(doc, [
-        ("Standardized β (per group)", "Path coefficient fitted within each group.", "same scale as Table 3"),
-        ("Stars", "Path significance.", "*** p<.001, ** p<.01, * p<.05"),
+        ("Standardized β (per group)", "Path coefficient fitted within each group (AI = median of runs).",
+         "same scale as Table 3"),
+        ("Stars", "Path significance (AI from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
         ("Group sizes", "Per-group sample size.", "MG n=148 (small, read with caution), NMG n=789"),
     ])
     return ta, tb

@@ -558,6 +558,97 @@ def compute_equity(arm, model="figure3"):
     return pd.DataFrame(rows)
 
 
+def compute_equity_runs(arm, model="figure3", min_n=937):
+    """Median-of-runs within-group equity (A1/B1) for Table 4 + the §4.4 scatter/dumbbell.
+
+    Per group x construct (spread) and group x path (structure), the AI side is the MEDIAN across
+    the N complete runs, with [..._min, ..._max] = the run range. Human is fixed. NOT run-averaged.
+    The §4.4 VIOLINS keep a single representative run (they draw a distribution) via compute_equity;
+    only the SD-ratio numbers and the per-group betas switch to the median here. MG (n=148) is
+    power-limited and a path may be non-estimable in some runs; such runs are dropped from that
+    path's median (median of the estimable runs), and the MG power caveat still applies."""
+    if arm not in RUNS_CHECKPOINT:   # no 10-run checkpoint (think SI arm) -> single run
+        df = compute_equity(arm, model)
+        df["sd_ratio_min"], df["sd_ratio_max"] = df["sd_ratio"], df["sd_ratio"]
+        df["ai_beta_min"], df["ai_beta_max"], df["n_runs"] = df["ai_beta"], df["ai_beta"], 1
+        return df
+    import shutil
+    from pathlib import Path
+    from floodllm.datasets import extract_single_run
+
+    spec = STRUCTURE_MODELS[model]
+    cfg = ARMS[arm]
+    ckpt = RUNS_CHECKPOINT[arm]
+    tag = cfg["singlerun_tag"]
+    model_name = EQUITY_NAME_MAP.get(tag, tag)
+    equity_num = {k: i + 1 for i, (k, _label) in enumerate(spec["equity_paths"])}
+    human = build_survey_dataset(grouping="mgnmg")
+    groups = ["MG", "NMG"]
+    human_spread = {(g, c): _equity_comp(human[human["group"] == g], c) for g in groups for c in CONS}
+    human_betas, human_n = {}, {}
+    for g in groups:
+        human_betas[g], human_n[g] = fit_equity_betas(human, g, model)
+
+    runs = _complete_runs(ckpt, min_n)
+    spread_per = {(g, c): [] for g in groups for c in CONS}
+    struct_per = {(g, k): {"beta": [], "p": []} for g in groups for k, _l in spec["equity_paths"]}
+    ai_n = {g: None for g in groups}
+    csv = ROOT / cfg["singlerun_csv"]
+    bak = str(csv) + ".runsbak"
+    orig = cfg["checkpoint"]
+    shutil.copy(csv, bak)
+    try:
+        cfg["checkpoint"] = ckpt
+        for r in runs:
+            extract_single_run(arm, run_id=r)
+            ai_spread = pd.read_csv(csv)
+            ai_sem = load_llm_dataset(csv)
+            for g in groups:
+                ag = ai_spread[ai_spread["group"] == g]
+                for c in CONS:
+                    spread_per[(g, c)].append(_std_ratio(_equity_comp(ag, c), human_spread[(g, c)]))
+                ab, n = fit_equity_betas(ai_sem, g, model)
+                ai_n[g] = n
+                for k, _l in spec["equity_paths"]:
+                    b, p = ab.get(k, (np.nan, 1))
+                    if b == b:   # drop non-estimable runs for this path
+                        struct_per[(g, k)]["beta"].append(float(b))
+                        struct_per[(g, k)]["p"].append(float(p))
+    finally:
+        cfg["checkpoint"] = orig
+        shutil.copy(bak, csv)
+        Path(bak).unlink()
+
+    rows = []
+    for g in groups:
+        for c in CONS:
+            ratios = spread_per[(g, c)]
+            rows.append({
+                "section": "spread", "group": g, "construct": c,
+                "construct_label": CONSTRUCT_FULL[c], "model_name": model_name, "tag": tag,
+                "human_n": len(human[human["group"] == g]), "ai_n": ai_n[g], "n_runs": len(runs),
+                "sd_ratio": float(np.median(ratios)),
+                "sd_ratio_min": float(min(ratios)), "sd_ratio_max": float(max(ratios)),
+            })
+    for g in groups:
+        for k, label in spec["equity_paths"]:
+            hb, hp = human_betas[g].get(k, (np.nan, 1))
+            betas, ps = struct_per[(g, k)]["beta"], struct_per[(g, k)]["p"]
+            if betas:
+                ab_med, ap_med = float(np.median(betas)), float(np.median(ps))
+                lo, hi = float(min(betas)), float(max(betas))
+            else:
+                ab_med = ap_med = lo = hi = float("nan")
+            rows.append({
+                "section": "structure", "group": g, "path_key": k, "path_label": label,
+                "path_num": equity_num[k], "model_name": model_name, "tag": tag,
+                "human_beta": hb, "human_p": hp, "ai_beta": ab_med, "ai_p": ap_med,
+                "ai_beta_min": lo, "ai_beta_max": hi,
+                "human_n": human_n[g], "ai_n": ai_n[g], "n_runs": len(runs),
+            })
+    return pd.DataFrame(rows)
+
+
 __all__ = [
     "CONSTRUCT_FULL",
     "CONS",
@@ -577,6 +668,7 @@ __all__ = [
     "compute_levels_spread",
     "compute_levels_spread_runs",
     "compute_structure_runs",
+    "compute_equity_runs",
     "compute_structure",
     "fit_equity_betas",
     "fit_structure_betas",

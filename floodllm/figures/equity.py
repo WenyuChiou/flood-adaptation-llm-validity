@@ -21,6 +21,7 @@ from floodllm.analysis.stats_providers import (
     FI,
     STRUCTURE_ITEMS,
     compute_equity,
+    compute_equity_runs,
     fit_equity_betas,
 )
 from floodllm.figures import style as F
@@ -102,11 +103,13 @@ def concord(ax, HB, AB, lim, pathnums):
 def main(arm="nothink", model="figure3"):
     _ensure_utf8_stdout()
     cfg = ARMS[arm]
-    stats = compute_equity(arm, model)
+    stats = compute_equity(arm, model)              # run 1 -> violin distributions (Row 1)
+    stats_runs = compute_equity_runs(arm, model)    # median across runs -> scatter betas (B1, Row 2)
     tag = stats["tag"].iloc[0]
     name = stats["model_name"].iloc[0]
-    spread = stats[stats["section"] == "spread"]
-    structure = stats[stats["section"] == "structure"]
+    spread = stats[stats["section"] == "spread"]              # run 1: the violin distributions
+    spread_runs = stats_runs[stats_runs["section"] == "spread"]   # median + run range: the console echo
+    structure = stats_runs[stats_runs["section"] == "structure"]
     # model-agnostic ordered paths: 9 for figure3, 12 for fe (drives BOTH the scatter and
     # the console Table B, so neither hardwires the figure3 9-path EQUITY_PATHS alias)
     ordered = (structure[["path_key", "path_label", "path_num"]].drop_duplicates()
@@ -177,13 +180,14 @@ def main(arm="nothink", model="figure3"):
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
     F.save(fig, stem, model)
 
-    print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}).")
-    print("ratio < ~0.9 = AI flattens within-group household-to-household variation.")
-    print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [95% CI]"))
-    for row in spread.itertuples(index=False):
+    print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}); "
+          "AI = median of runs, [.,.] = min-max across runs.")
+    print("ratio < ~0.9 = AI compresses within-group household-to-household variation.")
+    print("%-4s %-22s %s" % ("grp", "construct", "SD ratio [run range]"))
+    for row in spread_runs.itertuples(index=False):
         print("%-4s %-22s %.2f [%.2f, %.2f]"
               % (row.group, row.construct_label.title(), row.sd_ratio,
-                 row.sd_ratio_ci_low, row.sd_ratio_ci_high))
+                 row.sd_ratio_min, row.sd_ratio_max))
 
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI ({name}).")
     print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.) -- the 4 sig states are read here, NOT on the plot.")
