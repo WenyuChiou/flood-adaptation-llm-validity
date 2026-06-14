@@ -190,21 +190,25 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
 
 def add_levels_spread_table(doc, arm="nothink", model="figure3"):
     """Section 4.2: construct level (median) + between-household spread (SD ratio), human vs
-    AI. Model-independent; same provider as T4.2."""
-    from floodllm.analysis.stats_providers import compute_levels_spread
+    AI. Model-independent. The AI side is the MEDIAN across the N complete runs (each a
+    single-run estimate; NOT run-averaged), with the bracket giving the [min, max] across
+    runs. The §4.2 violin figure keeps a single representative run."""
+    from floodllm.analysis.stats_providers import compute_levels_spread_runs
 
-    stats = compute_levels_spread(arm)
+    stats = compute_levels_spread_runs(arm)
     name = stats["model_name"].iloc[0]
     human_n = int(stats["human_n"].iloc[0])
-    ai_n = int(stats["ai_n"].iloc[0])
+    n_runs = int(stats["n_runs"].iloc[0])
 
     doc.add_heading("Table 2. Construct levels and between-household spread", level=2)
     doc.add_paragraph().add_run(
-        f"Human survey (n={human_n}) vs AI-generated household ({name}, n={ai_n}). "
-        "Cohen's d > 0 = AI level higher than human. SD ratio = SD(AI) / SD(human); a ratio "
-        "below ~0.9 means the AI compresses household-to-household variation. 95% bootstrap CI."
+        f"Human survey (n={human_n}) vs AI-generated household ({name}). AI statistics are the "
+        f"median across {n_runs} independent runs, each a complete single-run estimate (not "
+        "run-averaged), with the bracket giving the min to max across runs. Cohen's d above 0 "
+        "means the AI level is higher than human. SD ratio is SD(AI) divided by SD(human); a "
+        "ratio below about 0.9 means the AI compresses household-to-household variation."
     ).italic = True
-    headers = ["Construct", "Human median (SD)", "AI median (SD)", "Cohen's d", "SD ratio [95% CI]"]
+    headers = ["Construct", "Human median (SD)", "AI median (SD)", "Cohen's d", "SD ratio [run range]"]
     table = doc.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     _header_row(table, headers)
@@ -214,14 +218,14 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
         cells[1].text = f"{row.human_median:.2f} ({row.human_sd:.2f})"
         cells[2].text = f"{row.ai_median:.2f} ({row.ai_sd:.2f})"
         cells[3].text = f"{row.cohen_d:+.2f}"
-        cells[4].text = f"{row.sd_ratio:.2f} [{row.sd_ratio_ci_low:.2f}, {row.sd_ratio_ci_high:.2f}]"
+        cells[4].text = f"{row.sd_ratio:.2f} [{row.sd_ratio_min:.2f}, {row.sd_ratio_max:.2f}]"
     _metric_notes(doc, [
         ("Median (SD)", "Central level and household-to-household spread on the 1 to 5 scale.", "—"),
         ("Cohen's d", "Standardized AI-minus-human level difference (positive = AI higher).",
          "0.2 small / 0.5 medium / 0.8 large"),
         ("SD ratio", "SD(AI) divided by SD(human), a dispersion-fidelity measure.",
          "1.0 = equal, below ~0.9 = AI compresses"),
-        ("95% CI", "Bootstrap interval on the SD ratio.", "excludes 1.0 = reliable difference"),
+        ("Run range [ , ]", "Min and max of the SD ratio across the N runs.", "narrow = run-stable"),
     ])
     return table
 

@@ -72,7 +72,10 @@ def main(arm="nothink", model="figure3"):
     fig.tight_layout()
     F.save(fig, f"fig_levels_spread_{tag}", model)
 
-    # ---- companion TABLE (every number lives HERE, never on the figure) ----
+    # ---- companion TABLE (console aide only) ----
+    # NOTE: this print is the SINGLE-RUN (run 1) view with a within-run bootstrap CI, kept for
+    # quick checks alongside the figure. The PAPER Table 2 is built by `compute_levels_spread_runs`
+    # (median across 10 runs, bracket = [min,max] run range) in floodllm/tables/levels.py + to_docx.
     print(f"\nTable: levels + spread, human vs AI ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")
     print("construct               human median(SD)   AI median(SD)   Cohen_d   SD ratio [95% CI]   coheres")
     for row in stats.itertuples(index=False):

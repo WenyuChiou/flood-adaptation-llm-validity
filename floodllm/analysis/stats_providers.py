@@ -12,7 +12,7 @@ import pandas as pd
 
 from floodllm import config
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
-from floodllm.paths import ARMS
+from floodllm.paths import ARMS, ROOT
 from floodllm.reliability import alpha_for_construct
 from floodllm.sem import INSURANCE
 
@@ -171,6 +171,96 @@ def compute_levels_spread(arm):
             "sd_ratio_ci_low": lo,
             "sd_ratio_ci_high": hi,
             "coheres": construct not in incoherent,
+        })
+    return pd.DataFrame(rows)
+
+
+# 10-run checkpoints used for the median-of-runs robustness estimate (main score-only arm).
+# This is NOT run-averaging: scores are never averaged across runs (which would shrink the
+# within-run SD); each run is a complete single-run estimate, and we report the MEDIAN across
+# runs as the central single-run value plus the [min, max] across runs as the range.
+RUNS_CHECKPOINT = {
+    "nothink": "outputs/llm_checkpoint_fiwg12bD3x10_itemwise_nothink.jsonl",
+}
+
+
+def _complete_runs(checkpoint, min_n):
+    import json
+    from collections import Counter
+    counts = Counter()
+    with open(ROOT / checkpoint, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                try:
+                    counts[json.loads(line).get("run_id")] += 1
+                except json.JSONDecodeError:
+                    pass
+    return sorted(r for r, n in counts.items() if r is not None and n >= min_n)
+
+
+def compute_levels_spread_runs(arm, min_n=937):
+    """Median-of-runs version of compute_levels_spread for the §4.2 TABLE (the violin figure
+    keeps run 1). For each fully-complete run in the 10-run checkpoint, compute the per-construct
+    single-run level and spread; report the MEDIAN across runs as the point estimate and the
+    [min, max] across runs as the range. Not run-averaging: within-run dispersion is preserved."""
+    import shutil
+    from pathlib import Path
+    from floodllm.datasets import extract_single_run
+
+    cfg = ARMS[arm]
+    ckpt = RUNS_CHECKPOINT[arm]
+    tag = cfg["singlerun_tag"]
+    human = build_survey_dataset(grouping="mgnmg")
+    human_vals = {c: _levels_comp(human, c) for c in CONS}
+    runs = _complete_runs(ckpt, min_n)
+
+    csv = ROOT / cfg["singlerun_csv"]
+    bak = str(csv) + ".runsbak"
+    orig = cfg["checkpoint"]
+    shutil.copy(csv, bak)
+    per = {c: {"sd": [], "median": [], "mean": [], "cohen_d": [], "sd_ratio": []} for c in CONS}
+    try:
+        cfg["checkpoint"] = ckpt
+        for r in runs:
+            extract_single_run(arm, run_id=r)
+            ai = pd.read_csv(csv)
+            for c in CONS:
+                av = _levels_comp(ai, c)
+                hv = human_vals[c]
+                per[c]["sd"].append(float(np.std(av, ddof=1)))
+                per[c]["median"].append(float(np.median(av)))
+                per[c]["mean"].append(float(np.mean(av)))
+                per[c]["cohen_d"].append(float(_cohens_d(av, hv)))
+                per[c]["sd_ratio"].append(float(_std_ratio(av, hv)))
+    finally:
+        cfg["checkpoint"] = orig
+        shutil.copy(bak, csv)
+        Path(bak).unlink()
+
+    rows = []
+    for c in CONS:
+        hv = human_vals[c]
+        med = lambda key: float(np.median(per[c][key]))
+        rows.append({
+            "construct": c,
+            "construct_label": CONSTRUCT_FULL[c],
+            "model_name": LEVEL_NAME_MAP.get(tag, tag),
+            "tag": tag,
+            "n_runs": len(runs),
+            "human_n": len(human),
+            "human_mean": float(np.mean(hv)),
+            "human_sd": float(np.std(hv, ddof=1)),
+            "human_median": float(np.median(hv)),
+            "ai_sd": med("sd"),
+            "ai_median": med("median"),
+            "ai_mean": med("mean"),
+            "cohen_d": med("cohen_d"),
+            "sd_ratio": med("sd_ratio"),
+            "sd_ratio_min": float(min(per[c]["sd_ratio"])),
+            "sd_ratio_max": float(max(per[c]["sd_ratio"])),
+            "ai_sd_min": float(min(per[c]["sd"])),
+            "ai_sd_max": float(max(per[c]["sd"])),
         })
     return pd.DataFrame(rows)
 
@@ -403,6 +493,7 @@ __all__ = [
     "STRUCTURE_PNUM",
     "compute_equity",
     "compute_levels_spread",
+    "compute_levels_spread_runs",
     "compute_structure",
     "fit_equity_betas",
     "fit_structure_betas",
