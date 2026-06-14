@@ -21,7 +21,7 @@ def render(_arm="nothink"):
         return f"{value:.2f}" if value >= threshold else f"{value:.2f}*"
 
     out = io.StringIO()
-    print(f"TABLE 1  Measurement reliability, human survey (n={human_n}) vs "
+    print(f"Table 2  Measurement reliability, human survey (n={human_n}) vs "
           f"AI-generated household, score-only (n={ai_n}).", file=out)
     print(f"{'construct':<24}{'a_H':>6}{'CR_H':>6}{'AVE_H':>7}   "
           f"{'a_AI':>6}{'CR_AI':>6}{'AVE_AI':>7}", file=out)
