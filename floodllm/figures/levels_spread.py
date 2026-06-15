@@ -21,6 +21,7 @@ from floodllm.analysis.stats_providers import (
     LEVEL_NAME_MAP,
     compute_levels_spread,
 )
+from floodllm import registry
 from floodllm.figures import style as F
 F.apply_style()
 import matplotlib.pyplot as plt
@@ -70,7 +71,7 @@ def main(arm="nothink", model="figure3"):
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")], ncol=2)
     fig.tight_layout()
-    F.save(fig, f"fig_levels_spread_{tag}", model)
+    F.save(fig, f"fig_levels_spread_{tag}", model, **registry.save_kw(arm))
 
     # ---- companion TABLE (console aide only) ----
     # NOTE: this print is the SINGLE-RUN (run 1) view with a within-run bootstrap CI, kept for

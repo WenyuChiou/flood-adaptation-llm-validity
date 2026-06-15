@@ -14,6 +14,7 @@ from floodllm.analysis.stats_providers import (
     compute_structure_runs,
     fit_structure_betas,
 )
+from floodllm import registry
 from floodllm.figures import style as F
 from floodllm.figures._labels import annotate_scatter, marker_halo
 from floodllm.paths import ARMS
@@ -108,7 +109,7 @@ def main(arm="nothink", model="figure3"):
     fig.tight_layout()
     annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[leg, diag, rev])   # P# labels: dodge + collision-free + leaders
     stem = "fig_structure_full" if arm == "nothink" else f"fig_structure_full_{cfg['singlerun_tag']}"
-    F.save(fig, stem, model)
+    F.save(fig, stem, model, **registry.save_kw(arm))
 
     print(f"\nTable: structural betas ({model}), human (n={hn}) vs LLM (n={an}); "
           f"{len(stats)} paths")

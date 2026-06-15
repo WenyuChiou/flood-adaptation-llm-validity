@@ -94,21 +94,18 @@ def mark_preliminary(artists):
             pass
 
 
-def save(fig, stem, model="figure3"):
-    """Write outputs/<model>/paper_figs/<stem>.pdf + .png, routing SI (think-arm) figures
-    into a paper_figs/si/ subfolder so the main-text (score-only / nothink) figures sit
-    alone in paper_figs/.
+def save(fig, stem, model="figure3", out_root=OUTPUT_DIR, is_si=False):
+    """Write <out_root>/<model>/paper_figs/<stem>.pdf + .png.
 
-    The caller owns the arm/tag suffix: main-text figures pass a tag-free stem
-    (e.g. "fig_structure_full") or the explicit nothink tag ("..._fiwg12bD3nt"); SI variants
-    pass the think tag ("..._fiwg12bD3"). A stem ending in the think tag (but NOT the "...nt"
-    nothink tag) is the SI signal.
+    `out_root` is the per-model output base from the registry (e.g. "outputs/gemma4-12b"); every
+    model's figures live under its own slug dir so no two models collide. `is_si` routes SI
+    (think-arm) figures into a paper_figs/si/ subfolder. `model` is the SEM-variant subdir
+    (figure3 = no-FE baseline, fe = FE-augmented). Defaults reproduce the legacy outputs/<model>/.
 
-    model routes the output folder for the two-model comparison:
-    outputs/figure3/paper_figs (no-FE baseline) vs outputs/fe/paper_figs (FE-augmented)."""
-    is_si = stem.endswith("_fiwg12bD3")   # think-arm tag; nothink ends "..._fiwg12bD3nt" -> stays main
-    outdir = os.path.join(OUTPUT_DIR, model, "paper_figs", "si") if is_si \
-        else os.path.join(OUTPUT_DIR, model, "paper_figs")
+    The caller (a figure main) resolves out_root/is_si from the arm via floodllm.registry.by_arm."""
+    assert str(out_root).startswith("outputs"), f"refusing to write outside outputs/: {out_root!r}"
+    outdir = os.path.join(out_root, model, "paper_figs", "si") if is_si \
+        else os.path.join(out_root, model, "paper_figs")
     os.makedirs(outdir, exist_ok=True)
     for ext in ("pdf", "png"):
         fig.savefig(os.path.join(outdir, f"{stem}.{ext}"))

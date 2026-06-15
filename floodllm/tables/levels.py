@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 
+from floodllm import registry
 from floodllm.analysis.stats_providers import compute_levels_spread_runs
 from floodllm.paths import ROOT
 
@@ -42,7 +43,7 @@ def render(arm="nothink"):
 
 def main(arm="nothink", model="figure3"):
     text = render(arm)   # T4.2 levels+spread is model-independent
-    out = ROOT / "outputs" / model / "paper_tables" / "T4.2_levels_spread.txt"
+    out = ROOT / registry.out_root(arm) / model / "paper_tables" / "T4.2_levels_spread.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     print(f"saved -> {out.relative_to(ROOT).as_posix()}")

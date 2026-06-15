@@ -19,6 +19,7 @@ from floodllm.analysis.stats_providers import (
     compute_equity_runs,
     compute_structure_runs,
 )
+from floodllm import registry
 from floodllm.paths import ROOT
 
 _MODEL_DESC = {
@@ -46,9 +47,12 @@ def export_model(model, arm):
     """Write the three SEM-result CSVs for one model/arm; return (dir, n_paths)."""
     if model not in STRUCTURE_MODELS:
         raise ValueError(f"unknown model {model!r}; valid: {sorted(STRUCTURE_MODELS)}")
+    # _ARM_DIR only covers the gemma arms (nothink main / think SI). Cross-model arms
+    # (e.g. llama31_nothink) must be added here, or this guard relaxed, when the cross-model
+    # orchestrator drives SEM exports (deferred per analysis/CROSS_MODEL_PLAN.md).
     if arm not in _ARM_DIR:
         raise ValueError(f"unknown arm {arm!r}; valid: {sorted(_ARM_DIR)}")
-    base = ROOT / "outputs" / model / "sem_results"
+    base = ROOT / registry.out_root(arm) / model / "sem_results"
     out = base if _ARM_DIR[arm] == "." else base / _ARM_DIR[arm]
     out.mkdir(parents=True, exist_ok=True)
 
@@ -63,9 +67,9 @@ def export_model(model, arm):
     return out, len(struct)
 
 
-def write_readme(model):
+def write_readme(model, out_root="outputs"):
     spec = STRUCTURE_MODELS[model]
-    base = ROOT / "outputs" / model / "sem_results"
+    base = ROOT / out_root / model / "sem_results"
     base.mkdir(parents=True, exist_ok=True)
     paths = "\n".join(
         f"  P{spec['pnum'][p]:>2}: {p[0]} -> {STRUCTURE_LAB.get(p[1], p[1])}"
@@ -94,8 +98,9 @@ def write_readme(model):
 
 
 def build_all():
+    gemma_root = registry.out_root("nothink")   # gemma main = the only model build_all drives
     for model in ["figure3", "fe"]:
-        write_readme(model)
+        write_readme(model, gemma_root)
         for arm in ["nothink", "think"]:
             out, n = export_model(model, arm)
             print(f"  {model}/{arm}: {n} paths -> {out.relative_to(ROOT).as_posix()}/")

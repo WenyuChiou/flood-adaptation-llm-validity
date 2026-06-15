@@ -7,6 +7,7 @@ import io
 import numpy as np
 import pandas as pd
 
+from floodllm import registry
 from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity_runs
 from floodllm.paths import ROOT
 
@@ -72,7 +73,7 @@ def render(arm="nothink", model="figure3"):
 
 def main(arm="nothink", model="figure3"):
     text = render(arm, model)
-    out = ROOT / "outputs" / model / "paper_tables" / "T4.4_equity.txt"
+    out = ROOT / registry.out_root(arm) / model / "paper_tables" / "T4.4_equity.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     print(f"saved -> {out.relative_to(ROOT).as_posix()}")

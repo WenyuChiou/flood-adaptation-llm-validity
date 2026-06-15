@@ -13,6 +13,7 @@ with fig_equity), sharing one source / significance key.
 Run:  python -c "from floodllm.figures import dumbbell; dumbbell.main('nothink','fe')"
 """
 import numpy as np, pandas as pd
+from floodllm import registry
 from floodllm.analysis.stats_providers import FI, compute_equity_runs, compute_structure_runs
 from floodllm.figures import style as F
 from floodllm.paths import ARMS
@@ -84,7 +85,7 @@ def main(arm="nothink", model="figure3"):
 
     fig.tight_layout()
     stem = "fig_structure_dumbbell" if arm == "nothink" else f"fig_structure_dumbbell_{cfg['singlerun_tag']}"
-    F.save(fig, stem, model)
+    F.save(fig, stem, model, **registry.save_kw(arm))
     print(f"saved pooled dumbbell ({model}, {arm}): {n} paths")
 
 
@@ -123,7 +124,7 @@ def main_equity(arm="nothink", model="figure3"):
     fig.legend(handles=_legend_handles(ai_lab), loc="lower center", bbox_to_anchor=(0.5, 1.0),
                ncol=4, frameon=False, fontsize=8, handletextpad=0.4, columnspacing=1.6)  # above titles
     stem = "fig_equity_dumbbell" if arm == "nothink" else f"fig_equity_dumbbell_{cfg['singlerun_tag']}"
-    F.save(fig, stem, model)
+    F.save(fig, stem, model, **registry.save_kw(arm))
     print(f"saved equity dumbbell ({model}, {arm}): {n} paths (MG {len(bg['MG'])}, NMG {len(bg['NMG'])})")
 
 

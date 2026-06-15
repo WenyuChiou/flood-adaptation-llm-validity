@@ -42,9 +42,8 @@ _*.sh
 .$*
 *.drawio.bkp
 
-# loose 10-run SEM data at outputs/ root (regenerable; like ai_sem_data/)
-outputs/llm_sem_data_*.csv
-# cross-model robustness DATA (checkpoints/raw/sem-data); figures/tables/usage under cross_model/<slug>/ stay tracked
-outputs/cross_model/**/llm_checkpoint_*.jsonl
-outputs/cross_model/**/llm_raw_*.json
-outputs/cross_model/**/llm_sem_data_*.csv
+# per-model elicitation DATA (checkpoints / raw dumps / SEM-data CSVs) at outputs/ root OR any
+# outputs/<model-slug>/ dir. Figures, tables, and usage_*.json stay tracked.
+outputs/**/llm_checkpoint_*.jsonl
+outputs/**/llm_raw_*.json
+outputs/**/llm_sem_data_*.csv

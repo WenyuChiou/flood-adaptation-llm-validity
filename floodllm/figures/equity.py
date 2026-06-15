@@ -24,6 +24,7 @@ from floodllm.analysis.stats_providers import (
     compute_equity_runs,
     fit_equity_betas,
 )
+from floodllm import registry
 from floodllm.figures import style as F
 from floodllm.figures._labels import annotate_scatter, marker_halo
 from floodllm.paths import ARMS
@@ -190,7 +191,7 @@ def main(arm="nothink", model="figure3"):
     for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
         annotate_scatter(axS[g], panel_items[g], marker_ms=6, fontsize=6.0, obstacles=[rev_txt[g]])
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
-    F.save(fig, stem, model)
+    F.save(fig, stem, model, **registry.save_kw(arm))
 
     print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio LLM/human per construct ({name}); "
           "LLM = median of runs, [.,.] = min-max across runs.")

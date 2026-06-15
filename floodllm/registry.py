@@ -1,0 +1,64 @@
+"""Model registry -- single source of truth mapping an LLM to where its ANALYSIS outputs go.
+
+Every place that writes an AI RESULT (figures, tables, SEM exports, the compute table) routes by
+the model's `out_root`, so each model's results live under its own `outputs/<slug>/` directory
+(e.g. outputs/gemma4-12b/, outputs/llama3.1-8b/). `arm` is the key into paths.ARMS (the data/LLM
+selector); the SEM spec ("figure3" 9-path / "fe" 12-path) is an ORTHOGONAL axis chosen per run and
+is the INNER directory -> outputs/<slug>/<sem>/{paper_figs,paper_tables,sem_results}/.
+
+Cross-model run machinery (median-of-runs checkpoint, n_hh / n_runs) is wired in a later step per
+analysis/CROSS_MODEL_PLAN.md; this module currently owns the OUTPUT-ROUTING layer.
+"""
+from dataclasses import dataclass
+
+
+def slug(name):
+    """LLM display name -> filesystem-safe folder slug. 'gemma4:12b' -> 'gemma4-12b'."""
+    return name.replace(":", "-").replace("/", "-")
+
+
+@dataclass(frozen=True)
+class ModelEntry:
+    display: str          # human caption for tables/figures
+    arm: str              # key into paths.ARMS (which CSV/checkpoint)
+    out_root: str         # output base; results land at <out_root>/<sem>/...
+    is_si: bool = False   # True -> figures route to paper_figs/si/, SEM to sem_results/think_si/
+    frozen: bool = False  # True -> the orchestrator refuses to overwrite (the gemma main)
+    usage_json: str = None  # token/time meter -> compute table (Table S2); None = no compute table
+
+
+# gemma4:12b is the MAIN model: both arms (nothink main + think SI) live under outputs/gemma4-12b/.
+REGISTRY = {
+    "nothink": ModelEntry(                       # gemma4:12b, score-only -- MAIN TEXT
+        display="gemma4:12b, score-only", arm="nothink", out_root="outputs/gemma4-12b",
+        is_si=False, frozen=True,
+        usage_json="outputs/gemma4-12b/usage_fiwg12bD3x10_itemwise_nothink.json"),
+    "think": ModelEntry(                         # gemma4:12b, reasoning -- SI
+        display="gemma4:12b, think", arm="think", out_root="outputs/gemma4-12b",
+        is_si=True, frozen=True, usage_json=None),
+    "llama31_nothink": ModelEntry(               # cross-model, no-think, NOT frozen
+        display="llama3.1:8b, score-only", arm="llama31_nothink", out_root="outputs/llama3.1-8b",
+        is_si=False, frozen=False,
+        usage_json="outputs/llama3.1-8b/usage_llama31-8b_itemwise_nothink.json"),
+}
+
+
+def by_arm(arm):
+    """Resolve the ModelEntry for an arm. Writers call this to get out_root / is_si / usage_json.
+    Raises KeyError (with the known arms) for an unregistered arm -- so a stray arm can never
+    silently write into the wrong model's tree."""
+    try:
+        return REGISTRY[arm]
+    except KeyError:
+        raise KeyError(f"arm {arm!r} not in registry; known: {sorted(REGISTRY)}") from None
+
+
+def out_root(arm):
+    """The per-model output base for an arm (for tables / sem_export path-building)."""
+    return by_arm(arm).out_root
+
+
+def save_kw(arm):
+    """kwargs for figures.style.save -- out_root + is_si -- for an arm."""
+    e = by_arm(arm)
+    return {"out_root": e.out_root, "is_si": e.is_si}

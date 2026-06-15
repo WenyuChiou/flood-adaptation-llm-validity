@@ -38,11 +38,11 @@ ARMS = {
     # so it never touches the gemma main arms above. Arm name contains "nothink" -> itemwise_nothink
     # (score-only) prompt, matching the main arm. Re-add one arm per cross-model model.
     "llama31_nothink": {
-        "checkpoint": "outputs/cross_model/llm_checkpoint_llama31-8b_itemwise_nothink.jsonl",
-        "runavg_csv": "outputs/cross_model/llm_sem_data_llama31-8b_itemwise_nothink.csv",
-        "singlerun_csv": "outputs/cross_model/single_run/llm_sem_data_llama31-8b_itemwise_nothink.csv",
+        "checkpoint": "outputs/llama3.1-8b/llm_checkpoint_llama31-8b_itemwise_nothink.jsonl",
+        "runavg_csv": "outputs/llama3.1-8b/llm_sem_data_llama31-8b_itemwise_nothink.csv",
+        "singlerun_csv": "outputs/llama3.1-8b/single_run/llm_sem_data_llama31-8b_itemwise_nothink.csv",
         "singlerun_tag": "llama31nt",
-        "usage_json": "outputs/cross_model/usage_llama31-8b_itemwise_nothink.json",
+        "usage_json": "outputs/llama3.1-8b/usage_llama31-8b_itemwise_nothink.json",
         "frozen": False,
     },
 }

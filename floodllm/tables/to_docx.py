@@ -21,6 +21,7 @@ from pathlib import Path
 from docx import Document
 from docx.shared import Pt
 
+from floodllm import registry
 from floodllm.paths import ROOT
 
 
@@ -87,8 +88,8 @@ def _beta_ci(beta, p_value, lo, hi):
 
 _BASE_SM_DOCX = ROOT / "sem_paper_base" / "SCS_SM_Clean.docx"
 
-# Table S2 (model configuration + compute) reads the main score-only arm's usage log.
-_USAGE_JSON = ROOT / "outputs" / "usage_fiwg12bD3x10_itemwise_nothink.json"
+# Table S2 (model configuration + compute) reads the arm's usage log, resolved via the registry
+# (so each model's compute table reads its own meter). _N_HH/_MG/_NMG are the gemma main split.
 _N_HH = 937            # households per run
 _MG, _NMG = 148, 789   # marginalized / non-marginalized split (148 + 789 = 937)
 _CALLS_PER_HH = 6      # 5 per-construct measurement calls + 1 adaptation-action call (itemwise)
@@ -167,16 +168,20 @@ def add_demographics_table(doc, arm="nothink", model="figure3"):
 def add_compute_table(doc, arm="nothink", model="figure3"):
     """SI Table S2: model configuration + compute cost for the main score-only arm. Two blocks
     under one heading -- (a) the elicitation/model settings, (b) the metered token + runtime cost.
-    Numbers come live from the usage log (drift-proof). arm/model are ignored (a fixed methods
-    table). The usage counter reset on a checkpoint resume, so it metered 7 of the 10 (identical)
+    Numbers come live from the arm's usage log (drift-proof), resolved per arm via the registry;
+    model is unused. The usage counter reset on a checkpoint resume, so it metered 7 of the 10 (identical)
     runs; per-run = metered total / runs-metered, and the 10-run total = per-run x 10. The
     checkpoint independently holds all 10 runs (9,370 records), so the 10-run total is a tight
     estimate, not a guess."""
     from floodllm.config import TEMPERATURE   # design-locked sampling param (only one we set)
 
-    if not _USAGE_JSON.exists():
-        raise FileNotFoundError(f"Usage log not found: {_USAGE_JSON} (run the elicitation first).")
-    u = json.loads(_USAGE_JSON.read_text(encoding="utf-8"))
+    usage_rel = registry.by_arm(arm).usage_json
+    if not usage_rel:
+        raise ValueError(f"arm {arm!r} has no usage_json in the registry; cannot build the compute table.")
+    usage_json = ROOT / usage_rel
+    if not usage_json.exists():
+        raise FileNotFoundError(f"Usage log not found: {usage_json} (run the elicitation first).")
+    u = json.loads(usage_json.read_text(encoding="utf-8"))
     # The usage counter reset on resume so it metered 7 of 10 runs; derive runs-metered from the
     # call count (calls = 6/household x 937 x runs). Guard against a partial/corrupt run silently
     # snapping to the wrong integer -- this assertion is exactly what would have caught the
@@ -523,7 +528,7 @@ SI_SECTIONS = ("demographics", "compute")
 def build(arm="nothink", out_path=None, sections=None, model="figure3"):
     sections = sections if sections is not None else MAIN_SECTIONS
     if out_path is None:
-        out_path = ROOT / "outputs" / model / "table.docx"   # symmetric: outputs/figure3 | outputs/fe
+        out_path = ROOT / registry.out_root(arm) / model / "table.docx"   # per-model: outputs/<slug>/<sem>/
     out_path = Path(out_path)   # accept str from the --out CLI arg / legacy callers
     doc = Document()
     for name in sections:
@@ -538,7 +543,7 @@ def build_si(arm="nothink", out_path=None, model="figure3"):
     demographics and Table S2 model configuration + compute cost. Separate from the
     main-text table.docx."""
     if out_path is None:
-        out_path = ROOT / "outputs" / model / "table_SI.docx"
+        out_path = ROOT / registry.out_root(arm) / model / "table_SI.docx"
     return build(arm=arm, out_path=out_path, sections=SI_SECTIONS, model=model)
 
 
