@@ -97,9 +97,9 @@ def concord(ax, HB, AB, lim, pathnums):
         hsig, asig = h_t[1] < .05, a_t[1] < .05
         fs = {(True, True): "full", (True, False): "left",
               (False, True): "right", (False, False): "none"}[(hsig, asig)]
-        mk, = ax.plot(h, a, mshape, ms=8.5, mfc=col, mfcalt="white", mec=col, mew=1.2,
+        mk, = ax.plot(h, a, mshape, ms=7.0, mfc=col, mfcalt="white", mec=col, mew=1.1,
                       fillstyle=fs, zorder=4)
-        mk.set_path_effects(marker_halo(1.4))             # white underlay: overlapping markers stay distinct
+        mk.set_path_effects(marker_halo(1.3))             # white underlay: overlapping markers stay distinct
         items.append({"x": h, "y": a, "text": f"P{int(pnum)}", "artist": mk})
     ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
     rev = ax.text(-0.95 * lim, 0.84 * lim, "reversed", color="#999", style="italic", fontsize=6)
@@ -140,8 +140,10 @@ def main(arm="nothink", model="figure3"):
     ]
     lim = float(max(0.75, np.ceil(max(allb, default=0.7) * 10) / 10 + 0.10))
 
-    fig = plt.figure(figsize=(185 * F.MM, 165 * F.MM))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 1.05], hspace=0.40, wspace=0.12)
+    fig = plt.figure(figsize=(190 * F.MM, 190 * F.MM))
+    # give the scatters (row 2) more room than the violins (row 1) -- the c/d points crowd near 0;
+    # wider figure + tighter wspace also enlarges the equal-aspect square panels.
+    gs = fig.add_gridspec(2, 2, height_ratios=[0.78, 1.22], hspace=0.38, wspace=0.10)
     axV = {"MG": fig.add_subplot(gs[0, 0])}
     axV["NMG"] = fig.add_subplot(gs[0, 1], sharey=axV["MG"])
     axS = {"MG": fig.add_subplot(gs[1, 0])}
@@ -185,7 +187,7 @@ def main(arm="nothink", model="figure3"):
                ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=6.5, handletextpad=0.35,
                columnspacing=1.1)
     for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
-        annotate_scatter(axS[g], panel_items[g], marker_ms=7, fontsize=6.6, obstacles=[rev_txt[g]])
+        annotate_scatter(axS[g], panel_items[g], marker_ms=6, fontsize=6.0, obstacles=[rev_txt[g]])
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
     F.save(fig, stem, model)
 
