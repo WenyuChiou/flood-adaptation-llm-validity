@@ -140,10 +140,11 @@ def main(arm="nothink", model="figure3"):
     ]
     lim = float(max(0.75, np.ceil(max(allb, default=0.7) * 10) / 10 + 0.10))
 
-    fig = plt.figure(figsize=(190 * F.MM, 190 * F.MM))
-    # give the scatters (row 2) more room than the violins (row 1) -- the c/d points crowd near 0;
-    # wider figure + tighter wspace also enlarges the equal-aspect square panels.
-    gs = fig.add_gridspec(2, 2, height_ratios=[0.78, 1.22], hspace=0.38, wspace=0.10)
+    fig = plt.figure(figsize=(190 * F.MM, 166 * F.MM))
+    # give the scatters (row 2) more room than the violins (row 1) -- the c/d points crowd near 0.
+    # height tuned so the bottom-row slot ~matches the equal-aspect square width: keeps the big square
+    # from the wider figure but removes the vertical float/whitespace it had when the row was too tall.
+    gs = fig.add_gridspec(2, 2, height_ratios=[0.82, 1.18], hspace=0.34, wspace=0.08)
     axV = {"MG": fig.add_subplot(gs[0, 0])}
     axV["NMG"] = fig.add_subplot(gs[0, 1], sharey=axV["MG"])
     axS = {"MG": fig.add_subplot(gs[1, 0])}
@@ -172,20 +173,20 @@ def main(arm="nothink", model="figure3"):
     fig.legend(handles=[
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human (reference)"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")],
-        loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=8)
+        loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=10.5)
     # legend: symbols + direct names only (NO "shape = source / colour = appraisal" X = Y text).
-    sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=6, mfc="#cfcfcf", mec="#333",
+    sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=7.5, mfc="#cfcfcf", mec="#333",
                  mew=0.5, label=lab)
           for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
           if k in shapes_used]
     co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#333", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
-    fi = [Line2D([], [], marker="o", ls="none", ms=7, mfc="#777", mfcalt="white", mec="#777",
+    fi = [Line2D([], [], marker="o", ls="none", ms=8.5, mfc="#777", mfcalt="white", mec="#777",
                  mew=1.0, fillstyle=f, label=lab)
           for f, lab in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"),
                          ("none", "both n.s.")]]
-    fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.01),
-               ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=6.5, handletextpad=0.35,
-               columnspacing=1.1)
+    fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.005),
+               ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=8, handletextpad=0.3,
+               columnspacing=0.85)
     for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
         annotate_scatter(axS[g], panel_items[g], marker_ms=6, fontsize=6.0, obstacles=[rev_txt[g]])
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
