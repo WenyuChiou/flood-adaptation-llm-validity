@@ -41,3 +41,10 @@ ref/
 _*.sh
 .$*
 *.drawio.bkp
+
+# loose 10-run SEM data at outputs/ root (regenerable; like ai_sem_data/)
+outputs/llm_sem_data_*.csv
+# cross-model robustness DATA (checkpoints/raw/sem-data); figures/tables/usage under cross_model/<slug>/ stay tracked
+outputs/cross_model/**/llm_checkpoint_*.jsonl
+outputs/cross_model/**/llm_raw_*.json
+outputs/cross_model/**/llm_sem_data_*.csv
