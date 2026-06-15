@@ -1,7 +1,7 @@
-"""Sec 4.3 figure: structural-path comparison, human survey vs AI-generated household
+"""Sec 4.3 figure: structural-path comparison, human survey vs LLM-generated household
 (score-only), FULL theoretical model (Fig 3, 9 paths, all five constructs retained --
 every construct passes alpha and the standardized betas are in range). Pooled fit.
-Per path: standardized beta, human (dark) vs AI (open). Numbers -> companion table.
+Per path: standardized beta, human (dark) vs LLM (open). Numbers -> companion table.
 
 Run:  python src/fig_structure_full.py
 """
@@ -38,7 +38,7 @@ def fit_betas(df):
 
 def main(arm="nothink", model="figure3"):
     cfg = ARMS[arm]
-    stats = compute_structure_runs(arm, model)   # AI betas = median across the 10 runs (B1)
+    stats = compute_structure_runs(arm, model)   # LLM betas = median across the 10 runs (B1)
     hn = int(stats["human_n"].iloc[0])
     an = int(stats["ai_n"].iloc[0])
 
@@ -51,7 +51,7 @@ def main(arm="nothink", model="figure3"):
     APPR_COL = F.APPRAISAL_COLOR
 
     fig, ax = plt.subplots(figsize=(116 * F.MM, 108 * F.MM))
-    ax.plot(lim, lim, ls="--", color="#bbb", lw=0.8, zorder=0)              # AI = human (concordance)
+    ax.plot(lim, lim, ls="--", color="#bbb", lw=0.8, zorder=0)              # LLM = human (concordance)
     ax.axhline(0, color="#eeeeee", lw=0.8, zorder=0)
     ax.axvline(0, color="#eeeeee", lw=0.8, zorder=0)
     items = []
@@ -67,7 +67,7 @@ def main(arm="nothink", model="figure3"):
         col = APPR_COL.get(appraisal, "#555")
         mshape = SHAPE.get(shape_key, "o")
         shapes_used.add(shape_key)
-        # FILL = human/AI significance pair (full=both p<.05, open=both n.s., left=human only, right=AI only)
+        # FILL = human/LLM significance pair (full=both p<.05, open=both n.s., left=human only, right=LLM only)
         fs = {(True, True): "full", (True, False): "left", (False, True): "right",
               (False, False): "none"}[(row.human_p < .05, row.ai_p < .05)]
         mk, = ax.plot(h, a, mshape, ms=MS + 1, mfc=col, mfcalt="white", mec=col, mew=1.1,
@@ -99,9 +99,9 @@ def main(arm="nothink", model="figure3"):
     stem = "fig_structure_full" if arm == "nothink" else f"fig_structure_full_{cfg['singlerun_tag']}"
     F.save(fig, stem, model)
 
-    print(f"\nTable: structural betas ({model}), human (n={hn}) vs AI score-only (n={an}); "
+    print(f"\nTable: structural betas ({model}), human (n={hn}) vs LLM (n={an}); "
           f"{len(stats)} paths")
-    print("%-10s %10s %10s %10s" % ("path", "human b", "AI b", "gap"))
+    print("%-10s %10s %10s %10s" % ("path", "human b", "LLM b", "gap"))
     for row in stats.itertuples(index=False):
         print("%-10s %+10.2f %+10.2f %+10.2f" % (row.path, row.human_beta, row.ai_beta, row.gap))
 

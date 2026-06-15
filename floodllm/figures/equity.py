@@ -1,14 +1,14 @@
 """MAIN Fig (sec 4.4 equity): WITHIN-GROUP fidelity, 2x2 (score-only, full 9-path model).
 
-The equity question = "are the AI-generated households usable FOR the marginalized group
+The equity question = "are the LLM-generated households usable FOR the marginalized group
 itself?" -> tested WITHIN each stratum. This is the de-circularized quantity: within-group
 spread/structure does NOT depend on the MG/NMG label (no fragile, circular between-group gap).
 
 Columns = MG (marginalized n=148) | NMG (non-marginalized n=789).
-Row 1 (a,b)  SPREAD: sec-4.2 split violin (human dark / AI orange dashed, median + 1 SD) drawn
-             within each group. Narrower AI violin = AI flattens household-to-household variation
+Row 1 (a,b)  SPREAD: sec-4.2 split violin (human dark / LLM orange dashed, median + 1 SD) drawn
+             within each group. Narrower LLM violin = LLM flattens household-to-household variation
              inside that stratum (-> it cannot tell apart who, within the group, is most in need).
-Row 2 (c,d)  STRUCTURE: sec-4.3 path-concordance scatter (x human beta, y AI beta, y=x; lower-right
+Row 2 (c,d)  STRUCTURE: sec-4.3 path-concordance scatter (x human beta, y LLM beta, y=x; lower-right
              / upper-left shaded = SIGN REVERSED) drawn within each group, full model fit inline.
 
 Run:  python src/fig_equity.py
@@ -92,8 +92,8 @@ def concord(ax, HB, AB, lim, pathnums):
         col = F.APPRAISAL_COLOR.get(appraisal, "#555")    # colour = appraisal; shape = source side
         mshape = F.PATH_SHAPE.get(shape_key, "o")
         shapes_used.add(shape_key)
-        # FILL encodes the human/AI significance PAIR (colour=appraisal, shape=source kept):
-        #   full = both p<.05 ; open = both n.s. ; left-half = human only ; right-half = AI only.
+        # FILL encodes the human/LLM significance PAIR (colour=appraisal, shape=source kept):
+        #   full = both p<.05 ; open = both n.s. ; left-half = human only ; right-half = LLM only.
         hsig, asig = h_t[1] < .05, a_t[1] < .05
         fs = {(True, True): "full", (True, False): "left",
               (False, True): "right", (False, False): "none"}[(hsig, asig)]
@@ -188,18 +188,18 @@ def main(arm="nothink", model="figure3"):
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
     F.save(fig, stem, model)
 
-    print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio AI/human per construct ({name}); "
-          "AI = median of runs, [.,.] = min-max across runs.")
-    print("ratio < ~0.9 = AI compresses within-group household-to-household variation.")
+    print(f"\nTABLE A (sec 4.4 within-group SPREAD): SD ratio LLM/human per construct ({name}); "
+          "LLM = median of runs, [.,.] = min-max across runs.")
+    print("ratio < ~0.9 = LLM compresses within-group household-to-household variation.")
     print("%-4s %-10s %s" % ("grp", "construct", "SD ratio [run range]"))
     for row in spread_runs.itertuples(index=False):
         print("%-4s %-10s %.2f [%.2f, %.2f]"
               % (row.group, row.construct, row.sd_ratio,
                  row.sd_ratio_min, row.sd_ratio_max))
 
-    print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI ({name}).")
+    print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / LLM ({name}).")
     print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.) -- the 4 sig states are ALSO on the scatter via marker fill (full=both sig, half=one side, open=both n.s.).")
-    print(" #  %-26s %-22s %-22s" % ("path", "MG  H / AI", "NMG  H / AI"))
+    print(" #  %-26s %-22s %-22s" % ("path", "MG  H / LLM", "NMG  H / LLM"))
     for prow in ordered.itertuples(index=False):
         k, lab, pn = prow.path_key, prow.path_label, int(prow.path_num)
         def f(B, _k=k):

@@ -11,7 +11,7 @@ demographic attributes and reading the variance explained (R^2) is the lens of H
 2024, "Quantifying the Persona Effect in LLM Simulations" (ACL 2024.acl-long.554). They fit a
 mixed-effect regression annotation ~ persona + (1|text_id) and report the MARGINAL R^2 on HUMAN
 annotations, finding persona variables explain only 1.4-10.6% of the variance. We EXTEND that
-lens: compute the same R^2 for BOTH the surveyed and the AI-generated households and CONTRAST
+lens: compute the same R^2 for BOTH the surveyed and the LLM-generated households and CONTRAST
 them. The surveyed R^2 ~ 0 here reproduces their <10% finding; the AI R^2 ~ 0.7 (the determinism)
 is the new, contrasting result they did not test (they ran the human side only). Our instantiation
 uses OLS with 5-fold CV (out-of-sample) rather than a mixed-effect marginal R^2, because each

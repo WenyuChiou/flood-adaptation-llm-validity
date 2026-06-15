@@ -1,14 +1,14 @@
-"""MAIN levels+spread figure - human vs AI, single-panel split violin (paper-ready
+"""MAIN levels+spread figure - human vs LLM, single-panel split violin (paper-ready
 via figstyle, one fixed style for the whole suite).
 
 The figure shows ONLY the distribution of per-household construct means (each
 household's composite, e.g. 3.8, 4.2, ...) as half-violins: human = dark anchor
-(left), AI = open accent (right), with a mean tick and a +/-1 SD whisker on each.
-Constructs that do NOT cohere for the AI (Cronbach alpha < 0.60) are hatched and
+(left), LLM = open accent (right), with a mean tick and a +/-1 SD whisker on each.
+Constructs that do NOT cohere for the LLM (Cronbach alpha < 0.60) are hatched and
 their mean/whisker is muted (grey dashed) so they are not read as a level/spread
 result; the reason is stated in the caption.
 
-CLEAN: no numbers on the figure. Every numeric value (human & AI mean + SD,
+CLEAN: no numbers on the figure. Every numeric value (human & LLM mean + SD,
 Cohen's d, SD ratio + 95% CI) lives in the companion TABLE printed below.
 
 Usage:  python src/fig_levels_spread.py [TAG]      (default fiwg12b = anchor)
@@ -76,8 +76,8 @@ def main(arm="nothink", model="figure3"):
     # NOTE: this print is the SINGLE-RUN (run 1) view with a within-run bootstrap CI, kept for
     # quick checks alongside the figure. The PAPER Table 2 is built by `compute_levels_spread_runs`
     # (median across 10 runs, bracket = [min,max] run range) in floodllm/tables/levels.py + to_docx.
-    print(f"\nTable: levels + spread, human vs AI ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")
-    print("construct               human median(SD)   AI median(SD)   Cohen_d   SD ratio [95% CI]   coheres")
+    print(f"\nTable: levels + spread, human vs LLM ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")
+    print("construct               human median(SD)   LLM median(SD)   Cohen_d   SD ratio [95% CI]   coheres")
     for row in stats.itertuples(index=False):
         print("%-10s  %.2f (%.2f)        %.2f (%.2f)      %+.2f     %.2f [%.2f, %.2f]    %s"
               % (row.construct,

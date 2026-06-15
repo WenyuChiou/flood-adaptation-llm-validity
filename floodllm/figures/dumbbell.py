@@ -65,7 +65,7 @@ def _legend_handles(ai_lab):
 def main(arm="nothink", model="figure3"):
     """POOLED dumbbell (sec 4.3) -- one panel, all households."""
     cfg = ARMS[arm]
-    stats = compute_structure_runs(arm, model)   # AI betas = median across the 10 runs (B1)
+    stats = compute_structure_runs(arm, model)   # LLM betas = median across the 10 runs (B1)
     ai_lab = "LLM-generated household"
 
     paths = [(int(r.path_num), _short(f"{r.dv}~{r.iv}"), r.human_beta, r.human_p, r.ai_beta, r.ai_p)
@@ -89,9 +89,9 @@ def main(arm="nothink", model="figure3"):
 
 
 def main_equity(arm="nothink", model="figure3"):
-    """WITHIN-GROUP dumbbell (sec 4.4) -- MG | NMG panels, shared y-axis + one human/AI key."""
+    """WITHIN-GROUP dumbbell (sec 4.4) -- MG | NMG panels, shared y-axis + one human/LLM key."""
     cfg = ARMS[arm]
-    s = compute_equity_runs(arm, model)   # per-group AI betas = median across the 10 runs (B1)
+    s = compute_equity_runs(arm, model)   # per-group LLM betas = median across the 10 runs (B1)
     st = s[s["section"] == "structure"]
     ai_lab = "LLM-generated household"
 

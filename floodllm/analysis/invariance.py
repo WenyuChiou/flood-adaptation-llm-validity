@@ -107,7 +107,7 @@ def main_source(arm="nothink", llm=None, label=None, out_dir="outputs/sem_result
         f"Bonferroni alpha={thr:.4f}: "
         + (f"{len(bonf)} non-invariant ({', '.join(bonf)})" if bonf
            else "0 survive -> metric invariance across human-LLM SUPPORTED"))
-    out("  (metric non-invariance across the human-LLM boundary means the AI-generated "
+    out("  (metric non-invariance across the human-LLM boundary means the LLM-generated "
         "households' constructs are not measured on the same scale as the human ones.)")
 
     os.makedirs(out_dir, exist_ok=True)

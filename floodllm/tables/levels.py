@@ -11,11 +11,10 @@ from floodllm.paths import ROOT
 
 
 def render(arm="nothink"):
-    # Grouped table: Median | SD, each split Human / AI. AI side = MEDIAN across the N complete
+    # Grouped table: Median | SD, each split Human / LLM. LLM side = MEDIAN across the N complete
     # runs with [min,max] across runs (NOT run-averaged); human is one fixed dataset (no runs).
     # The §4.2 violin figure keeps a single representative run.
     stats = compute_levels_spread_runs(arm)
-    name = stats["model_name"].iloc[0]
     human_n = int(stats["human_n"].iloc[0])
     n_runs = int(stats["n_runs"].iloc[0])
 
@@ -24,13 +23,13 @@ def render(arm="nothink"):
         return f"{val:.2f}{rng}"
 
     out = io.StringIO()
-    print(f"Table: construct level (Median) + spread (SD), human (n={human_n}) vs AI ({name}). "
-          f"AI = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged); human is fixed.",
+    print(f"Table: construct level (Median) + spread (SD), human (n={human_n}) vs LLM. "
+          f"LLM = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged); human is fixed.",
           file=out)
     print("%-28s %-26s %-26s %s" % ("", "----------- Median -----------",
                                     "------------- SD -------------", "SD ratio"), file=out)
     print("%-28s %-7s %-18s %-7s %-18s %s"
-          % ("construct", "Human", "AI [run range]", "Human", "AI [run range]", "AI/human [run range]"),
+          % ("construct", "Human", "LLM [run range]", "Human", "LLM [run range]", "LLM/human [run range]"),
           file=out)
     for row in stats.itertuples(index=False):
         print("%-28s %-7.2f %-18s %-7.2f %-18s %s"

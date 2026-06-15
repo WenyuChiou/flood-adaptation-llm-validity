@@ -43,7 +43,7 @@ def _header_row(table, labels):
 
 def _bold(cell, text):
     """Bold a (possibly merged) header cell at 9pt -- used to build the grouped 2-row
-    headers (a metric / stratum group on top, its Human / AI breakdown underneath)."""
+    headers (a metric / stratum group on top, its Human / LLM breakdown underneath)."""
     run = cell.paragraphs[0].add_run(text)
     run.bold = True
     run.font.size = Pt(9)
@@ -192,11 +192,11 @@ def add_compute_table(doc, arm="nothink", model="figure3"):
 
     doc.add_heading("Table S2. Model configuration and compute cost", level=2)
     doc.add_paragraph().add_run(
-        f"Settings and cost for the main set of AI-generated households ({u['model']}, run locally "
+        f"Settings and cost for the main set of LLM-generated households ({u['model']}, run locally "
         "with Ollama 0.30.7). Each household was built only from its socio-economic and demographic "
         "attributes, with the survey answers and group status withheld, and rated each item without "
         f"explanation. We generated {_N_RUNS} independent runs of all {_N_HH} households and report "
-        "each AI statistic as the median across runs. Generation time is the model's own processing "
+        "each LLM statistic as the median across runs. Generation time is the model's own processing "
         "time; elapsed time is longer because the workstation handled other jobs at once. Token "
         "counts are measured from the run log."
     ).italic = True
@@ -270,7 +270,7 @@ def add_compute_table(doc, arm="nothink", model="figure3"):
 
 
 def add_measurement_table(doc, arm="nothink", model="figure3"):
-    """Section 4.1: measurement reliability (Cronbach's alpha, CR, AVE), human vs AI.
+    """Section 4.1: measurement reliability (Cronbach's alpha, CR, AVE), human vs LLM.
     Model-independent (a score-level property); pulled from the same provider as T4.1."""
     from floodllm.datasets import build_survey_dataset
     from floodllm.reliability import AI_CP, CONS, FULL, ai_df_run1, metrics
@@ -284,12 +284,12 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
     doc.add_heading("Table 1. Measurement reliability", level=2)
     doc.add_paragraph().add_run(
         "Cronbach's α, average variance extracted (AVE), and composite reliability (CR), human "
-        f"vs AI. Human survey (n={human_n}) vs AI-generated household, score-only (n={ai_n}). α "
+        f"vs LLM. Human survey (n={human_n}) vs LLM-generated household (n={ai_n}). α "
         "single-run (design lock). AVE and CR from a joint 5-factor CFA (standardized loadings). "
         "* = below threshold (α or CR under .60, or AVE under .50)."
     ).italic = True
 
-    # grouped header: α | AVE | CR, each split Human / AI; construct = full name (abbreviation)
+    # grouped header: α | AVE | CR, each split Human / LLM; construct = full name (abbreviation)
     table = doc.add_table(rows=2, cols=7)
     table.style = "Table Grid"
 
@@ -299,7 +299,7 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
     _bold(table.cell(0, 5).merge(table.cell(0, 6)), "CR")
     for col in (1, 3, 5):
         _bold(table.cell(1, col), "Human")
-        _bold(table.cell(1, col + 1), "AI")
+        _bold(table.cell(1, col + 1), "LLM")
 
     for construct in CONS:
         a_h, cr_h, av_h = human_metrics[construct]
@@ -320,35 +320,34 @@ def add_measurement_table(doc, arm="nothink", model="figure3"):
 
 def add_levels_spread_table(doc, arm="nothink", model="figure3"):
     """Section 4.2: construct level (median) + between-household spread (SD ratio), human vs
-    AI. Model-independent. The AI side is the MEDIAN across the N complete runs (each a
+    LLM. Model-independent. The LLM side is the MEDIAN across the N complete runs (each a
     single-run estimate; NOT run-averaged), with the bracket giving the [min, max] across
     runs. The §4.2 violin figure keeps a single representative run."""
     from floodllm.analysis.stats_providers import compute_levels_spread_runs
 
     stats = compute_levels_spread_runs(arm)
-    name = stats["model_name"].iloc[0]
     human_n = int(stats["human_n"].iloc[0])
     n_runs = int(stats["n_runs"].iloc[0])
 
     doc.add_heading("Table 2. Construct levels and between-household spread", level=2)
     doc.add_paragraph().add_run(
-        f"Human survey (n={human_n}) vs AI-generated household ({name}). AI values are the median "
+        f"Human survey (n={human_n}) vs LLM-generated household. LLM values are the median "
         f"across {n_runs} runs, each a complete single-run estimate (not run-averaged); the bracket "
-        "is the min to max across runs (the AI median is identical across runs). Human is one fixed "
-        "dataset. SD ratio is SD(AI) divided by SD(human). Below about 0.9 means the AI compresses "
+        "is the min to max across runs (the LLM median is identical across runs). Human is one fixed "
+        "dataset. SD ratio is SD(LLM) divided by SD(human). Below about 0.9 means the LLM compresses "
         "household-to-household variation."
     ).italic = True
 
     # grouped header: row 0 = Median | SD groups (+ Construct, SD ratio spanning both rows);
-    # row 1 = Human / AI under each group.
+    # row 1 = Human / LLM under each group.
     table = doc.add_table(rows=2, cols=6)
     table.style = "Table Grid"
 
     _bold(table.cell(0, 0).merge(table.cell(1, 0)), "Construct")
     _bold(table.cell(0, 1).merge(table.cell(0, 2)), "Median")
     _bold(table.cell(0, 3).merge(table.cell(0, 4)), "SD")
-    _bold(table.cell(0, 5).merge(table.cell(1, 5)), "SD ratio (AI / human)")
-    for col, lab in [(1, "Human"), (2, "AI [run range]"), (3, "Human"), (4, "AI [run range]")]:
+    _bold(table.cell(0, 5).merge(table.cell(1, 5)), "SD ratio (LLM / human)")
+    for col, lab in [(1, "Human"), (2, "LLM [run range]"), (3, "Human"), (4, "LLM [run range]")]:
         _bold(table.cell(1, col), lab)
 
     def ai(val, lo, hi):
@@ -364,18 +363,18 @@ def add_levels_spread_table(doc, arm="nothink", model="figure3"):
         cells[4].text = ai(row.ai_sd, row.ai_sd_min, row.ai_sd_max)
         cells[5].text = ai(row.sd_ratio, row.sd_ratio_min, row.sd_ratio_max)
     _metric_notes(doc, [
-        ("Median", "Construct level (central score) on the 1 to 5 scale, human vs AI.", "—"),
+        ("Median", "Construct level (central score) on the 1 to 5 scale, human vs LLM.", "—"),
         ("SD", "Between-household standard deviation (spread) on the 1 to 5 scale.", "—"),
-        ("SD ratio", "SD(AI) divided by SD(human), a dispersion-fidelity measure.",
-         "1.0 = equal, below ~0.9 = AI compresses"),
-        ("AI [run range]", "AI value = median across the N runs; bracket = min-max across runs, "
+        ("SD ratio", "SD(LLM) divided by SD(human), a dispersion-fidelity measure.",
+         "1.0 = equal, below ~0.9 = LLM compresses"),
+        ("LLM [run range]", "LLM value = median across the N runs; bracket = min-max across runs, "
          "shown only where it varies (the median is identical across runs).", "narrow = run-stable"),
     ])
     return table
 
 
 def add_structure_table(doc, arm="nothink", model="figure3"):
-    """Section 4.3: pooled structural betas, human vs AI. Human is fixed; the AI side is the
+    """Section 4.3: pooled structural betas, human vs LLM. Human is fixed; the LLM side is the
     MEDIAN across the N complete runs per path (each fit independently, not run-averaged),
     with the bracket = [min, max] across runs and the star from the median per-run p."""
     from floodllm.analysis.stats_providers import compute_structure_runs
@@ -388,13 +387,13 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
     doc.add_heading("Table 3. Structural path coefficients", level=2)
     cap = doc.add_paragraph()
     cap.add_run(
-        f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) vs AI-generated household, "
-        f"score-only (n={ai_n}). The AI standardized β is the median across {n_runs} runs, each fit "
+        f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) vs LLM-generated household "
+        f"(n={ai_n}). The LLM standardized β is the median across {n_runs} runs, each fit "
         "independently (not run-averaged), with the bracket giving the min to max across runs. "
-        "Stars: *** p<.001, ** p<.01, * p<.05 (AI star from the median per-run p)."
+        "Stars: *** p<.001, ** p<.01, * p<.05 (LLM star from the median per-run p)."
     ).italic = True
 
-    # grouped header: Standardized β spanning Human / AI; #, Path, Gap span both rows
+    # grouped header: Standardized β spanning Human / LLM; #, Path, Gap span both rows
     table = doc.add_table(rows=2, cols=5)
     table.style = "Table Grid"
     _bold(table.cell(0, 0).merge(table.cell(1, 0)), "#")
@@ -402,7 +401,7 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
     _bold(table.cell(0, 2).merge(table.cell(0, 3)), "Standardized β")
     _bold(table.cell(0, 4).merge(table.cell(1, 4)), "Gap")
     _bold(table.cell(1, 2), "Human")
-    _bold(table.cell(1, 3), "AI [run range]")
+    _bold(table.cell(1, 3), "LLM [run range]")
     for row in stats.itertuples(index=False):
         cells = table.add_row().cells
         cells[0].text = f"P{row.path_num}"
@@ -411,18 +410,18 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
         cells[3].text = _beta_ci(row.ai_beta, row.ai_p, row.ai_beta_min, row.ai_beta_max)
         cells[4].text = f"{row.gap:+.2f}"
     _metric_notes(doc, [
-        ("Standardized β", "Strength and direction of a structural path (AI = median of runs).",
+        ("Standardized β", "Strength and direction of a structural path (LLM = median of runs).",
          "≈0.10 small / 0.30 moderate / 0.50 large"),
-        ("Run range [ , ]", "Min and max of the AI β across the N runs.", "narrow = run-stable"),
-        ("Stars", "Path significance (AI from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
-        ("Gap", "AI β minus human β, the fidelity gap.", "≈0 = match, opposite sign = opposite direction"),
+        ("Run range [ , ]", "Min and max of the LLM β across the N runs.", "narrow = run-stable"),
+        ("Stars", "Path significance (LLM from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
+        ("Gap", "LLM β minus human β, the fidelity gap.", "≈0 = match, opposite sign = opposite direction"),
         ("n/a", "Non-estimable path.", "|β| > 1.2 (e.g. collinearity)"),
     ])
     return table
 
 
 def add_equity_tables(doc, arm="nothink", model="figure3"):
-    """Section 4.4: within-group spread (SD ratio) + within-group per-group structure. The AI side
+    """Section 4.4: within-group spread (SD ratio) + within-group per-group structure. The LLM side
     is the MEDIAN across the N complete runs (not run-averaged); spread shows the [min,max] run
     range, structure shows median betas (per-path run range is in structural_betas_by_group.csv).
     The §4.4 violin figure keeps a single representative run."""
@@ -436,10 +435,10 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
     ordered_paths = (structure[["path_key", "path_label", "path_num"]]
                      .drop_duplicates().sort_values("path_num"))
 
-    doc.add_heading("Table 4A. Within-group spread (SD ratio AI / human)", level=2)
+    doc.add_heading("Table 4A. Within-group spread (SD ratio LLM / human)", level=2)
     doc.add_paragraph().add_run(
-        f"AI-generated household, score-only. SD ratio = median across {n_runs} runs (not run-"
-        "averaged), bracket = min to max across runs. A ratio below about 0.9 means the AI "
+        f"LLM-generated household. SD ratio = median across {n_runs} runs (not run-"
+        "averaged), bracket = min to max across runs. A ratio below about 0.9 means the LLM "
         "compresses within-group household-to-household variation."
     ).italic = True
     # wide layout: one row per construct; grouped header MG | NMG, each split SD ratio | run range
@@ -461,8 +460,8 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
             cells[1 + j * 2].text = "—" if r is None else f"{r.sd_ratio:.2f}"
             cells[2 + j * 2].text = "—" if r is None else f"[{r.sd_ratio_min:.2f}, {r.sd_ratio_max:.2f}]"
     _metric_notes(doc, [
-        ("SD ratio (within group)", "SD(AI) divided by SD(human) inside one stratum (median of runs).",
-         "below ~0.9 = AI compresses within-group variation"),
+        ("SD ratio (within group)", "SD(LLM) divided by SD(human) inside one stratum (median of runs).",
+         "below ~0.9 = LLM compresses within-group variation"),
         ("Run range [ , ]", "Min and max of the within-group SD ratio across the N runs.", "narrow = run-stable"),
     ])
 
@@ -471,13 +470,13 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
             for r in structure[structure["group"] == g].itertuples(index=False)}
         for g in ["MG", "NMG"]
     }
-    doc.add_heading("Table 4B. Within-group structure (standardized β, human / AI)", level=2)
+    doc.add_heading("Table 4B. Within-group structure (standardized β, human / LLM)", level=2)
     doc.add_paragraph().add_run(
-        f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. AI β = median across {n_runs} runs "
+        f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. LLM β = median across {n_runs} runs "
         "(per-path run range in structural_betas_by_group.csv). *** p<.001, ** p<.01, * p<.05. "
         "MG n=148 is small and power-limited; interpret per-group betas with caution."
     ).italic = True
-    # grouped header: MG | NMG strata, each split Human / AI; #, Path span both rows
+    # grouped header: MG | NMG strata, each split Human / LLM; #, Path span both rows
     tb = doc.add_table(rows=2, cols=6)
     tb.style = "Table Grid"
     _bold(tb.cell(0, 0).merge(tb.cell(1, 0)), "#")
@@ -486,7 +485,7 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
     _bold(tb.cell(0, 4).merge(tb.cell(0, 5)), "NMG (n=789)")
     for col in (2, 4):
         _bold(tb.cell(1, col), "Human")
-        _bold(tb.cell(1, col + 1), "AI")
+        _bold(tb.cell(1, col + 1), "LLM")
     for prow in ordered_paths.itertuples(index=False):
         key, label, pnum = prow.path_key, prow.path_label, int(prow.path_num)
         cells = tb.add_row().cells
@@ -497,9 +496,9 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
             cells[2 + j * 2].text = _beta(hb, hp)   # _beta renders nan as "n/a"
             cells[3 + j * 2].text = _beta(ab, ap)
     _metric_notes(doc, [
-        ("Standardized β (per group)", "Path coefficient fitted within each group (AI = median of runs).",
+        ("Standardized β (per group)", "Path coefficient fitted within each group (LLM = median of runs).",
          "same scale as Table 3"),
-        ("Stars", "Path significance (AI from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
+        ("Stars", "Path significance (LLM from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
         ("Group sizes", "Per-group sample size.", "MG n=148 (small, read with caution), NMG n=789"),
     ])
     return ta, tb

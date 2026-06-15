@@ -22,11 +22,11 @@ def render(_arm="nothink"):
 
     out = io.StringIO()
     print(f"Table 1  Measurement reliability, human survey (n={human_n}) vs "
-          f"AI-generated household, score-only (n={ai_n}).", file=out)
-    # grouped header: α | AVE | CR, each split Human / AI; construct = full name (ABBR)
+          f"LLM-generated household (n={ai_n}).", file=out)
+    # grouped header: α | AVE | CR, each split Human / LLM; construct = full name (ABBR)
     print("%-28s %-13s %-13s %-13s" % ("", "------ α ------", "----- AVE -----", "------ CR ------"), file=out)
     print("%-28s %-6s %-6s %-6s %-6s %-6s %-6s"
-          % ("Construct", "Human", "AI", "Human", "AI", "Human", "AI"), file=out)
+          % ("Construct", "Human", "LLM", "Human", "LLM", "Human", "LLM"), file=out)
     for c in CONS:
         a_h, cr_h, av_h = human_metrics[c]
         a_ai, cr_ai, av_ai = ai_metrics[c]
