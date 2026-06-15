@@ -171,19 +171,9 @@ def main(arm="nothink", model="figure3"):
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human (reference)"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label=f"AI-generated household ({name})")],
         loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=8)
-    # shape = source side ; colour = appraisal (same encoding as the structure figure).
-    # One shared, horizontal key along the figure bottom -- OUT of the MG/NMG panels so it costs no plot area.
-    sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=6, mfc="#cfcfcf", mec="#333",
-                 mew=0.5, label=lab)
-          for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
-          if k in shapes_used]
-    co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#333", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
-    fi = [Line2D([], [], marker="o", ls="none", ms=7, mfc="#777", mfcalt="white", mec="#777",
-                 mew=1.0, fillstyle=f, label=lab)
-          for f, lab in [("full", "both sig"), ("left", "one side sig"), ("none", "both n.s.")]]
-    fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.01),
-               ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=6.5, handletextpad=0.35,
-               columnspacing=1.1, title="shape = source  ·  colour = appraisal  ·  fill = significance")
+    # The scatter encoding (shape = source side; colour = appraisal; fill = human/AI significance
+    # pair) is documented in the CAPTION, not an on-figure legend -- the points are P#-labelled and
+    # cross-reference Table 4, so a 10-item bottom key only adds clutter.
     for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
         annotate_scatter(axS[g], panel_items[g], marker_ms=7, fontsize=6.6, obstacles=[rev_txt[g]])
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
