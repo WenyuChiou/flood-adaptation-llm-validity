@@ -67,7 +67,11 @@ def main(arm="nothink", model="figure3"):
         col = APPR_COL.get(appraisal, "#555")
         mshape = SHAPE.get(shape_key, "o")
         shapes_used.add(shape_key)
-        mk, = ax.plot(h, a, mshape, ms=MS, color=col, mfc=col, mec="#222", mew=0.7, zorder=3)
+        # FILL = human/AI significance pair (full=both p<.05, open=both n.s., left=human only, right=AI only)
+        fs = {(True, True): "full", (True, False): "left", (False, True): "right",
+              (False, False): "none"}[(row.human_p < .05, row.ai_p < .05)]
+        mk, = ax.plot(h, a, mshape, ms=MS + 1, mfc=col, mfcalt="white", mec=col, mew=1.1,
+                      fillstyle=fs, zorder=3)
         mk.set_path_effects(marker_halo(1.5))                      # white underlay: overlapping markers stay distinct
         items.append({"x": h, "y": a, "text": f"P{row.path_num}", "artist": mk})
     diag = ax.text(0.66, 0.74, "AI = human", rotation=45, color="#b0b0b0", fontsize=6.5,
@@ -76,20 +80,10 @@ def main(arm="nothink", model="figure3"):
     ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
     ax.set_xlabel("Human standardized β", fontsize=8.5)
     ax.set_ylabel("AI (score-only) standardized β", fontsize=8.5)
-    # legend: shape = source side ; colour = appraisal
-    sh = [plt.Line2D([], [], marker=SHAPE[k], ls="none", ms=7, mfc="#cfcfcf", mec="#222",
-                     mew=0.6, label=lab)
-          for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
-          if k in shapes_used]
-    co = [Patch(fc=APPR_COL[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
-    leg = ax.legend(handles=sh + co, loc="upper left", fontsize=6, frameon=True, ncol=2,
-                    handletextpad=0.4, labelspacing=1.0, columnspacing=1.3, handleheight=1.4,
-                    borderaxespad=0.15, borderpad=0.5, title="shape = source · colour = appraisal")
-    leg.get_title().set_fontsize(5.6)
-    leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
-    leg.get_frame().set_alpha(0.9)
+    # The encoding (shape = source side; colour = appraisal; fill = human/AI significance pair) lives
+    # in the CAPTION, not an on-figure legend -- the points are P#-labelled and cross-reference Table 4.
     fig.tight_layout()
-    annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[leg, diag])   # P# labels: dodge + collision-free + leaders
+    annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[diag])   # P# labels: dodge + collision-free + leaders
     stem = "fig_structure_full" if arm == "nothink" else f"fig_structure_full_{cfg['singlerun_tag']}"
     F.save(fig, stem, model)
 
