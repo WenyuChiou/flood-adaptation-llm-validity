@@ -80,10 +80,22 @@ def main(arm="nothink", model="figure3"):
     ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
     ax.set_xlabel("Human standardized β", fontsize=8.5)
     ax.set_ylabel("AI (score-only) standardized β", fontsize=8.5)
-    # The encoding (shape = source side; colour = appraisal; fill = human/AI significance pair) lives
-    # in the CAPTION, not an on-figure legend -- the points are P#-labelled and cross-reference Table 4.
+    # legend: symbols + direct names only (NO "shape = source / colour = appraisal" X = Y text).
+    sh = [plt.Line2D([], [], marker=SHAPE[k], ls="none", ms=7, mfc="#cfcfcf", mec="#222",
+                     mew=0.6, label=lab)
+          for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
+          if k in shapes_used]
+    co = [Patch(fc=APPR_COL[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
+    fi = [plt.Line2D([], [], marker="o", ls="none", ms=7, mfc="#777", mfcalt="white", mec="#777",
+                     mew=1.0, fillstyle=f, label=lab)
+          for f, lab in [("full", "both sig"), ("left", "one side"), ("none", "both n.s.")]]
+    leg = ax.legend(handles=sh + co + fi, loc="upper left", fontsize=5.8, frameon=True, ncol=2,
+                    handletextpad=0.4, labelspacing=0.75, columnspacing=1.1, borderaxespad=0.15,
+                    borderpad=0.45)
+    leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
+    leg.get_frame().set_alpha(0.9)
     fig.tight_layout()
-    annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[diag])   # P# labels: dodge + collision-free + leaders
+    annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[leg, diag])   # P# labels: dodge + collision-free + leaders
     stem = "fig_structure_full" if arm == "nothink" else f"fig_structure_full_{cfg['singlerun_tag']}"
     F.save(fig, stem, model)
 
