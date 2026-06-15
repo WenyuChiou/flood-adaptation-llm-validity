@@ -6,8 +6,8 @@ Two coupled problems on these concordance scatters:
 1. Near-coincident markers occlude each other -- e.g. SC->TP (P1) and SC->CP
    (P3) land ~0.02 apart, so the back disc is hidden and effectively "lost".
 2. A static offset table cannot avoid label collisions: the FE-augmented model
-   shifts every point and adds three more (P10-P12), so labels that were clear
-   in the no-FE layout collide near the origin (P8/P12).
+   adds three FE-path points and renumbers the paths, so labels that were clear
+   in the no-FE layout collide (several near-zero paths crowd around the origin).
 
 `annotate_scatter` solves both in one post-layout pass:
 

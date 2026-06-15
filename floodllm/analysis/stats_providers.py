@@ -50,13 +50,23 @@ _MEASUREMENT_DESC = "\n".join(f"{c} =~ {' + '.join(STRUCTURE_ITEMS[c])}" for c i
 _DV_ORDER = ["TP", "CP", "SP", FI]
 
 # Two structural models on the ONE clean lineage (advisor comparison): the main Figure3 model and
-# the FE-augmented variant. figure3 keeps P1-P9; fe appends FE->TP/CP/SP as P10-P12, so every shared
-# path keeps its number across models. FE is an OBSERVED antecedent (no measurement model).
+# the FE-augmented variant. figure3 keeps its own P1-P9. The fe model uses its OWN numbering per the
+# revised human diagram (figures_source/Figure3_human_model_2.png): grouped by DESTINATION
+# (->TP, ->CP, ->SP, then ->FI) with source order SC, PA, FE within each group -- so FE enters as
+# P3/P6/P9 and the perception->FI paths are P10/P11/P12. The two models therefore number shared paths
+# DIFFERENTLY (e.g. TP->FI is P7 in figure3 but P10 in fe); the SEM fit is identical (path ORDER does
+# not affect the spec, which groups by DV in _build_desc), only the displayed P# differ. FE is an
+# OBSERVED antecedent (no measurement model).
 _FIGURE3_PATHS = [
     ("SC", "TP"), ("PA", "TP"), ("SC", "CP"), ("PA", "CP"),
     ("SC", "SP"), ("PA", "SP"), ("TP", FI), ("CP", FI), ("SP", FI),
 ]
-_FE_PATHS = _FIGURE3_PATHS + [("FE", "TP"), ("FE", "CP"), ("FE", "SP")]
+_FE_PATHS = [
+    ("SC", "TP"), ("PA", "TP"), ("FE", "TP"),     # P1, P2, P3  -> TP
+    ("SC", "CP"), ("PA", "CP"), ("FE", "CP"),     # P4, P5, P6  -> CP
+    ("SC", "SP"), ("PA", "SP"), ("FE", "SP"),     # P7, P8, P9  -> SP
+    ("TP", FI), ("CP", FI), ("SP", FI),           # P10, P11, P12 -> FI
+]
 
 
 def _build_desc(struct_paths):
