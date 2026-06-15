@@ -74,8 +74,8 @@ def violins(ax, spread_rows):
 
 
 def concord(ax, HB, AB, lim, pathnums):
-    ax.axhspan(0, lim, xmin=0.5, xmax=1, color="#000", alpha=0.05, zorder=0)        # upper-left reversed
-    ax.axhspan(-lim, 0, xmin=0, xmax=0.5, color="#000", alpha=0.05, zorder=0)       # lower-right reversed
+    ax.axhspan(0, lim, xmin=0, xmax=0.5, color="#000", alpha=0.05, zorder=0)         # upper-left reversed (human<0, LLM>0)
+    ax.axhspan(-lim, 0, xmin=0.5, xmax=1, color="#000", alpha=0.05, zorder=0)        # lower-right reversed (human>0, LLM<0)
     ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)
     ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
     shapes_used = set(); items = []

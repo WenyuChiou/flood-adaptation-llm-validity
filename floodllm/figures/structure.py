@@ -51,6 +51,13 @@ def main(arm="nothink", model="figure3"):
     APPR_COL = F.APPRAISAL_COLOR
 
     fig, ax = plt.subplots(figsize=(116 * F.MM, 108 * F.MM))
+    # REVERSED quadrants (human and LLM disagree in sign) shaded grey, as in fig_equity:
+    # upper-left = human<0 / LLM>0, lower-right = human>0 / LLM<0. lim is asymmetric, so β=0 is
+    # not at axes-centre -- locate its axes-fraction f0 for the axhspan x-bounds.
+    lo, hi = lim
+    f0 = (0 - lo) / (hi - lo)                                              # axes-fraction of β = 0
+    ax.axhspan(0, hi, xmin=0, xmax=f0, color="#000", alpha=0.05, zorder=0)  # upper-left reversed
+    ax.axhspan(lo, 0, xmin=f0, xmax=1, color="#000", alpha=0.05, zorder=0)  # lower-right reversed
     ax.plot(lim, lim, ls="--", color="#bbb", lw=0.8, zorder=0)              # LLM = human (concordance)
     ax.axhline(0, color="#eeeeee", lw=0.8, zorder=0)
     ax.axvline(0, color="#eeeeee", lw=0.8, zorder=0)
@@ -76,6 +83,9 @@ def main(arm="nothink", model="figure3"):
         items.append({"x": h, "y": a, "text": f"P{row.path_num}", "artist": mk})
     diag = ax.text(0.66, 0.74, "LLM = human", rotation=45, color="#b0b0b0", fontsize=6.5,
                    style="italic", ha="center", va="center", rotation_mode="anchor")
+    # label the reversed shading in the lower-right reversed corner (upper-left is taken by the legend)
+    rev = ax.text(0.97, -0.78, "reversed", color="#999", style="italic", fontsize=6.5,
+                  ha="right", va="bottom")
 
     ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
     ax.set_xlabel("Human standardized β", fontsize=8.5)
@@ -95,7 +105,7 @@ def main(arm="nothink", model="figure3"):
     leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none")
     leg.get_frame().set_alpha(0.9)
     fig.tight_layout()
-    annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[leg, diag])   # P# labels: dodge + collision-free + leaders
+    annotate_scatter(ax, items, marker_ms=MS, fontsize=6.5, obstacles=[leg, diag, rev])   # P# labels: dodge + collision-free + leaders
     stem = "fig_structure_full" if arm == "nothink" else f"fig_structure_full_{cfg['singlerun_tag']}"
     F.save(fig, stem, model)
 
