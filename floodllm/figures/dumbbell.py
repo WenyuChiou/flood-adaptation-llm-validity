@@ -1,10 +1,12 @@
 """Sec 4.3 / 4.4 companion: fidelity DUMBBELL -- per-path human vs AI (score-only)
 standardized path coefficient, flagging only the non-significant endpoints ("n.s.").
 
-Descriptive, NOT interpretive: each row shows the human estimate (dark dot) and the
-AI estimate (open dot) joined by a neutral connector, so the reader reads magnitude,
-sign / direction (a marker crossing 0), and significance directly -- the figure does
-NOT impose a reproduced / reversed / manufactured verdict. Pairs with the concordance
+Descriptive: each row shows the human estimate (dark dot) and the AI estimate (open dot)
+joined by a neutral connector, so the reader reads magnitude, sign / direction (a marker
+crossing 0), and significance directly. A path whose DIRECTION is reproduced -- human and
+AI both significant (p<.05) and the same sign -- is drawn with a STAR instead of a dot, so
+the consistent paths stand out at a glance; everything else (reversed / lost / manufactured
+/ either endpoint n.s.) stays a circle. Pairs with the concordance
 scatter: `main` is the POOLED dumbbell (pairs with fig_structure_full); `main_equity`
 is the within-group MG | NMG dumbbell (pairs with fig_equity), sharing one human/AI key.
 
@@ -39,8 +41,12 @@ def _panel(ax, items):
     ax.axvspan(-1.0, 0, color="#000", alpha=0.03, zorder=0)        # left of 0 = negative effect
     for y, hb, hp, ab, ap in items:
         ax.plot([hb, ab], [y, y], color="#b0b0b0", lw=2.2, zorder=2, solid_capstyle="round")
-        ax.plot(hb, y, "o", ms=7, color="#222", mec="#222", zorder=5)                      # human
-        ax.plot(ab, y, "o", ms=7.5, mfc="white", mec=F.OI["orange"], mew=2.1, zorder=5)    # AI (open)
+        # CONSISTENT pair = human AND AI both significant (p<.05) AND same sign -> star marker
+        # (the path's DIRECTION is reproduced); everything else stays a circle.
+        consistent = (hp < .05) and (ap < .05) and ((hb > 0) == (ab > 0))
+        mk, hms, ams = ("*", 16, 16.5) if consistent else ("o", 7, 7.5)
+        ax.plot(hb, y, mk, ms=hms, color="#222", mec="#222", zorder=5)                      # human
+        ax.plot(ab, y, mk, ms=ams, mfc="white", mec=F.OI["orange"], mew=2.1, zorder=5)      # AI (open)
         # only FLAG the non-significant endpoints (the informative exceptions); significant = unlabelled.
         # at n~800-900 every significant path is p<.001, so star COUNTS carry no information.
         dy_h, dy_a = (7, 7) if abs(hb - ab) >= 0.10 else (7, -12)  # close markers -> one label up, one down
@@ -60,7 +66,9 @@ def _ha_legend(ax, ai_lab):
     have the AI estimate on the left). The 'n.s. = not significant' convention goes in the caption."""
     handles = [Line2D([], [], marker="o", ls="none", ms=7, color="#222", label="human"),
                Line2D([], [], marker="o", ls="none", ms=7, mfc="white", mec=F.OI["orange"],
-                      mew=1.9, label=ai_lab)]
+                      mew=1.9, label=ai_lab),
+               Line2D([], [], marker="*", ls="none", ms=13, color="#555", mec="#555",
+                      label="both significant, same sign")]
     leg = ax.legend(handles=handles, loc="upper right", ncol=1, fontsize=8, frameon=True,
                     framealpha=0.9, edgecolor="none", borderpad=0.5, handletextpad=0.4)
     leg.get_frame().set_facecolor("white")
