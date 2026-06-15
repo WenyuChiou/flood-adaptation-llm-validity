@@ -78,7 +78,7 @@ def main(arm="nothink", model="figure3"):
     """POOLED dumbbell (sec 4.3) -- one panel, all households."""
     cfg = ARMS[arm]
     stats = compute_structure_runs(arm, model)   # AI betas = median across the 10 runs (B1)
-    ai_lab = "AI (score-only)" if arm == "nothink" else "AI (reasoning)"
+    ai_lab = "LLM-generated household"
 
     paths = [(int(r.path_num), _short(f"{r.dv}~{r.iv}"), r.human_beta, r.human_p, r.ai_beta, r.ai_p)
              for r in stats.itertuples(index=False)
@@ -105,7 +105,7 @@ def main_equity(arm="nothink", model="figure3"):
     cfg = ARMS[arm]
     s = compute_equity_runs(arm, model)   # per-group AI betas = median across the 10 runs (B1)
     st = s[s["section"] == "structure"]
-    ai_lab = "AI (score-only)" if arm == "nothink" else "AI (reasoning)"
+    ai_lab = "LLM-generated household"
 
     bg = {}
     for g in ["MG", "NMG"]:

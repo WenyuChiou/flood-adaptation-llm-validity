@@ -74,12 +74,12 @@ def main(arm="nothink", model="figure3"):
                       fillstyle=fs, zorder=3)
         mk.set_path_effects(marker_halo(1.5))                      # white underlay: overlapping markers stay distinct
         items.append({"x": h, "y": a, "text": f"P{row.path_num}", "artist": mk})
-    diag = ax.text(0.66, 0.74, "AI = human", rotation=45, color="#b0b0b0", fontsize=6.5,
+    diag = ax.text(0.66, 0.74, "LLM = human", rotation=45, color="#b0b0b0", fontsize=6.5,
                    style="italic", ha="center", va="center", rotation_mode="anchor")
 
     ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
     ax.set_xlabel("Human standardized β", fontsize=8.5)
-    ax.set_ylabel("AI (score-only) standardized β", fontsize=8.5)
+    ax.set_ylabel("LLM-generated household standardized β", fontsize=8.5)
     # legend: symbols + direct names only (NO "shape = source / colour = appraisal" X = Y text).
     sh = [plt.Line2D([], [], marker=SHAPE[k], ls="none", ms=7, mfc="#cfcfcf", mec="#222",
                      mew=0.6, label=lab)

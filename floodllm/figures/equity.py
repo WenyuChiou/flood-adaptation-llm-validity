@@ -161,7 +161,7 @@ def main(arm="nothink", model="figure3"):
         axS[g].set_xlabel(r"Human path coefficient ($\beta$)")
         axS[g].text(0.5, 1.04, f"{g}  (n={NMAP[g]})", transform=axS[g].transAxes,
                     ha="center", fontsize=9, fontweight="bold")
-    axS["MG"].set_ylabel(r"AI path coefficient ($\beta$)")
+    axS["MG"].set_ylabel(r"LLM-generated household path coefficient ($\beta$)")
     plt.setp(axS["NMG"].get_yticklabels(), visible=False)
 
     F.panel(axV["MG"], "a"); F.panel(axV["NMG"], "b")
@@ -169,7 +169,7 @@ def main(arm="nothink", model="figure3"):
 
     fig.legend(handles=[
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human (reference)"),
-        Patch(fc="white", ec=F.LLM["color"], ls="--", label=f"AI-generated household ({name})")],
+        Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")],
         loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=8)
     # legend: symbols + direct names only (NO "shape = source / colour = appraisal" X = Y text).
     sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=6, mfc="#cfcfcf", mec="#333",

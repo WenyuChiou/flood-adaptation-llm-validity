@@ -68,7 +68,7 @@ def main(arm="nothink", model="figure3"):
     ax.set_xlim(-0.7, len(CONS) - 0.3)
     F.legend_above(ax, handles=[
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human"),
-        Patch(fc="white", ec=F.LLM["color"], ls="--", label=f"AI-generated household ({name})")], ncol=2)
+        Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")], ncol=2)
     fig.tight_layout()
     F.save(fig, f"fig_levels_spread_{tag}", model)
 
