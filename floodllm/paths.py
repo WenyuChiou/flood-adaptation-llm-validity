@@ -34,4 +34,14 @@ ARMS = {
         "singlerun_tag": "fiwg12bD3nt",
         "frozen": True,
     },
+    # cross-model robustness (no-think / score-only). NOT frozen + distinct outputs/cross_model paths,
+    # so it never touches the gemma main arms above. Arm name contains "nothink" -> itemwise_nothink
+    # (score-only) prompt, matching the main arm. Re-add one arm per cross-model model.
+    "llama31_nothink": {
+        "checkpoint": "outputs/cross_model/llm_checkpoint_llama31-8b_itemwise_nothink.jsonl",
+        "runavg_csv": "outputs/cross_model/llm_sem_data_llama31-8b_itemwise_nothink.csv",
+        "singlerun_csv": "outputs/cross_model/single_run/llm_sem_data_llama31-8b_itemwise_nothink.csv",
+        "singlerun_tag": "llama31nt",
+        "frozen": False,
+    },
 }
