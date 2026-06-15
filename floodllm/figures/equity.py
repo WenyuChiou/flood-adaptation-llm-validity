@@ -179,7 +179,8 @@ def main(arm="nothink", model="figure3"):
     co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#333", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
     fi = [Line2D([], [], marker="o", ls="none", ms=7, mfc="#777", mfcalt="white", mec="#777",
                  mew=1.0, fillstyle=f, label=lab)
-          for f, lab in [("full", "both sig"), ("left", "one side"), ("none", "both n.s.")]]
+          for f, lab in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"),
+                         ("none", "both n.s.")]]
     fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.01),
                ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=6.5, handletextpad=0.35,
                columnspacing=1.1)

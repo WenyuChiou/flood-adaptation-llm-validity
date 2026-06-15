@@ -98,7 +98,8 @@ def main(arm="nothink", model="figure3"):
     co = [Patch(fc=APPR_COL[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
     fi = [plt.Line2D([], [], marker="o", ls="none", ms=7, mfc="#777", mfcalt="white", mec="#777",
                      mew=1.0, fillstyle=f, label=lab)
-          for f, lab in [("full", "both sig"), ("left", "one side"), ("none", "both n.s.")]]
+          for f, lab in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"),
+                         ("none", "both n.s.")]]
     leg = ax.legend(handles=sh + co + fi, loc="upper left", fontsize=5.8, frameon=True, ncol=2,
                     handletextpad=0.4, labelspacing=0.75, columnspacing=1.1, borderaxespad=0.15,
                     borderpad=0.45)
