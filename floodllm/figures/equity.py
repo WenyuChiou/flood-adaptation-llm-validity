@@ -92,7 +92,13 @@ def concord(ax, HB, AB, lim, pathnums):
         col = F.APPRAISAL_COLOR.get(appraisal, "#555")    # colour = appraisal; shape = source side
         mshape = F.PATH_SHAPE.get(shape_key, "o")
         shapes_used.add(shape_key)
-        mk, = ax.plot(h, a, mshape, ms=7, color=col, mfc=col, mec="#333", mew=0.7, zorder=4)
+        # FILL encodes the human/AI significance PAIR (colour=appraisal, shape=source kept):
+        #   full = both p<.05 ; open = both n.s. ; left-half = human only ; right-half = AI only.
+        hsig, asig = h_t[1] < .05, a_t[1] < .05
+        fs = {(True, True): "full", (True, False): "left",
+              (False, True): "right", (False, False): "none"}[(hsig, asig)]
+        mk, = ax.plot(h, a, mshape, ms=8.5, mfc=col, mfcalt="white", mec=col, mew=1.2,
+                      fillstyle=fs, zorder=4)
         mk.set_path_effects(marker_halo(1.4))             # white underlay: overlapping markers stay distinct
         items.append({"x": h, "y": a, "text": f"P{int(pnum)}", "artist": mk})
     ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
@@ -172,9 +178,12 @@ def main(arm="nothink", model="figure3"):
           for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
           if k in shapes_used]
     co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#333", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
-    fig.legend(handles=sh + co, loc="lower center", bbox_to_anchor=(0.5, -0.01),
-               ncol=len(sh) + len(co), frameon=False, fontsize=6.5, handletextpad=0.35,
-               columnspacing=1.3, title="shape = source  ·  colour = appraisal")
+    fi = [Line2D([], [], marker="o", ls="none", ms=7, mfc="#777", mfcalt="white", mec="#777",
+                 mew=1.0, fillstyle=f, label=lab)
+          for f, lab in [("full", "both sig"), ("left", "one side sig"), ("none", "both n.s.")]]
+    fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.01),
+               ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=6.5, handletextpad=0.35,
+               columnspacing=1.1, title="shape = source  ·  colour = appraisal  ·  fill = significance")
     for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
         annotate_scatter(axS[g], panel_items[g], marker_ms=7, fontsize=6.6, obstacles=[rev_txt[g]])
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
@@ -190,7 +199,7 @@ def main(arm="nothink", model="figure3"):
                  row.sd_ratio_min, row.sd_ratio_max))
 
     print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / AI ({name}).")
-    print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.) -- the 4 sig states are read here, NOT on the plot.")
+    print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.) -- the 4 sig states are ALSO on the scatter via marker fill (full=both sig, half=one side, open=both n.s.).")
     print(" #  %-26s %-22s %-22s" % ("path", "MG  H / AI", "NMG  H / AI"))
     for prow in ordered.itertuples(index=False):
         k, lab, pn = prow.path_key, prow.path_label, int(prow.path_num)
