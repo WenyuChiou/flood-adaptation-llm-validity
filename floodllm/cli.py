@@ -177,6 +177,31 @@ def _run_tables(name, arm):
         TABLE_REGISTRY[target](arm=arm)
 
 
+def _save_usage(cfg, backend, model, resume=False):
+    """Persist cumulative token + time usage to the arm's usage_json (a drift-proof source for a
+    cross-model compute table, mirroring the gemma Table S2 source). The in-memory backend counter
+    resets each process, so a run split across several --resume invocations ACCUMULATES onto the
+    prior JSON; a fresh (non-resume) run overwrites. Caveat: only gracefully-finished segments are
+    recorded (a hard-killed process never reaches this dump) -- for exact totals across hard kills,
+    derive per-run cost from the checkpoint call count, as Table S2 does for the 7-of-10 case."""
+    import json
+    path = cfg.get("usage_json")
+    if not path or not hasattr(backend, "usage_summary"):
+        return
+    p = _abs_path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    cur = backend.usage_summary()
+    cur["model"] = model
+    if resume and p.exists():
+        prev = json.loads(p.read_text(encoding="utf-8"))
+        for k in ("calls", "input_tokens", "output_tokens", "eval_ns", "total_ns"):
+            cur[k] = int(prev.get(k, 0)) + int(cur.get(k, 0))
+        cur["eval_duration_s"] = round(cur["eval_ns"] / 1e9, 1)
+        cur["model_total_s"] = round(cur["total_ns"] / 1e9, 1)
+    p.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+    print(f"[usage] saved -> {_display_path(p)} (cumulative calls={cur['calls']})")
+
+
 def cmd_elicit(args):
     cfg = paths.ARMS.get(args.arm)
     if cfg is None:
@@ -218,6 +243,7 @@ def cmd_elicit(args):
     sem_df.to_csv(out, index=False)
     print(f"Done: arm={args.arm} n_obs={len(sem_df)} -> {_display_path(out)}")
     _print_usage(backend)
+    _save_usage(cfg, backend, model, resume=args.resume)
 
 
 def cmd_build_datasets(args):

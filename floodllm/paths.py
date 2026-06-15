@@ -42,6 +42,7 @@ ARMS = {
         "runavg_csv": "outputs/cross_model/llm_sem_data_llama31-8b_itemwise_nothink.csv",
         "singlerun_csv": "outputs/cross_model/single_run/llm_sem_data_llama31-8b_itemwise_nothink.csv",
         "singlerun_tag": "llama31nt",
+        "usage_json": "outputs/cross_model/usage_llama31-8b_itemwise_nothink.json",
         "frozen": False,
     },
 }
