@@ -48,6 +48,60 @@ def _disparity_verdict(gap_h, p_h, gap_a, p_a):
     return "reproduced" if (same_sign and p_a < .05) else "distorted"
 
 
+def between_group_levels(arm="nothink", model="fe"):
+    """Per construct, does the LLM reproduce the human MG-vs-NMG LEVEL gap? Welch's two-sample t
+    (MG vs NMG), run separately on the human and the LLM side (run-1 per-household values).
+    Returns [(construct, label, human_gap, human_p, llm_gap, llm_p, verdict)]; gap = mean(MG)-mean(NMG).
+    Shared by the .txt table and the .docx so they cannot drift."""
+    eq = compute_equity(arm, model)
+    sp = eq[eq["section"] == "spread"]
+    by_gc = {(r.group, r.construct): r for r in sp.itertuples(index=False)}
+    order = list(dict.fromkeys((r.construct, r.construct_label) for r in sp.itertuples(index=False)))
+    rows = []
+    for con, clabel in order:
+        rMG, rNMG = by_gc.get(("MG", con)), by_gc.get(("NMG", con))
+        if rMG is None or rNMG is None:
+            continue
+        hM, hN = np.asarray(rMG.human_values, float), np.asarray(rNMG.human_values, float)
+        aM, aN = np.asarray(rMG.ai_values, float), np.asarray(rNMG.ai_values, float)
+        if min(len(hM), len(hN), len(aM), len(aN)) < 3:
+            continue
+        _, ph = ttest_ind(hM, hN, equal_var=False)
+        _, pa = ttest_ind(aM, aN, equal_var=False)
+        gh, ga = hM.mean() - hN.mean(), aM.mean() - aN.mean()
+        rows.append((con, clabel, gh, ph, ga, pa, _disparity_verdict(gh, ph, ga, pa)))
+    return rows
+
+
+def between_group_structure(arm="nothink", model="fe"):
+    """Per path, does the LLM reproduce the human MG-vs-NMG beta gap? z-test on (b_MG - b_NMG),
+    SE backed out from each within-group p (rigorous = within-group bootstrap; flagged in captions).
+    Returns [(path_num, path_label, human_dbeta, human_p, llm_dbeta, llm_p, verdict)]. LLM beta =
+    median of the N runs. Shared by the .txt table and the .docx."""
+    stats = compute_equity_runs(arm, model)
+    structure = stats[stats["section"] == "structure"]
+    ordered = (structure[["path_key", "path_label", "path_num"]]
+               .drop_duplicates().sort_values("path_num"))
+    by_group = {
+        g: {r.path_key: (r.human_beta, r.human_p, r.ai_beta, r.ai_p)
+            for r in structure[structure["group"] == g].itertuples(index=False)}
+        for g in ["MG", "NMG"]
+    }
+    rows = []
+    for prow in ordered.itertuples(index=False):
+        key, label, pnum = prow.path_key, prow.path_label, int(prow.path_num)
+        hMb, hMp, aMb, aMp = by_group["MG"].get(key, (np.nan, 1, np.nan, 1))
+        hNb, hNp, aNb, aNp = by_group["NMG"].get(key, (np.nan, 1, np.nan, 1))
+        dh = hMb - hNb
+        zh = dh / np.hypot(_se_from_p(hMb, hMp), _se_from_p(hNb, hNp))
+        ph = 2 * (1 - norm.cdf(abs(zh)))
+        da = aMb - aNb
+        za = da / np.hypot(_se_from_p(aMb, aMp), _se_from_p(aNb, aNp))
+        pa = 2 * (1 - norm.cdf(abs(za)))
+        rows.append((pnum, label, dh, ph, da, pa, _disparity_verdict(dh, ph, da, pa)))
+    return rows
+
+
 def render(arm="nothink", model="figure3"):
     # LLM side = MEDIAN across the N complete runs (not run-averaged); spread shows the [min,max]
     # run range; per-path structure run range lives in structural_betas_by_group.csv.
@@ -96,28 +150,13 @@ def render(arm="nothink", model="figure3"):
               % (path_num, label, pair("MG"), pair("NMG")), file=out)
 
     # ---- BETWEEN-group difference reproduction (does the LLM reproduce the human MG-NMG gap?) ----
-    eq = compute_equity(arm, model)                       # run-1 per-household values for the level test
-    sp1 = eq[eq["section"] == "spread"]
-    by_gc1 = {(r.group, r.construct): r for r in sp1.itertuples(index=False)}
-    lvl_order = list(dict.fromkeys((r.construct, r.construct_label) for r in sp1.itertuples(index=False)))
-
+    # Rows come from the shared between_group_* functions, so this .txt and the .docx cannot drift.
     print(f"\nTABLE C (sec 4.4 BETWEEN-group LEVEL difference): does the LLM reproduce the human MG-NMG "
           f"construct-level gap? Welch's t (MG vs NMG), gap = mean(MG) - mean(NMG), run-1 values.", file=out)
     print("CAVEAT: a same-sign gap is partly circular (MG is defined from the demographics fed to the LLM); "
           "read direction + reproduction, not magnitude.", file=out)
     print("%-28s %-20s %-20s %s" % ("construct", "HUMAN gap (p)", "LLM gap (p)", "verdict"), file=out)
-    for con, clabel in lvl_order:
-        rMG, rNMG = by_gc1.get(("MG", con)), by_gc1.get(("NMG", con))
-        if rMG is None or rNMG is None:
-            continue
-        hM, hN = np.asarray(rMG.human_values, float), np.asarray(rNMG.human_values, float)
-        aM, aN = np.asarray(rMG.ai_values, float), np.asarray(rNMG.ai_values, float)
-        if min(len(hM), len(hN), len(aM), len(aN)) < 3:
-            continue
-        _, ph = ttest_ind(hM, hN, equal_var=False)
-        _, pa = ttest_ind(aM, aN, equal_var=False)
-        gh, ga = hM.mean() - hN.mean(), aM.mean() - aN.mean()
-        v = _disparity_verdict(gh, ph, ga, pa)
+    for con, clabel, gh, ph, ga, pa, v in between_group_levels(arm, model):
         print("%-28s %-20s %-20s %s"
               % (f"{clabel} ({con})", f"{gh:+.2f} ({star(ph) or 'n.s.'})",
                  f"{ga:+.2f} ({star(pa) or 'n.s.'})", v), file=out)
@@ -127,17 +166,7 @@ def render(arm="nothink", model="figure3"):
     print("CAVEAT: SE approximated from the within-group p (the rigorous test is a within-group bootstrap); "
           "the human MG (n=148) arm is power-limited, so most human between-group beta gaps are n.s.", file=out)
     print(" #  %-26s %-20s %-20s %s" % ("path", "HUMAN Δβ (p)", "LLM Δβ (p)", "verdict"), file=out)
-    for prow in ordered.itertuples(index=False):
-        key, label, path_num = prow.path_key, prow.path_label, int(prow.path_num)
-        hM_b, hM_p, aM_b, aM_p = by_group["MG"].get(key, (np.nan, 1, np.nan, 1))
-        hN_b, hN_p, aN_b, aN_p = by_group["NMG"].get(key, (np.nan, 1, np.nan, 1))
-        dh = hM_b - hN_b
-        zh = dh / np.hypot(_se_from_p(hM_b, hM_p), _se_from_p(hN_b, hN_p))
-        ph = 2 * (1 - norm.cdf(abs(zh)))
-        da = aM_b - aN_b
-        za = da / np.hypot(_se_from_p(aM_b, aM_p), _se_from_p(aN_b, aN_p))
-        pa = 2 * (1 - norm.cdf(abs(za)))
-        v = _disparity_verdict(dh, ph, da, pa)
+    for path_num, label, dh, ph, da, pa, v in between_group_structure(arm, model):
         print(" %2d %-26s %-20s %-20s %s"
               % (path_num, label, f"{dh:+.2f} ({star(ph) or 'n.s.'})",
                  f"{da:+.2f} ({star(pa) or 'n.s.'})", v), file=out)
@@ -156,4 +185,4 @@ def main(arm="nothink", model="figure3"):
     return out
 
 
-__all__ = ["main", "render", "star"]
+__all__ = ["main", "render", "star", "between_group_levels", "between_group_structure"]

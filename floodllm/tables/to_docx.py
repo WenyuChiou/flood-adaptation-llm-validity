@@ -506,7 +506,58 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
         ("Stars", "Path significance (LLM from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
         ("Group sizes", "Per-group sample size.", "MG n=148 (small, read with caution), NMG n=789"),
     ])
-    return ta, tb
+
+    # ---- Tables 4C / 4D: BETWEEN-group difference reproduction (shared providers; cannot drift) ----
+    from floodllm.tables.equity import between_group_levels, between_group_structure
+
+    def _gap(value, p_value):
+        return f"{value:+.2f} ({_star(p_value) or 'n.s.'})"
+
+    doc.add_heading("Table 4C. Between-group level difference (does the LLM reproduce the human MG–NMG gap?)", level=2)
+    doc.add_paragraph().add_run(
+        "Per construct, Welch's two-sample t-test of the marginalized (MG) vs non-marginalized (NMG) mean, "
+        "run separately on the human side and the LLM side; gap = mean(MG) − mean(NMG). The verdict asks "
+        "whether the LLM reproduces the human between-group gap. A same-sign gap is partly circular, because "
+        "the marginalization strata are defined from the demographic attributes supplied to the model, so read "
+        "the direction and the reproduction verdict, not the magnitude."
+    ).italic = True
+    tc = doc.add_table(rows=1, cols=4)
+    tc.style = "Table Grid"
+    _header_row(tc, ["Construct", "Human gap (p)", "LLM gap (p)", "Verdict"])
+    for con, clabel, gh, ph, ga, pa, verdict in between_group_levels(arm, model):
+        cells = tc.add_row().cells
+        cells[0].text = f"{clabel} ({con})"
+        cells[1].text = _gap(gh, ph)
+        cells[2].text = _gap(ga, pa)
+        cells[3].text = verdict
+
+    doc.add_heading("Table 4D. Between-group structure difference (does the LLM reproduce the human MG–NMG path gap?)", level=2)
+    doc.add_paragraph().add_run(
+        f"Per path, a z-test on the between-group beta difference (β_MG − β_NMG) of the "
+        f"{_MODEL_LABEL.get(model, model)}, on the human side and the LLM side; the standard error is "
+        "approximated from each within-group p-value (the rigorous test is a within-group bootstrap). The "
+        "human MG arm (n=148) is power-limited, so most human between-group path gaps are non-significant. "
+        "*** p<.001, ** p<.01, * p<.05."
+    ).italic = True
+    td = doc.add_table(rows=1, cols=5)
+    td.style = "Table Grid"
+    _header_row(td, ["#", "Path", "Human Δβ (p)", "LLM Δβ (p)", "Verdict"])
+    for pnum, label, dh, ph, da, pa, verdict in between_group_structure(arm, model):
+        cells = td.add_row().cells
+        cells[0].text = str(pnum)
+        cells[1].text = label.replace("->", " → ")
+        cells[2].text = _gap(dh, ph)
+        cells[3].text = _gap(da, pa)
+        cells[4].text = verdict
+    _metric_notes(doc, [
+        ("Verdict", "Whether the LLM reproduces the human MG–NMG difference.",
+         "reproduced / distorted / LLM MANUFACTURES (human ~flat, LLM imposes a gap)"),
+        ("Same-sign level gap", "Direction the LLM reproduces; partly entailed by the supplied demographics.",
+         "read direction, not magnitude (circularity)"),
+        ("Structure SE", "Backed out from the within-group p (rigorous = within-group bootstrap).",
+         "MG n=148 under-powers the human between-group test"),
+    ])
+    return ta, tb, tc, td
 
 
 SECTION_BUILDERS = {
