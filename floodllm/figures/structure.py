@@ -1,9 +1,10 @@
-"""Sec 4.3 figure: structural-path comparison, human survey vs LLM-generated household
-(score-only), FULL theoretical model (Fig 3, 9 paths, all five constructs retained --
-every construct passes alpha and the standardized betas are in range). Pooled fit.
-Per path: standardized beta, human (dark) vs LLM (open). Numbers -> companion table.
+"""Sec 4.3 figure (SQ1 structure): structural-path comparison, human survey vs LLM-generated
+household (score-only). MAIN model = fe (12 paths, SC/PA/FE -> TP/CP/SP -> FI; figure3 9-path
+-> SI). Pooled fit, by-destination P1-P12. Per path: standardized beta, human vs LLM; magnitude
+(distance from y=x) is NOT interpreted -- sign + existence only. SP (institutional trust) does
+not cohere (sec 4.1) so SP paths read by sign only (SI). Numbers -> companion table.
 
-Run:  python src/fig_structure_full.py
+Run:  python -c "from floodllm.figures import structure; structure.main('nothink','fe')"
 """
 from floodllm.analysis.stats_providers import (
     FI,
@@ -37,7 +38,7 @@ def fit_betas(df):
     return betas, n
 
 
-def main(arm="nothink", model="figure3"):
+def main(arm="nothink", model="fe"):             # fe = main model (2026-06-15, "都用FE"); pass model="figure3" for the SI robustness figure
     cfg = ARMS[arm]
     stats = compute_structure_runs(arm, model)   # LLM betas = median across the 10 runs (B1)
     hn = int(stats["human_n"].iloc[0])

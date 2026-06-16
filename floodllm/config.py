@@ -72,9 +72,9 @@ MG_VALUE     = 1            # Indicators_Satisfied == 1  -> "MG"
 CONSTRUCT_ITEMS = {
     "SC": ["Q21_1", "Q21_2", "Q21_3", "Q21_4"],                       # social capital          (4)
     "PA": ["Q21_7", "Q21_8", "Q21_9", "Q21_10", "Q21_11", "Q21_13"],  # place attachment        (6)
-    "TP": ["Q22_1", "Q22_2", "Q22_8", "Q22_9", "Q22_10", "Q22_11"],   # threat perception       (6)
-    "CP": ["Q25_1", "Q25_2", "Q25_5", "Q25_7", "Q25_8"],              # coping perception       (5)
-    "SP": ["Q25_3", "Q25_6", "Q25_9"],                               # stakeholder perception   (3)
+    "TP": ["Q22_1", "Q22_2", "Q22_8", "Q22_9", "Q22_10", "Q22_11"],   # threat appraisal        (6)
+    "CP": ["Q25_1", "Q25_2", "Q25_5", "Q25_7", "Q25_8"],              # coping appraisal        (5)
+    "SP": ["Q25_3", "Q25_6", "Q25_9"],                               # institutional trust      (3)
 }
 
 # Flood Experience: FACTUAL antecedent, NOT an elicited construct — a survey

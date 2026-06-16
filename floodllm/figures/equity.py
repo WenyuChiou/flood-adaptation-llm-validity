@@ -1,4 +1,4 @@
-"""MAIN Fig (sec 4.4 equity): WITHIN-GROUP fidelity, 2x2 (score-only, full 9-path model).
+"""MAIN Fig (sec 4.4 = SQ2 group fidelity): WITHIN-GROUP fidelity, 2x2 (score-only, fe 12-path model; figure3 -> SI).
 
 The equity question = "are the LLM-generated households usable FOR the marginalized group
 itself?" -> tested WITHIN each stratum. This is the de-circularized quantity: within-group
@@ -107,7 +107,7 @@ def concord(ax, HB, AB, lim, pathnums):
     return shapes_used, items, rev
 
 
-def main(arm="nothink", model="figure3"):
+def main(arm="nothink", model="fe"):             # fe = main model (2026-06-15, "都用FE"); pass model="figure3" for the SI robustness figure
     _ensure_utf8_stdout()
     cfg = ARMS[arm]
     stats = compute_equity(arm, model)              # run 1 -> violin distributions (Row 1)
