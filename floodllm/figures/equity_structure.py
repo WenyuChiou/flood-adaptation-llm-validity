@@ -4,10 +4,9 @@ fe 12-path model; figure3 -> SI. Companion to the within-group structure verdict
 Same 4 per-group betas as Table 4C, re-axed to show the BETWEEN-group (MG vs NMG) relationship and
 whether the LLM reproduces it: two panels, (a) Human, (b) LLM-generated household; x = beta in NMG,
 y = beta in MG, per path. The y=x diagonal = the path is the SAME in both groups (no group
-difference); the upper-left / lower-right shaded wedges = the path FLIPS SIGN between groups. Marker
-colour = appraisal (TP/CP/SP), shape = the source side (SC/PA/FE) or FI; FILL encodes the per-group
-significance pair (full = significant in BOTH groups, right-half = NMG only, left-half = MG only,
-open = neither).
+difference); points OFF the diagonal = the path differs between groups. Marker colour = appraisal
+(TP/CP/SP), shape = the source side (SC/PA/FE) or FI; FILL encodes the per-group significance pair
+(full = significant in BOTH groups, right-half = NMG only, left-half = MG only, open = neither).
 
 WHY THIS IS SI, NOT A MAIN PROOF: the between-group path comparison is not licensed as an inferential
 test -- measurement non-invariance (sec 4.1) makes a cross-group beta uninterpretable, and MG (n=148)
@@ -40,12 +39,10 @@ def _parse(path_key):
 
 
 def _panel(ax, pts, lim):
-    """One side's between-group scatter: x = beta(NMG), y = beta(MG); y=x = no group difference,
-    the upper-left / lower-right wedges = sign flip between groups. FILL = (sig in NMG, sig in MG)."""
-    # axhspan xmin/xmax are AXES-fraction: 0.5 maps to x=0 only because xlim==ylim==(-lim, lim) (symmetric).
-    ax.axhspan(0, lim, xmin=0, xmax=0.5, color="#000", alpha=0.05, zorder=0)    # upper-left: NMG<0, MG>0
-    ax.axhspan(-lim, 0, xmin=0.5, xmax=1, color="#000", alpha=0.05, zorder=0)   # lower-right: NMG>0, MG<0
-    ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)
+    """One side's between-group scatter: x = beta(NMG), y = beta(MG); the y=x diagonal = the path is
+    the same in both groups (no group difference), points off the diagonal = the path differs between
+    groups. FILL = (sig in NMG, sig in MG)."""
+    ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)   # y=x: path identical in both groups
     ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
     # key = (sigNMG, sigMG); "right" half = NMG-only (x-axis side), "left" = MG-only (y-axis side).
     # NB: opposite half-fill convention from the retired per-side concordance file -- do not copy that one.
@@ -60,8 +57,6 @@ def _panel(ax, pts, lim):
         mk.set_path_effects(marker_halo(1.3))
         items.append({"x": d["x"], "y": d["y"], "text": f"P{d['pnum']}", "artist": mk})
     ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
-    ax.text(-0.93 * lim, 0.84 * lim, "sign-flip", color="#999", style="italic", fontsize=6)
-    ax.text(0.9 * lim, -0.86 * lim, "sign-flip", color="#999", style="italic", fontsize=6, ha="right")
     return items
 
 
