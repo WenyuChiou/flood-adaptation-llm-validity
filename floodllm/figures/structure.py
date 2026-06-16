@@ -1,7 +1,7 @@
 """Sec 4.3 figure (SQ1 structure): structural-path comparison, human survey vs LLM-generated
 household (score-only). MAIN model = fe (12 paths, SC/PA/FE -> TP/CP/SP -> FI; figure3 9-path
 -> SI). Pooled fit, by-destination P1-P12. Per path: standardized beta, human vs LLM; magnitude
-(distance from y=x) is NOT interpreted -- sign + existence only. SP (institutional trust) does
+(distance from y=x) is NOT interpreted -- sign + existence only. SP (stakeholder perception) does
 not cohere (sec 4.1) so SP paths read by sign only (SI). Numbers -> companion table.
 
 Run:  python -c "from floodllm.figures import structure; structure.main('nothink','fe')"

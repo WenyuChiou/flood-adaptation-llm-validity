@@ -21,9 +21,9 @@ CONS = ["SC", "PA", "TP", "CP", "SP"]
 CONSTRUCT_FULL = {
     "SC": "social capital",
     "PA": "place attachment",
-    "TP": "threat appraisal",
-    "CP": "coping appraisal",
-    "SP": "institutional trust",
+    "TP": "threat perception",
+    "CP": "coping perception",
+    "SP": "stakeholder perception",
     "INS": "insurance intention",
     "FE": "flood experience",
 }

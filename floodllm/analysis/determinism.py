@@ -42,8 +42,8 @@ from floodllm.paths import ARMS
 from sklearn.linear_model import LinearRegression
 
 CONS = ["SC", "PA", "TP", "CP", "SP"]
-NM = {"SC": "social capital", "PA": "place attachment", "TP": "threat appraisal",
-      "CP": "coping appraisal", "SP": "institutional trust"}
+NM = {"SC": "social capital", "PA": "place attachment", "TP": "threat perception",
+      "CP": "coping perception", "SP": "stakeholder perception"}
 NAME_MAP = {"fiwg12b": "gemma4:12b", "fiwg12bD3": "gemma4:12b+demo",
             "fiwg12bD3nt": "gemma4:12b, score-only", "fiwllama": "llama3.1:8b",
             "fiwe4b": "gemma4:e4b", "fiwolmo": "olmo2:7b", "fiwq38": "qwen3:8b",

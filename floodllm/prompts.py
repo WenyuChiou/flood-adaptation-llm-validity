@@ -20,7 +20,7 @@ from . import config
 #   Please respond to the questions below as this household...
 #
 # MEASUREMENT (build_measurement_prompt, variant='itemwise'), one construct at a
-# time (here threat appraisal; 2 of its 6 items shown):
+# time (here threat perception; 2 of its 6 items shown):
 #   The following 6 statements are about your feelings and perspective on flood
 #   impact. (This says WHAT they are about; it does NOT suggest how to answer.)
 #   Answer AS this household. For EACH statement, first THINK in one sentence...

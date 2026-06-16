@@ -23,8 +23,8 @@ CONSTRUCT_COLOR = {"SC": OI["green"], "PA": OI["purple"], "TP": OI["blue"],
                    "CP": OI["vermillion"], "SP": OI["yellow"], "INS": "#333333", "FE": OI["sky"]}
 CONSTRUCT_EDGE = {"SP": "#8a7d00"}
 CONS_ORDER = ["SC", "PA", "TP", "CP", "SP"]
-CONSTRUCT_FULL = {"SC": "social capital", "PA": "place attachment", "TP": "threat appraisal",
-                  "CP": "coping appraisal", "SP": "institutional trust", "INS": "insurance intention",
+CONSTRUCT_FULL = {"SC": "social capital", "PA": "place attachment", "TP": "threat perception",
+                  "CP": "coping perception", "SP": "stakeholder perception", "INS": "insurance intention",
                   "FE": "flood experience"}
 
 # Path encoding for the beta-vs-beta scatters (structure + equity): every path involves exactly

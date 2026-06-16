@@ -11,9 +11,9 @@ CONS = ["SC", "PA", "TP", "CP", "SP"]
 FULL = {
     "SC": "social capital",
     "PA": "place attachment",
-    "TP": "threat appraisal",
-    "CP": "coping appraisal",
-    "SP": "institutional trust",
+    "TP": "threat perception",
+    "CP": "coping perception",
+    "SP": "stakeholder perception",
 }
 ITEMS = {c: config.CONSTRUCT_ITEMS[c] for c in CONS}
 ALL_ITEMS = [i for c in CONS for i in ITEMS[c]]
