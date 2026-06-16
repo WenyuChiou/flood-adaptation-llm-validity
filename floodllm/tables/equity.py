@@ -1,4 +1,24 @@
-"""T4.4 within-group spread and structure table."""
+"""T4.4 equity tables: within-group spread, between-group level, within-group structure.
+
+Section 4.4 (SQ2) compares the marginalized (MG, n=148) and non-marginalized (NMG, n=789)
+strata. Three tables, all from the shared compute_equity / compute_equity_runs providers, so the
+.txt here and the .docx (tables/to_docx.py) cannot drift:
+
+  TABLE A  within-group SPREAD     SD ratio LLM/human per construct, per group (median of runs).
+  TABLE B  between-group LEVEL     does the LLM reproduce the human MG-NMG construct-level gap?
+                                   Welch's two-sample t, per side -- the DIRECT decision-factor
+                                   equity answer. A same-sign gap is partly circular (MG is
+                                   defined from the demographics fed to the LLM), so read
+                                   direction + reproduction, not magnitude.
+  TABLE C  within-group STRUCTURE  per-group standardized beta, human / LLM, with a sign+existence
+                                   verdict per group -- the pathway equity. Magnitude is NOT read
+                                   (variance-compression confound); only sign + significance.
+
+The between-group STRUCTURE (beta) comparison is deliberately NOT reported as a table: measurement
+non-invariance (sec 4.1) makes a cross-group beta magnitude uninterpretable, and MG (n=148) is
+power-limited. The structural equity read is the within-group sign+existence verdict (TABLE C)
+plus a sign-level cross-group description in the prose -- never a between-group beta test.
+"""
 
 from __future__ import annotations
 
@@ -6,13 +26,14 @@ import io
 
 import numpy as np
 import pandas as pd
-from scipy.stats import norm, ttest_ind
+from scipy.stats import ttest_ind
 
 from floodllm import registry
 from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity, compute_equity_runs
 from floodllm.paths import ROOT
 
 
+NULL_BETA = 0.10   # |standardized beta| below this = ~zero (no reliable path on that side)
 
 
 def star(p_value):
@@ -23,25 +44,45 @@ def _fmt_beta(value, p_value):
     return "n/a" if pd.isna(value) else f"{value:+.2f}{star(p_value)}"
 
 
-def _se_from_p(beta, p_value):
-    """Approximate the standard error of a coefficient from its (two-tailed Wald) p-value:
-    z = beta/SE, p = 2(1-Phi(|z|)) -> SE = |beta| / Phi^-1(1 - p/2). Used for the between-group
-    beta-difference test (the rigorous version is a within-group bootstrap; flagged in the footer)."""
-    if pd.isna(beta) or abs(float(beta)) < 1e-9:   # SE not recoverable from p for a ~zero coefficient
-        return np.nan
-    z = norm.ppf(1 - max(float(p_value), 1e-16) / 2)
-    return abs(float(beta)) / z if z > 0 else np.nan
+def _wg_verdict(human_beta, human_p, ai_beta, ai_p):
+    """Within-group sign+existence verdict comparing the human and LLM beta IN ONE STRATUM.
+    Magnitude is NOT interpreted (variance-compression confound) -- only sign + significance:
+      match        both significant, same sign
+      reversal     opposite sign with the established side significant -- covers BOTH (a) human sig
+                   vs LLM sig opposite, and (b) human n.s. but |beta|>=NULL_BETA vs a significant
+                   opposite-sign LLM (a directional reversal off a non-trivial human lean, not a
+                   manufacture)
+      manufacture  human ~0 (|beta|<NULL_BETA) and n.s., LLM significant (LLM imposes a path)
+      erasure      human significant, LLM n.s. (LLM drops a human path)
+      direction-ok same sign, LLM significant, human same-sign but n.s. (underpowered, not flat)
+      -            neither side establishes the path (both n.s.)
+    Shared by the .txt table and the .docx so the two cannot disagree on a verdict."""
+    if pd.isna(human_beta) or pd.isna(ai_beta):
+        return "n/a"
+    h_sig, a_sig = human_p < .05, ai_p < .05
+    same_sign = (human_beta > 0) == (ai_beta > 0)
+    if h_sig and a_sig:
+        return "match" if same_sign else "reversal"
+    if h_sig and not a_sig:
+        return "erasure"
+    if a_sig and not h_sig:
+        if abs(human_beta) < NULL_BETA:
+            return "manufacture"
+        return "direction-ok" if same_sign else "reversal"
+    return "—"   # em dash: neither side significant
 
 
 def _disparity_verdict(gap_h, p_h, gap_a, p_a):
     """Does the LLM reproduce the human MG-NMG difference? gap = MG - NMG on each side.
     A 'real' human disparity needs |gap_h| >= 0.10 AND p_h < .05; manufacture = human ~flat
     but LLM shows a sizable significant gap."""
-    if pd.isna(gap_h) or pd.isna(gap_a):           # non-estimable path (e.g. degenerate MG fit)
+    if pd.isna(gap_h) or pd.isna(gap_a):           # non-estimable construct (degenerate fit)
         return "n/a (non-estimable)"
     human_real = (p_h < .05) and (abs(gap_h) >= 0.10)
     same_sign = (gap_h > 0) == (gap_a > 0)
     if not human_real:
+        # 0.20 (vs _wg_verdict's NULL_BETA 0.10): a manufactured BETWEEN-group LEVEL gap is held to a
+        # larger effect before flagging, since a same-sign level gap is partly circular (sec 4.4 caveat).
         if (p_a < .05) and (abs(gap_a) >= 0.20):
             return "LLM MANUFACTURES"
         return "no human disparity" if abs(gap_h) < 0.10 else "human n.s. (underpowered)"
@@ -73,11 +114,11 @@ def between_group_levels(arm="nothink", model="fe"):
     return rows
 
 
-def between_group_structure(arm="nothink", model="fe"):
-    """Per path, does the LLM reproduce the human MG-vs-NMG beta gap? z-test on (b_MG - b_NMG),
-    SE backed out from each within-group p (rigorous = within-group bootstrap; flagged in captions).
-    Returns [(path_num, path_label, human_dbeta, human_p, llm_dbeta, llm_p, verdict)]. LLM beta =
-    median of the N runs. Shared by the .txt table and the .docx."""
+def within_group_structure(arm="nothink", model="fe"):
+    """Per path, the per-group standardized beta (human / LLM, LLM = median of runs) plus the
+    sign+existence verdict in each stratum. Returns
+    [(path_num, path_label, (hMb,hMp,aMb,aMp,vMG), (hNb,hNp,aNb,aNp,vNMG))].
+    Shared by the .txt table and the .docx."""
     stats = compute_equity_runs(arm, model)
     structure = stats[stats["section"] == "structure"]
     ordered = (structure[["path_key", "path_label", "path_num"]]
@@ -90,40 +131,26 @@ def between_group_structure(arm="nothink", model="fe"):
     rows = []
     for prow in ordered.itertuples(index=False):
         key, label, pnum = prow.path_key, prow.path_label, int(prow.path_num)
-        hMb, hMp, aMb, aMp = by_group["MG"].get(key, (np.nan, 1, np.nan, 1))
-        hNb, hNp, aNb, aNp = by_group["NMG"].get(key, (np.nan, 1, np.nan, 1))
-        dh = hMb - hNb
-        zh = dh / np.hypot(_se_from_p(hMb, hMp), _se_from_p(hNb, hNp))
-        ph = 2 * (1 - norm.cdf(abs(zh)))
-        da = aMb - aNb
-        za = da / np.hypot(_se_from_p(aMb, aMp), _se_from_p(aNb, aNp))
-        pa = 2 * (1 - norm.cdf(abs(za)))
-        rows.append((pnum, label, dh, ph, da, pa, _disparity_verdict(dh, ph, da, pa)))
+        cells = []
+        for g in ["MG", "NMG"]:
+            hb, hp, ab, ap = by_group[g].get(key, (np.nan, 1, np.nan, 1))
+            cells.append((hb, hp, ab, ap, _wg_verdict(hb, hp, ab, ap)))
+        rows.append((pnum, label, cells[0], cells[1]))
     return rows
 
 
-def render(arm="nothink", model="figure3"):
+def render(arm="nothink", model="figure3"):   # figure3 = table-registry / back-compat default (matches the other table mains); the §4.4 MAIN equity model is fe -- the regen calls main(arm, "fe") explicitly
     # LLM side = MEDIAN across the N complete runs (not run-averaged); spread shows the [min,max]
     # run range; per-path structure run range lives in structural_betas_by_group.csv.
     stats = compute_equity_runs(arm, model)
     n_runs = int(stats["n_runs"].iloc[0])
     spread = stats[stats["section"] == "spread"]
-    structure = stats[stats["section"] == "structure"]
-    ordered = (structure[["path_key", "path_label", "path_num"]]
-               .drop_duplicates().sort_values("path_num"))   # 9 (figure3) or 12 (fe)
-    by_group = {
-        group: {
-            row.path_key: (row.human_beta, row.human_p, row.ai_beta, row.ai_p)
-            for row in structure[structure["group"] == group].itertuples(index=False)
-        }
-        for group in ["MG", "NMG"]
-    }
 
     out = io.StringIO()
+    # ---- TABLE A: within-group SPREAD ----
     print(f"TABLE A (sec 4.4 within-group SPREAD): SD ratio LLM/human per construct; "
           f"LLM = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged).", file=out)
     print("ratio < ~0.9 = LLM compresses within-group household-to-household variation.", file=out)
-    # wide: one row per construct; MG | NMG columns, each = SD ratio [run range]
     print("%-28s %-24s %-24s" % ("", "------ MG (n=148) ------", "----- NMG (n=789) -----"), file=out)
     print("%-28s %-24s %-24s" % ("construct", "SD ratio [run range]", "SD ratio [run range]"), file=out)
     by_gc = {(r.group, r.construct): r for r in spread.itertuples(index=False)}
@@ -134,24 +161,8 @@ def render(arm="nothink", model="figure3"):
             return "—" if r is None else f"{r.sd_ratio:.2f} [{r.sd_ratio_min:.2f}, {r.sd_ratio_max:.2f}]"
         print("%-28s %-24s %-24s" % (f"{clabel} ({construct})", cell("MG"), cell("NMG")), file=out)
 
-    print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / LLM "
-          f"({MODEL_DISPLAY.get(model, model)} model); LLM = median of {n_runs} runs.", file=out)
-    print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); "
-          "per-path run range is in structural_betas_by_group.csv. MG (n=148) is power-limited.", file=out)
-    print(" #  %-26s %-22s %-22s" % ("path", "MG  H / LLM", "NMG  H / LLM"), file=out)
-    for prow in ordered.itertuples(index=False):
-        key, label, path_num = prow.path_key, prow.path_label, int(prow.path_num)
-
-        def pair(group, _key=key):   # _key binds the loop var explicitly (closure-safe)
-            human_beta, human_p, ai_beta, ai_p = by_group[group].get(_key, (np.nan, 1, np.nan, 1))
-            return f"{_fmt_beta(human_beta, human_p)} / {_fmt_beta(ai_beta, ai_p)}"
-
-        print(" %2d %-26s %-22s %-22s"
-              % (path_num, label, pair("MG"), pair("NMG")), file=out)
-
-    # ---- BETWEEN-group difference reproduction (does the LLM reproduce the human MG-NMG gap?) ----
-    # Rows come from the shared between_group_* functions, so this .txt and the .docx cannot drift.
-    print(f"\nTABLE C (sec 4.4 BETWEEN-group LEVEL difference): does the LLM reproduce the human MG-NMG "
+    # ---- TABLE B: BETWEEN-group LEVEL difference (direct decision-factor equity answer) ----
+    print(f"\nTABLE B (sec 4.4 BETWEEN-group LEVEL difference): does the LLM reproduce the human MG-NMG "
           f"construct-level gap? Welch's t (MG vs NMG), gap = mean(MG) - mean(NMG), run-1 values.", file=out)
     print("CAVEAT: a same-sign gap is partly circular (MG is defined from the demographics fed to the LLM); "
           "read direction + reproduction, not magnitude.", file=out)
@@ -161,17 +172,29 @@ def render(arm="nothink", model="figure3"):
               % (f"{clabel} ({con})", f"{gh:+.2f} ({star(ph) or 'n.s.'})",
                  f"{ga:+.2f} ({star(pa) or 'n.s.'})", v), file=out)
 
-    print(f"\nTABLE D (sec 4.4 BETWEEN-group STRUCTURE difference): does the LLM reproduce the human MG-NMG "
-          f"path-beta gap? z-test on (b_MG - b_NMG), LLM beta = median of {n_runs} runs.", file=out)
-    print("CAVEAT: SE approximated from the within-group p (the rigorous test is a within-group bootstrap); "
-          "the human MG (n=148) arm is power-limited, so most human between-group beta gaps are n.s.", file=out)
-    print(" #  %-26s %-20s %-20s %s" % ("path", "HUMAN Δβ (p)", "LLM Δβ (p)", "verdict"), file=out)
-    for path_num, label, dh, ph, da, pa, v in between_group_structure(arm, model):
-        print(" %2d %-26s %-20s %-20s %s"
-              % (path_num, label, f"{dh:+.2f} ({star(ph) or 'n.s.'})",
-                 f"{da:+.2f} ({star(pa) or 'n.s.'})", v), file=out)
-    print("\nverdict key: reproduced = human has a real gap and the LLM matches its sign+significance; "
-          "distorted = human gap present but LLM differs; LLM MANUFACTURES = human ~flat but LLM imposes a gap.",
+    # ---- TABLE C: WITHIN-group STRUCTURE (per-group beta + sign+existence verdict) ----
+    print(f"\nTABLE C (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / LLM "
+          f"({MODEL_DISPLAY.get(model, model)} model); LLM = median of {n_runs} runs. "
+          f"VERDICT = sign+existence (magnitude NOT read).", file=out)
+    print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); MG (n=148) is power-limited; "
+          "per-path run range is in structural_betas_by_group.csv.", file=out)
+    print(" #  %-22s %-19s %-13s %-19s %-13s"
+          % ("path", "MG  H / LLM", "MG verdict", "NMG  H / LLM", "NMG verdict"), file=out)
+    for pnum, label, mg, nmg in within_group_structure(arm, model):
+        hMb, hMp, aMb, aMp, vMG = mg
+        hNb, hNp, aNb, aNp, vNMG = nmg
+        print(" %2d %-22s %-19s %-13s %-19s %-13s"
+              % (pnum, label,
+                 f"{_fmt_beta(hMb, hMp)} / {_fmt_beta(aMb, aMp)}", vMG,
+                 f"{_fmt_beta(hNb, hNp)} / {_fmt_beta(aNb, aNp)}", vNMG), file=out)
+
+    print("\nverdict key: match = both sig, same sign; reversal = opposite sign; "
+          "manufacture = human ~0/n.s. but LLM sig; erasure = human sig but LLM n.s.; "
+          "direction-ok = same sign, LLM sig, human same-sign n.s.; — = neither side significant.",
+          file=out)
+    print("NOTE: between-group beta (MG vs NMG) is NOT tested -- measurement non-invariance (sec 4.1) "
+          "makes a cross-group beta magnitude uninterpretable and MG is underpowered; the structural "
+          "equity read is the within-group sign+existence above + a sign-level cross-group note in prose.",
           file=out)
     return out.getvalue()
 
@@ -185,4 +208,4 @@ def main(arm="nothink", model="figure3"):
     return out
 
 
-__all__ = ["main", "render", "star", "between_group_levels", "between_group_structure"]
+__all__ = ["main", "render", "star", "between_group_levels", "within_group_structure", "_wg_verdict"]

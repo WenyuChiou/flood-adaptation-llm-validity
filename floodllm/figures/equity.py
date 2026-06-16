@@ -1,43 +1,37 @@
-"""MAIN Fig (sec 4.4 = SQ2 group fidelity): WITHIN-GROUP fidelity, 2x2 (score-only, fe 12-path model; figure3 -> SI).
+"""MAIN Fig (sec 4.4 = SQ2 group fidelity), 2x2 (score-only, fe 12-path model; figure3 -> SI).
 
-The equity question = "are the LLM-generated households usable FOR the marginalized group
-itself?" -> tested WITHIN each stratum. This is the de-circularized quantity: within-group
-spread/structure does NOT depend on the MG/NMG label (no fragile, circular between-group gap).
+The equity question = "are the LLM-generated households usable FOR the marginalized group, and
+does the LLM reproduce the human MG-vs-NMG pattern?" -- read WITHIN each stratum and BETWEEN them.
 
-Columns = MG (marginalized n=148) | NMG (non-marginalized n=789).
 Row 1 (a,b)  SPREAD: sec-4.2 split violin (human dark / LLM orange dashed, median + 1 SD) drawn
-             within each group. Narrower LLM violin = LLM flattens household-to-household variation
-             inside that stratum (-> it cannot tell apart who, within the group, is most in need).
-Row 2 (c,d)  STRUCTURE: sec-4.3 path-concordance scatter (x human beta, y LLM beta, y=x; lower-right
-             / upper-left shaded = SIGN REVERSED) drawn within each group, full model fit inline.
+             within each group (MG | NMG). Narrower LLM violin = the LLM flattens household-to-
+             household variation inside that stratum.
+Row 2 (c,d)  STRUCTURE sign+existence grid, split by SIDE so the BETWEEN-group pattern is the
+             visual unit: (c) Human, (d) LLM, each a path x {MG, NMG} grid. Cell colour = sign
+             (blue +, red -); SOLID fill = p<.05, OPEN = n.s.; grey middle-dot = ~0 / n.s. Reading
+             (c) against (d) gives the disparity-reproduction read at the scale-invariant SIGN
+             level -- e.g. a blue->red flip in the same cell = the LLM reverses that path. Magnitude
+             is deliberately NOT shown: a between-group beta magnitude is uninterpretable under
+             measurement non-invariance (sec 4.1) and MG (n=148) is power-limited. The continuous
+             within-group human-vs-LLM concordance scatter lives in the SI (equity_concordance_si).
 
-Run:  python src/fig_equity.py
+Run:  python -c "from floodllm.figures import equity; equity.main('nothink','fe')"
 """
 import sys
 import numpy as np, pandas as pd
 from floodllm.analysis.stats_providers import (
     CONS,
-    EQUITY_NAME_MAP,
-    FI,
-    STRUCTURE_ITEMS,
     compute_equity,
     compute_equity_runs,
-    fit_equity_betas,
 )
 from floodllm import registry
 from floodllm.figures import style as F
-from floodllm.figures._labels import annotate_scatter, marker_halo
-from floodllm.paths import ARMS
 F.apply_style()
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import Patch, Rectangle
 
-NAME_MAP = EQUITY_NAME_MAP
-SPREAD_CSV = ARMS["nothink"]["singlerun_csv"]  # single run (design lock)
-SEM_CSV = ARMS["nothink"]["singlerun_csv"]     # single run (design lock); no averaging (averaging shrinks SD)
-M = STRUCTURE_ITEMS
-fit_betas = fit_equity_betas
+NULL_BETA = 0.10                       # |beta| below this and n.s. = drawn as ~0 (grey dot)
+POS, NEG = F.OI["blue"], F.OI["vermillion"]   # + = blue, - = red (sign encoding)
 
 
 def _ensure_utf8_stdout():
@@ -74,82 +68,75 @@ def violins(ax, spread_rows):
     ax.set_ylim(1, 5); ax.set_xlim(-0.7, len(CONS) - 0.3)
 
 
-def concord(ax, HB, AB, lim, pathnums):
-    ax.axhspan(0, lim, xmin=0, xmax=0.5, color="#000", alpha=0.05, zorder=0)         # upper-left reversed (human<0, LLM>0)
-    ax.axhspan(-lim, 0, xmin=0.5, xmax=1, color="#000", alpha=0.05, zorder=0)        # lower-right reversed (human>0, LLM<0)
-    ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)
-    ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
-    shapes_used = set(); items = []
-    for k, pnum in pathnums:
-        h_t = HB.get(k, (np.nan, 1)); a_t = AB.get(k, (np.nan, 1))
-        h, a = h_t[0], a_t[0]
-        if pd.isna(h) or pd.isna(a):
-            continue
-        dv, iv = k.split("~")[0], k.split("~")[1]
-        if dv == FI:                                      # appraisal -> insurance layer
-            appraisal, shape_key = iv, "FI"
-        else:                                             # antecedent -> appraisal layer
-            appraisal, shape_key = dv, iv
-        col = F.APPRAISAL_COLOR.get(appraisal, "#555")    # colour = appraisal; shape = source side
-        mshape = F.PATH_SHAPE.get(shape_key, "o")
-        shapes_used.add(shape_key)
-        # FILL encodes the human/LLM significance PAIR (colour=appraisal, shape=source kept):
-        #   full = both p<.05 ; open = both n.s. ; left-half = human only ; right-half = LLM only.
-        hsig, asig = h_t[1] < .05, a_t[1] < .05
-        fs = {(True, True): "full", (True, False): "left",
-              (False, True): "right", (False, False): "none"}[(hsig, asig)]
-        mk, = ax.plot(h, a, mshape, ms=7.0, mfc=col, mfcalt="white", mec=col, mew=1.1,
-                      fillstyle=fs, zorder=4)
-        mk.set_path_effects(marker_halo(1.3))             # white underlay: overlapping markers stay distinct
-        items.append({"x": h, "y": a, "text": f"P{int(pnum)}", "artist": mk})
-    ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
-    rev = ax.text(-0.95 * lim, 0.84 * lim, "reversed", color="#999", style="italic", fontsize=6)
-    return shapes_used, items, rev
+def sign_grid(ax, betas_by_group, pathnums, nmap, show_ylabels, groups=("MG", "NMG")):
+    """One side's (human OR LLM) sign+existence grid: rows = paths (P1 at top), cols = groups.
+    Cell colour = sign (blue +, red -); SOLID fill = p<.05, OPEN (white) = n.s.; grey middle-dot =
+    ~0 and n.s. Magnitude is NOT encoded -- sign + significance only (the de-circularized, scale-
+    invariant quantity). Returns nothing; the caller adds panel titles + the shared legend."""
+    n = len(pathnums)
+    for col, g in enumerate(groups):
+        bg = betas_by_group[g]
+        for row, (key, _pnum, _lab) in enumerate(pathnums):
+            y = n - 1 - row                                  # draw P1 at the top
+            beta, p = bg.get(key, (np.nan, 1))
+            if pd.isna(beta) or (abs(beta) < NULL_BETA and p >= .05):
+                face, edge = "white", "#cccccc"
+                sym, tcol = ("n/a" if pd.isna(beta) else "·"), "#999999"
+            else:
+                base = POS if beta > 0 else NEG
+                sym = "+" if beta > 0 else "−"          # true minus sign
+                face, edge, tcol = (base, base, "white") if p < .05 else ("white", base, base)
+            ax.add_patch(Rectangle((col - 0.5, y - 0.5), 1, 1, facecolor=face, edgecolor=edge,
+                                   lw=1.1, zorder=2))
+            ax.text(col, y, sym, ha="center", va="center", fontsize=8.5, color=tcol,
+                    fontweight="bold", zorder=3)
+    ax.set_xlim(-0.5, len(groups) - 0.5)
+    ax.set_ylim(-0.5, n - 0.5)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels([f"{g}\n(n={nmap[g]})" for g in groups], fontsize=7.5)
+    ax.set_yticks(range(n))
+    if show_ylabels:
+        labels = [f"P{pn}  {lab}" for (_k, pn, lab) in pathnums]   # P1..Pn, top to bottom
+        ax.set_yticklabels(labels[::-1], fontsize=7.2, color="#222222")   # reversed: y=0 is the last path
+    else:
+        ax.set_yticklabels([])
+    ax.tick_params(length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
 
 
 def main(arm="nothink", model="fe"):             # fe = main model (2026-06-15, "都用FE"); pass model="figure3" for the SI robustness figure
     _ensure_utf8_stdout()
-    cfg = ARMS[arm]
     stats = compute_equity(arm, model)              # run 1 -> violin distributions (Row 1)
-    stats_runs = compute_equity_runs(arm, model)    # median across runs -> scatter betas (B1, Row 2)
+    stats_runs = compute_equity_runs(arm, model)    # median across runs -> grid betas (Row 2)
     tag = stats["tag"].iloc[0]
     name = stats["model_name"].iloc[0]
     spread = stats[stats["section"] == "spread"]              # run 1: the violin distributions
     spread_runs = stats_runs[stats_runs["section"] == "spread"]   # median + run range: the console echo
     structure = stats_runs[stats_runs["section"] == "structure"]
-    # model-agnostic ordered paths: 9 for figure3, 12 for fe (drives BOTH the scatter and
-    # the console Table B, so neither hardwires the figure3 9-path EQUITY_PATHS alias)
+    # model-agnostic ordered paths: 9 for figure3, 12 for fe
     ordered = (structure[["path_key", "path_label", "path_num"]].drop_duplicates()
                .sort_values("path_num"))
-    pathnums = [(r.path_key, int(r.path_num)) for r in ordered.itertuples(index=False)]
+    pathnums = [(r.path_key, int(r.path_num), r.path_label) for r in ordered.itertuples(index=False)]
     NMAP = {g: int(spread[spread["group"] == g]["human_n"].iloc[0]) for g in ["MG", "NMG"]}
 
-    HB = {
-        g: {row.path_key: (row.human_beta, row.human_p)
-            for row in structure[structure["group"] == g].itertuples(index=False)}
-        for g in ["MG", "NMG"]
-    }
-    AB = {
-        g: {row.path_key: (row.ai_beta, row.ai_p)
-            for row in structure[structure["group"] == g].itertuples(index=False)}
-        for g in ["MG", "NMG"]
-    }
-    allb = [
-        abs(v)
-        for col in ("human_beta", "ai_beta")
-        for v in structure[col].dropna().tolist()
-    ]
-    lim = float(max(0.75, np.ceil(max(allb, default=0.7) * 10) / 10 + 0.10))
+    # per side (human / LLM), per group -> {path_key: (beta, p)} for the sign grids
+    side = {"human": {}, "ai": {}}
+    for g in ["MG", "NMG"]:
+        gb = structure[structure["group"] == g]
+        side["human"][g] = {r.path_key: (r.human_beta, r.human_p) for r in gb.itertuples(index=False)}
+        side["ai"][g] = {r.path_key: (r.ai_beta, r.ai_p) for r in gb.itertuples(index=False)}
 
-    fig = plt.figure(figsize=(190 * F.MM, 166 * F.MM))
-    # give the scatters (row 2) more room than the violins (row 1) -- the c/d points crowd near 0.
-    # height tuned so the bottom-row slot ~matches the equal-aspect square width: keeps the big square
-    # from the wider figure but removes the vertical float/whitespace it had when the row was too tall.
-    gs = fig.add_gridspec(2, 2, height_ratios=[0.82, 1.18], hspace=0.34, wspace=0.08)
+    fig = plt.figure(figsize=(190 * F.MM, 200 * F.MM))
+    # row 1 = violins (wide, short); row 2 = the two sign grids (taller, hold 9-12 path rows + labels)
+    gs = fig.add_gridspec(2, 2, height_ratios=[0.72, 1.28], hspace=0.30, wspace=0.10)
     axV = {"MG": fig.add_subplot(gs[0, 0])}
     axV["NMG"] = fig.add_subplot(gs[0, 1], sharey=axV["MG"])
-    axS = {"MG": fig.add_subplot(gs[1, 0])}
-    axS["NMG"] = fig.add_subplot(gs[1, 1], sharey=axS["MG"])
+    axG = {"human": fig.add_subplot(gs[1, 0])}
+    # NOT sharey: each grid sets its own y tick labels (human shows path names, LLM hides them);
+    # a shared y-axis would let the LLM panel's empty labels clear the human panel's via the
+    # shared formatter. Identical ylim in sign_grid keeps the two grids' rows aligned.
+    axG["ai"] = fig.add_subplot(gs[1, 1])
 
     for g in ["MG", "NMG"]:
         violins(axV[g], spread[spread["group"] == g])
@@ -158,38 +145,30 @@ def main(arm="nothink", model="fe"):             # fe = main model (2026-06-15, 
     axV["MG"].set_ylabel("Construct score per household (1-5)")
     plt.setp(axV["NMG"].get_yticklabels(), visible=False)
 
-    shapes_used = set(); panel_items = {}; rev_txt = {}
-    for g in ["MG", "NMG"]:
-        s, items_g, rev = concord(axS[g], HB[g], AB[g], lim, pathnums)
-        shapes_used |= s; panel_items[g] = items_g; rev_txt[g] = rev
-        axS[g].set_xlabel(r"Human path coefficient ($\beta$)")
-        axS[g].text(0.5, 1.04, f"{g}  (n={NMAP[g]})", transform=axS[g].transAxes,
-                    ha="center", fontsize=9, fontweight="bold")
-    axS["MG"].set_ylabel(r"LLM-generated household path coefficient ($\beta$)")
-    plt.setp(axS["NMG"].get_yticklabels(), visible=False)
+    sign_grid(axG["human"], side["human"], pathnums, NMAP, show_ylabels=True)
+    sign_grid(axG["ai"], side["ai"], pathnums, NMAP, show_ylabels=False)
+    axG["human"].text(0.5, 1.03, "Human survey", transform=axG["human"].transAxes,
+                      ha="center", fontsize=9, fontweight="bold")
+    axG["ai"].text(0.5, 1.03, "LLM-generated household", transform=axG["ai"].transAxes,
+                   ha="center", fontsize=9, fontweight="bold")
 
     F.panel(axV["MG"], "a"); F.panel(axV["NMG"], "b")
-    F.panel(axS["MG"], "c"); F.panel(axS["NMG"], "d")
+    F.panel(axG["human"], "c"); F.panel(axG["ai"], "d")
 
     fig.legend(handles=[
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human (reference)"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")],
         loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=10.5)
-    # legend: symbols + direct names only (NO "shape = source / colour = appraisal" X = Y text).
-    sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=7.5, mfc="#cfcfcf", mec="#333",
-                 mew=0.5, label=lab)
-          for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")]
-          if k in shapes_used]
-    co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#333", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
-    fi = [Line2D([], [], marker="o", ls="none", ms=8.5, mfc="#777", mfcalt="white", mec="#777",
-                 mew=1.0, fillstyle=f, label=lab)
-          for f, lab in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"),
-                         ("none", "both n.s.")]]
-    fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.005),
-               ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=8, handletextpad=0.3,
-               columnspacing=0.85)
-    for g in ["MG", "NMG"]:                                   # dodge + collision-free P# + leaders per panel
-        annotate_scatter(axS[g], panel_items[g], marker_ms=6, fontsize=6.0, obstacles=[rev_txt[g]])
+    # grid legend: fill encodes significance (solid = p<.05, open = n.s.), colour encodes sign
+    grid_handles = [
+        Patch(fc=POS, ec=POS, label="+  (p<.05)"),
+        Patch(fc="white", ec=POS, label="+  (n.s.)"),
+        Patch(fc=NEG, ec=NEG, label="−  (p<.05)"),
+        Patch(fc="white", ec=NEG, label="−  (n.s.)"),
+        Patch(fc="white", ec="#cccccc", label="≈0 / n.a."),
+    ]
+    fig.legend(handles=grid_handles, loc="lower center", bbox_to_anchor=(0.5, -0.005),
+               ncol=5, frameon=False, fontsize=8, handletextpad=0.4, columnspacing=1.1)
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
     F.save(fig, stem, model, **registry.save_kw(arm))
 
@@ -202,16 +181,19 @@ def main(arm="nothink", model="fe"):             # fe = main model (2026-06-15, 
               % (row.group, row.construct, row.sd_ratio,
                  row.sd_ratio_min, row.sd_ratio_max))
 
-    print(f"\nTABLE B (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / LLM ({name}).")
-    print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.) -- the 4 sig states are ALSO on the scatter via marker fill (full=both sig, half=one side, open=both n.s.).")
+    print(f"\nTABLE C (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / LLM ({name}).")
+    print("sign + significance only (magnitude not read); panels (c)/(d) show this as cell colour "
+          "(blue +, red −) and fill (solid = p<.05, open = n.s.).")
     print(" #  %-26s %-22s %-22s" % ("path", "MG  H / LLM", "NMG  H / LLM"))
     for prow in ordered.itertuples(index=False):
         k, lab, pn = prow.path_key, prow.path_label, int(prow.path_num)
-        def f(B, _k=k):
-            v = B.get(_k, (np.nan, 1))
-            return "n/a" if pd.isna(v[0]) else f"{v[0]:+.2f}{star(v[1])}"
+
+        def f(g, _k=k):
+            b, p = side[g[0]][g[1]].get(_k, (np.nan, 1))
+            return "n/a" if pd.isna(b) else f"{b:+.2f}{star(p)}"
         print(" %2d %-26s %-22s %-22s"
-              % (pn, lab, f"{f(HB['MG'])} / {f(AB['MG'])}", f"{f(HB['NMG'])} / {f(AB['NMG'])}"))
+              % (pn, lab, f"{f(('human', 'MG'))} / {f(('ai', 'MG'))}",
+                 f"{f(('human', 'NMG'))} / {f(('ai', 'NMG'))}"))
 
 
 if __name__ == "__main__":

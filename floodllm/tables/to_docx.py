@@ -1,16 +1,17 @@
 """Export the paper result tables into a single Word document (table.docx).
 
 Two docs: the MAIN-TEXT table.docx holds Table 1 measurement reliability (alpha / CR / AVE),
-Table 2 construct levels + spread, Table 3 pooled structural betas, Table 4A/4B within-group
-spread + structure. The SI table_SI.docx holds Table S1 sample demographics (reproduced
+Table 2 construct levels + spread, Table 3 pooled structural betas, Tables 4A-4C (within-group
+spread, between-group level, within-group structure + verdict). The SI table_SI.docx holds Table
+S1 sample demographics (reproduced
 verbatim from the prior SEM manuscript SM Table S10 -- a reused setup table, so it sits in the
 SI, not the main text).
 
 Reproducible + drift-proof: every number is pulled from the SAME providers the .txt tables
 use (metrics for reliability, compute_levels_spread_runs for 4.2, compute_structure_runs for 4.3,
 compute_equity for 4.4), so the .docx can never disagree with the figures. Significance stars
-only -- NO concordance / verdict column (the SESOI decision-rule verdicts live in the fidelity
-report, not in these descriptive tables).
+throughout; Table 4C additionally carries a sign+existence verdict column (the structural equity
+read lives in that table, shared with the .txt via floodllm.tables.equity._wg_verdict).
 """
 
 from __future__ import annotations
@@ -426,19 +427,17 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
 
 
 def add_equity_tables(doc, arm="nothink", model="figure3"):
-    """Section 4.4: within-group spread (SD ratio) + within-group per-group structure. The LLM side
-    is the MEDIAN across the N complete runs (not run-averaged); spread shows the [min,max] run
-    range, structure shows median betas (per-path run range is in structural_betas_by_group.csv).
-    The §4.4 violin figure keeps a single representative run."""
+    """Section 4.4: within-group spread (Table 4A), between-group level (Table 4B, Welch's t), and
+    within-group structure with a sign+existence verdict (Table 4C). The LLM side is the MEDIAN
+    across the N complete runs (not run-averaged); spread shows the [min,max] run range, structure
+    shows median betas (per-path run range is in structural_betas_by_group.csv). 4B/4C reuse the
+    shared floodllm.tables.equity providers, so the .docx cannot drift from the .txt table. The
+    §4.4 violin figure keeps a single representative run."""
     from floodllm.analysis.stats_providers import compute_equity_runs
 
     stats = compute_equity_runs(arm, model)
     n_runs = int(stats["n_runs"].iloc[0])
     spread = stats[stats["section"] == "spread"]
-    structure = stats[stats["section"] == "structure"]
-    # model-agnostic path list (9 for figure3, 12 for fe), ordered by P-number
-    ordered_paths = (structure[["path_key", "path_label", "path_num"]]
-                     .drop_duplicates().sort_values("path_num"))
 
     doc.add_heading("Table 4A. Within-group spread (SD ratio LLM / human)", level=2)
     doc.add_paragraph().add_run(
@@ -470,94 +469,81 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
         ("Run range [ , ]", "Min and max of the within-group SD ratio across the N runs.", "narrow = run-stable"),
     ])
 
-    by_group = {
-        g: {r.path_key: (r.human_beta, r.human_p, r.ai_beta, r.ai_p)
-            for r in structure[structure["group"] == g].itertuples(index=False)}
-        for g in ["MG", "NMG"]
-    }
-    doc.add_heading("Table 4B. Within-group structure (standardized β, human / LLM)", level=2)
-    doc.add_paragraph().add_run(
-        f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. LLM β = median across {n_runs} runs "
-        "(per-path run range in structural_betas_by_group.csv). *** p<.001, ** p<.01, * p<.05. "
-        "MG n=148 is small and power-limited; interpret per-group betas with caution."
-    ).italic = True
-    # grouped header: MG | NMG strata, each split Human / LLM; #, Path span both rows
-    tb = doc.add_table(rows=2, cols=6)
-    tb.style = "Table Grid"
-    _bold(tb.cell(0, 0).merge(tb.cell(1, 0)), "#")
-    _bold(tb.cell(0, 1).merge(tb.cell(1, 1)), "Path")
-    _bold(tb.cell(0, 2).merge(tb.cell(0, 3)), "MG (n=148)")
-    _bold(tb.cell(0, 4).merge(tb.cell(0, 5)), "NMG (n=789)")
-    for col in (2, 4):
-        _bold(tb.cell(1, col), "Human")
-        _bold(tb.cell(1, col + 1), "LLM")
-    for prow in ordered_paths.itertuples(index=False):
-        key, label, pnum = prow.path_key, prow.path_label, int(prow.path_num)
-        cells = tb.add_row().cells
-        cells[0].text = str(pnum)
-        cells[1].text = label
-        for j, g in enumerate(["MG", "NMG"]):
-            hb, hp, ab, ap = by_group[g].get(key, (float("nan"), 1, float("nan"), 1))
-            cells[2 + j * 2].text = _beta(hb, hp)   # _beta renders nan as "n/a"
-            cells[3 + j * 2].text = _beta(ab, ap)
-    _metric_notes(doc, [
-        ("Standardized β (per group)", "Path coefficient fitted within each group (LLM = median of runs).",
-         "same scale as Table 3"),
-        ("Stars", "Path significance (LLM from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
-        ("Group sizes", "Per-group sample size.", "MG n=148 (small, read with caution), NMG n=789"),
-    ])
-
-    # ---- Tables 4C / 4D: BETWEEN-group difference reproduction (shared providers; cannot drift) ----
-    from floodllm.tables.equity import between_group_levels, between_group_structure
+    # ---- Table 4B: BETWEEN-group LEVEL (direct decision-factor equity; shared provider, no drift) ----
+    from floodllm.tables.equity import between_group_levels, within_group_structure
 
     def _gap(value, p_value):
         return f"{value:+.2f} ({_star(p_value) or 'n.s.'})"
 
-    doc.add_heading("Table 4C. Between-group level difference (does the LLM reproduce the human MG–NMG gap?)", level=2)
+    doc.add_heading("Table 4B. Between-group level difference (does the LLM reproduce the human MG–NMG gap?)", level=2)
     doc.add_paragraph().add_run(
         "Per construct, Welch's two-sample t-test of the marginalized (MG) vs non-marginalized (NMG) mean, "
-        "run separately on the human side and the LLM side; gap = mean(MG) − mean(NMG). The verdict asks "
-        "whether the LLM reproduces the human between-group gap. A same-sign gap is partly circular, because "
-        "the marginalization strata are defined from the demographic attributes supplied to the model, so read "
-        "the direction and the reproduction verdict, not the magnitude."
+        "run separately on the human side and the LLM side; gap = mean(MG) − mean(NMG). This is the direct "
+        "decision-factor equity comparison: the verdict asks whether the LLM reproduces the human between-group "
+        "gap. A same-sign gap is partly circular, because the marginalization strata are defined from the "
+        "demographic attributes supplied to the model, so read the direction and the reproduction verdict, not "
+        "the magnitude; the non-circular signal is a manufactured gap where the human groups do not differ."
     ).italic = True
-    tc = doc.add_table(rows=1, cols=4)
-    tc.style = "Table Grid"
-    _header_row(tc, ["Construct", "Human gap (p)", "LLM gap (p)", "Verdict"])
+    tb = doc.add_table(rows=1, cols=4)
+    tb.style = "Table Grid"
+    _header_row(tb, ["Construct", "Human gap (p)", "LLM gap (p)", "Verdict"])
     for con, clabel, gh, ph, ga, pa, verdict in between_group_levels(arm, model):
-        cells = tc.add_row().cells
+        cells = tb.add_row().cells
         cells[0].text = f"{clabel} ({con})"
         cells[1].text = _gap(gh, ph)
         cells[2].text = _gap(ga, pa)
         cells[3].text = verdict
-
-    doc.add_heading("Table 4D. Between-group structure difference (does the LLM reproduce the human MG–NMG path gap?)", level=2)
-    doc.add_paragraph().add_run(
-        f"Per path, a z-test on the between-group beta difference (β_MG − β_NMG) of the "
-        f"{_MODEL_LABEL.get(model, model)}, on the human side and the LLM side; the standard error is "
-        "approximated from each within-group p-value (the rigorous test is a within-group bootstrap). The "
-        "human MG arm (n=148) is power-limited, so most human between-group path gaps are non-significant. "
-        "*** p<.001, ** p<.01, * p<.05."
-    ).italic = True
-    td = doc.add_table(rows=1, cols=5)
-    td.style = "Table Grid"
-    _header_row(td, ["#", "Path", "Human Δβ (p)", "LLM Δβ (p)", "Verdict"])
-    for pnum, label, dh, ph, da, pa, verdict in between_group_structure(arm, model):
-        cells = td.add_row().cells
-        cells[0].text = str(pnum)
-        cells[1].text = label.replace("->", " → ")
-        cells[2].text = _gap(dh, ph)
-        cells[3].text = _gap(da, pa)
-        cells[4].text = verdict
     _metric_notes(doc, [
-        ("Verdict", "Whether the LLM reproduces the human MG–NMG difference.",
+        ("Verdict", "Whether the LLM reproduces the human MG–NMG level gap.",
          "reproduced / distorted / LLM MANUFACTURES (human ~flat, LLM imposes a gap)"),
         ("Same-sign level gap", "Direction the LLM reproduces; partly entailed by the supplied demographics.",
          "read direction, not magnitude (circularity)"),
-        ("Structure SE", "Backed out from the within-group p (rigorous = within-group bootstrap).",
-         "MG n=148 under-powers the human between-group test"),
+        ("LLM MANUFACTURES", "Human groups do not differ, but the LLM imposes a between-group gap.",
+         "non-circular equity signal (not entailed by the demographics)"),
     ])
-    return ta, tb, tc, td
+
+    # ---- Table 4C: WITHIN-group STRUCTURE with sign+existence verdict (the pathway equity) ----
+    doc.add_heading("Table 4C. Within-group structure (standardized β, human / LLM, with sign+existence verdict)", level=2)
+    doc.add_paragraph().add_run(
+        f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. LLM β = median across {n_runs} runs "
+        "(per-path run range in structural_betas_by_group.csv). *** p<.001, ** p<.01, * p<.05. The verdict "
+        "compares the human and LLM path by sign and existence only — magnitude is not interpreted: match, "
+        "reversal, manufacture (human ~0 / n.s. but LLM significant), erasure (human significant but LLM "
+        "n.s.), direction-ok (same sign, LLM significant, human same-sign but n.s.), or — (neither side "
+        "significant). MG n=148 is power-limited, so most MG human paths are non-significant; read the MG "
+        "verdicts with caution. The between-group β comparison is not reported (measurement non-invariance "
+        "makes a cross-group β magnitude uninterpretable); the cross-group structural read is at the sign "
+        "level in the text."
+    ).italic = True
+    # grouped header: MG | NMG strata, each split Human / LLM / Verdict; #, Path span both rows
+    tc = doc.add_table(rows=2, cols=8)
+    tc.style = "Table Grid"
+    _bold(tc.cell(0, 0).merge(tc.cell(1, 0)), "#")
+    _bold(tc.cell(0, 1).merge(tc.cell(1, 1)), "Path")
+    _bold(tc.cell(0, 2).merge(tc.cell(0, 4)), "MG (n=148)")
+    _bold(tc.cell(0, 5).merge(tc.cell(0, 7)), "NMG (n=789)")
+    for base in (2, 5):
+        _bold(tc.cell(1, base), "Human")
+        _bold(tc.cell(1, base + 1), "LLM")
+        _bold(tc.cell(1, base + 2), "Verdict")
+    for pnum, label, mg, nmg in within_group_structure(arm, model):
+        cells = tc.add_row().cells
+        cells[0].text = str(pnum)
+        cells[1].text = label.replace("->", " → ")
+        for j, side in enumerate((mg, nmg)):
+            hb, hp, ab, ap, verdict = side
+            base = 2 + j * 3
+            cells[base].text = _beta(hb, hp)        # _beta renders nan as "n/a"
+            cells[base + 1].text = _beta(ab, ap)
+            cells[base + 2].text = verdict
+    _metric_notes(doc, [
+        ("Standardized β (per group)", "Path coefficient fitted within each group (LLM = median of runs).",
+         "same scale as Table 3; sign + existence only, magnitude not interpreted"),
+        ("Verdict", "Human-vs-LLM path fidelity inside one stratum.",
+         "match / reversal / manufacture / erasure / direction-ok / — (both n.s.)"),
+        ("Group sizes", "Per-group sample size.", "MG n=148 (small, read with caution), NMG n=789"),
+    ])
+    return ta, tb, tc
 
 
 SECTION_BUILDERS = {
