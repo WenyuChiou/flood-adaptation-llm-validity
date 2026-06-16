@@ -64,6 +64,33 @@ def cfa_cr_ave(df, cons=CONS, items_by_con=ITEMS, clip=True):
     return out, len(sub)
 
 
+def htmt(df, cons=CONS, items_by_con=ITEMS):
+    """Heterotrait-monotrait ratio of correlations (Henseler et al. 2015) per construct
+    pair, from item Pearson correlations. Discriminant validity holds when HTMT < .85:
+    HTMT_ij = mean(cross-construct item r) / sqrt(mean within-i item r * mean within-j item r)."""
+    import itertools
+    items = {c: [i for i in items_by_con[c] if i in df.columns] for c in cons}
+    cols = [i for c in cons for i in items[c]]
+    X = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
+    C = X.corr().values
+    idx = {col: k for k, col in enumerate(X.columns)}
+    mono = {c: (float(np.mean([C[idx[a], idx[b]] for a, b in itertools.combinations(items[c], 2)]))
+                if len(items[c]) > 1 else np.nan) for c in cons}
+    out = {}
+    for c, d in itertools.combinations(cons, 2):
+        denom = mono[c] * mono[d]
+        hetero = float(np.mean([C[idx[a], idx[b]] for a in items[c] for b in items[d]]))
+        out[(c, d)] = hetero / np.sqrt(denom) if denom > 0 else np.nan
+    return out
+
+
+def max_htmt(df, cons=CONS, items_by_con=ITEMS):
+    """(pair, signed value) with the largest |HTMT|; the discriminant-validity headline."""
+    h = htmt(df, cons, items_by_con)
+    pair, val = max(h.items(), key=lambda kv: abs(kv[1]))
+    return pair, val, h
+
+
 def alpha_for_construct(df, construct, items_by_con=ITEMS):
     cols = [i for i in items_by_con[construct] if i in df.columns]
     return cronbach(df[cols].apply(pd.to_numeric, errors="coerce").dropna().values)

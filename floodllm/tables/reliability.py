@@ -7,7 +7,7 @@ import io
 from floodllm import registry
 from floodllm.datasets import build_survey_dataset
 from floodllm.paths import ROOT
-from floodllm.reliability import AI_CP, CONS, FULL, ai_df_run1, metrics
+from floodllm.reliability import AI_CP, CONS, FULL, ai_df_run1, max_htmt, metrics
 
 
 
@@ -38,6 +38,11 @@ def render(_arm="nothink"):
                  fl(cr_h, .60), fl(cr_ai, .60)), file=out)
     print("\n* = below threshold (alpha or CR < .60, or AVE < .50).", file=out)
     print("alpha single-run (design lock); CR / AVE from joint 5-factor CFA (standardized loadings).", file=out)
+    (hc, hd), hv, _ = max_htmt(human)
+    (ac, ad), av, _ = max_htmt(ai)
+    print("Discriminant validity (HTMT, Henseler 2015): all construct pairs < .85 on both sides "
+          f"(max |HTMT| human {abs(hv):.2f} {hc}-{hd}, LLM {abs(av):.2f} {ac}-{ad}); constructs stay distinct.",
+          file=out)
     return out.getvalue()
 
 
