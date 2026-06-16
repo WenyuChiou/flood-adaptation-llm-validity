@@ -137,7 +137,8 @@ def main(arm="nothink", model="fe"):             # fe = main model; pass model="
         Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")],
         loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=9.5)
 
-    # shape / colour / fill legend -- SAME format as the sec-4.3 figure (in-axes, framed, ncol=2)
+    # shape / colour / fill legend -- same handles as the sec-4.3 figure, in a single bottom row
+    # (a shared bottom legend reads cleaner than an in-axes one for the two-panel layout)
     sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=7.5, mfc="#cfcfcf", mec="#222",
                  mew=0.6, label=lab)
           for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes_used]
@@ -146,12 +147,11 @@ def main(arm="nothink", model="fe"):             # fe = main model; pass model="
                  mew=1.0, fillstyle=f, label=lab)
           for f, lab in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"),
                          ("none", "both n.s.")]]
-    leg = axS["MG"].legend(handles=sh + co + fi, loc="upper left", fontsize=7.0, frameon=True, ncol=2,
-                           handletextpad=0.4, labelspacing=0.5, columnspacing=1.0, borderaxespad=0.2,
-                           borderpad=0.5)
-    leg.get_frame().set_facecolor("white"); leg.get_frame().set_edgecolor("none"); leg.get_frame().set_alpha(0.9)
+    fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.01),
+               ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=7.5, handletextpad=0.3,
+               columnspacing=0.8)
 
-    annotate_scatter(axS["MG"], panel_items["MG"], marker_ms=6, fontsize=6.0, obstacles=[rev_txt["MG"], leg])
+    annotate_scatter(axS["MG"], panel_items["MG"], marker_ms=6, fontsize=6.0, obstacles=[rev_txt["MG"]])
     annotate_scatter(axS["NMG"], panel_items["NMG"], marker_ms=6, fontsize=6.0, obstacles=[rev_txt["NMG"]])
 
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
