@@ -177,13 +177,15 @@ def _run_tables(name, arm):
         TABLE_REGISTRY[target](arm=arm)
 
 
-def _save_usage(cfg, backend, model, resume=False):
+def _save_usage(cfg, backend, model, resume=False, wall_s=None):
     """Persist cumulative token + time usage to the arm's usage_json (a drift-proof source for a
-    cross-model compute table, mirroring the gemma Table S2 source). The in-memory backend counter
-    resets each process, so a run split across several --resume invocations ACCUMULATES onto the
-    prior JSON; a fresh (non-resume) run overwrites. Caveat: only gracefully-finished segments are
-    recorded (a hard-killed process never reaches this dump) -- for exact totals across hard kills,
-    derive per-run cost from the checkpoint call count, as Table S2 does for the 7-of-10 case."""
+    cross-model compute table, mirroring the gemma Table S2 source). `wall_s` = this process's
+    wall-clock seconds (the compute table's "elapsed time"; the backend only meters the model's own
+    eval/total time). The in-memory backend counter resets each process, so a run split across
+    several --resume invocations ACCUMULATES onto the prior JSON; a fresh (non-resume) run overwrites.
+    Caveat: only gracefully-finished segments are recorded (a hard-killed process never reaches this
+    dump) -- for exact totals across hard kills, derive per-run cost from the checkpoint call count,
+    as Table S2 does for the 7-of-10 case."""
     import json
     path = cfg.get("usage_json")
     if not path or not hasattr(backend, "usage_summary"):
@@ -192,12 +194,16 @@ def _save_usage(cfg, backend, model, resume=False):
     p.parent.mkdir(parents=True, exist_ok=True)
     cur = backend.usage_summary()
     cur["model"] = model
+    if wall_s is not None:
+        cur["wall_clock_s"] = round(wall_s, 1)
     if resume and p.exists():
         prev = json.loads(p.read_text(encoding="utf-8"))
         for k in ("calls", "input_tokens", "output_tokens", "eval_ns", "total_ns"):
             cur[k] = int(prev.get(k, 0)) + int(cur.get(k, 0))
         cur["eval_duration_s"] = round(cur["eval_ns"] / 1e9, 1)
         cur["model_total_s"] = round(cur["total_ns"] / 1e9, 1)
+        if wall_s is not None:
+            cur["wall_clock_s"] = round(float(prev.get("wall_clock_s", 0)) + wall_s, 1)
     p.write_text(json.dumps(cur, indent=2), encoding="utf-8")
     print(f"[usage] saved -> {_display_path(p)} (cumulative calls={cur['calls']})")
 
@@ -215,6 +221,8 @@ def cmd_elicit(args):
     from .elicit import _print_usage, run_experiment
     from .personas import load_survey
 
+    import time
+    _t0 = time.time()                 # wall-clock for this elicitation process -> usage_json
     survey = load_survey()
     model = args.model or ("mock" if args.mock else config.MODELS[0])
     cap = args.cap if args.cap is not None else (config.SMOKE_N_PROFILES if args.smoke else None)
@@ -243,7 +251,7 @@ def cmd_elicit(args):
     sem_df.to_csv(out, index=False)
     print(f"Done: arm={args.arm} n_obs={len(sem_df)} -> {_display_path(out)}")
     _print_usage(backend)
-    _save_usage(cfg, backend, model, resume=args.resume)
+    _save_usage(cfg, backend, model, resume=args.resume, wall_s=time.time() - _t0)
 
 
 def cmd_build_datasets(args):
