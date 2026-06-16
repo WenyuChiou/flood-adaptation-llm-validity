@@ -1,29 +1,29 @@
-"""MAIN Fig 4 (sec 4.4 = SQ2 DISTRIBUTIONAL equity): within-group SPREAD + between-group LEVEL
-(score-only, fe 12-path model; figure3 -> SI). Tier-1 equity evidence -- the defensible, directly
-equity-misleading findings.
+"""MAIN Fig 4 (sec 4.4 = SQ2 group fidelity), 2x2 (score-only, fe 12-path model; figure3 -> SI).
 
-Row 1 (a,b)  SPREAD: sec-4.2 split violin (human dark / LLM orange dashed, median + 1 SD) drawn
-             within each group (MG | NMG). A narrower LLM violin = the LLM flattens household-to-
-             household variation inside that stratum (it cannot tell apart who, within the group,
-             is most in need).
-Row 2 (c)    LEVEL: the between-group gap (MG - NMG) per construct, human vs LLM, with 0 = no group
-             difference. HEADLINE: where the HUMAN gap sits on 0 (n.s., open marker) but the LLM gap
-             is far off (solid) the LLM MANUFACTURES a between-group disparity humans do not show
-             (non-circular: threat / coping / stakeholder perception). SC / PA gaps are reproduced
-             but partly circular (MG is defined from the demographic attributes fed to the model).
+Row 1 (a,b)  SPREAD: sec-4.2 split violin (human dark / LLM orange dashed, median + 1 SD) within each
+             group (MG | NMG). A narrower LLM violin = the LLM flattens household-to-household
+             variation inside that stratum.
+Row 2 (c,d)  STRUCTURE -- the between-group BETA RELATIONSHIP per side: (c) Human, (d) LLM. x = beta in
+             NMG, y = beta in MG, per path; the y=x diagonal = the path is the SAME in both groups (no
+             group difference), points OFF the diagonal = the path differs between groups. Marker
+             colour = appraisal (TP/CP/SP), shape = the source side (SC/PA/FE) or FI; FILL = per-group
+             significance (full = significant in BOTH groups, right-half = NMG only, left-half = MG
+             only, open = neither). DESCRIPTIVE / sign-level only -- NO between-group coefficient test
+             (measurement non-invariance, sec 4.1, and MG n=148 underpower preclude one). Every
+             off-diagonal point is half/open (NMG-only, MG n.s.), so there is no firmly-established
+             human between-group structural difference to reproduce -- the non-result is the point.
 
-The path-coefficient (structural) equity is the companion figure (figures.equity_structure); the
-between-group beta comparison is deliberately NOT shown -- measurement non-invariance (sec 4.1) +
-MG n=148 underpower make a cross-group beta uninterpretable.
+Between-group LEVEL (the manufacture finding) is reported in Table 4B (Welch's t); the violins above
+already carry each group's median, so there is no separate level panel.
 
 Run:  python -c "from floodllm.figures import equity; equity.main('nothink','fe')"
 """
 import sys
-import numpy as np
-from floodllm.analysis.stats_providers import CONS, compute_equity
-from floodllm.tables.equity import between_group_levels
+import numpy as np, pandas as pd
+from floodllm.analysis.stats_providers import CONS, FI, compute_equity, compute_equity_runs
 from floodllm import registry
 from floodllm.figures import style as F
+from floodllm.figures._labels import annotate_scatter, marker_halo
 F.apply_style()
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
@@ -33,10 +33,6 @@ from matplotlib.patches import Patch
 def _ensure_utf8_stdout():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-
-def star(p):
-    return "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else ""
 
 
 def half(ax, data, pos, side, face, edge, dashed=False):
@@ -64,70 +60,108 @@ def violins(ax, spread_rows):
     ax.set_ylim(1, 5); ax.set_xlim(-0.7, len(CONS) - 0.3)
 
 
-def gap_dumbbell(ax, level_rows):
-    """Between-group LEVEL gap per construct: human gap (dark) and LLM gap (orange) at their
-    MG - NMG value, connected; the 0 line = no group difference. Marker solid = p<.05 (Welch's t),
-    open = n.s. A human marker ON the line (open) with the LLM marker far off (solid) = the LLM
-    MANUFACTURES a between-group gap humans do not show."""
-    cons = [r[0] for r in level_rows]
-    n = len(cons)
-    ax.axhline(0, color="#bbbbbb", lw=1.0, zorder=1)
-    for i, (con, _clabel, gh, ph, ga, pa, _v) in enumerate(level_rows):
-        ax.plot([i, i], [gh, ga], color="#cccccc", lw=1.6, zorder=2)
-        ax.plot(i, gh, "o", ms=8.5, mfc=(F.HUMAN["color"] if ph < .05 else "white"),
-                mec=F.HUMAN["color"], mew=1.5, zorder=4)
-        ax.plot(i, ga, "o", ms=8.5, mfc=(F.LLM["color"] if pa < .05 else "white"),
-                mec=F.LLM["color"], mew=1.5, zorder=4)
-    ax.set_xticks(range(n)); ax.set_xticklabels(cons, fontsize=7.5)
-    ax.set_xlim(-0.5, n - 0.5)
-    ax.set_ylabel("Between-group gap\n(MG − NMG)")
+def _parse(path_key):
+    """path_key = 'dv~iv'. (appraisal, shape-key): antecedent->appraisal => (dv, antecedent);
+    appraisal->FI => (iv, 'FI')."""
+    dv, iv = path_key.split("~")
+    return (iv, "FI") if dv == FI else (dv, iv)
+
+
+def beta_panel(ax, pts, lim):
+    """One side's between-group beta scatter: x = beta(NMG), y = beta(MG); y=x diagonal = no group
+    difference, off-diagonal = the path differs between groups. FILL = (sig in NMG, sig in MG)."""
+    ax.plot([-lim, lim], [-lim, lim], ls="--", color="#888", lw=1.0, zorder=1)   # y=x: identical in both groups
+    ax.axhline(0, color="#ddd", lw=0.6, zorder=0); ax.axvline(0, color="#ddd", lw=0.6, zorder=0)
+    # key = (sigNMG, sigMG); "right" half = NMG-only (x-axis side), "left" = MG-only (y-axis side).
+    fillmap = {(True, True): "full", (True, False): "right", (False, True): "left", (False, False): "none"}
+    items = []
+    for d in pts:
+        col = F.APPRAISAL_COLOR.get(d["appraisal"], "#555")
+        mshape = F.PATH_SHAPE.get(d["shape"], "o")
+        mk, = ax.plot(d["x"], d["y"], mshape, ms=7.0, mfc=col, mfcalt="white", mec=col, mew=1.1,
+                      fillstyle=fillmap[(d["sigNMG"], d["sigMG"])], zorder=4)
+        mk.set_path_effects(marker_halo(1.3))
+        items.append({"x": d["x"], "y": d["y"], "text": f"P{d['pnum']}", "artist": mk})
+    ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
+    return items
 
 
 def main(arm="nothink", model="fe"):             # fe = main model; pass model="figure3" for the SI robustness figure
     _ensure_utf8_stdout()
-    stats = compute_equity(arm, model)               # run 1 -> violin distributions + level gaps
+    stats = compute_equity(arm, model)               # run 1 -> violin distributions (Row 1)
+    stats_runs = compute_equity_runs(arm, model)     # median across runs -> per-group betas (Row 2)
     tag = stats["tag"].iloc[0]
-    name = stats["model_name"].iloc[0]
     spread = stats[stats["section"] == "spread"]
+    structure = stats_runs[stats_runs["section"] == "structure"]
     NMAP = {g: int(spread[spread["group"] == g]["human_n"].iloc[0]) for g in ["MG", "NMG"]}
-    level = between_group_levels(arm, model)         # shared provider: per-construct human/LLM gap + p
 
-    fig = plt.figure(figsize=(190 * F.MM, 150 * F.MM))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 0.82], hspace=0.46, wspace=0.08)
+    ordered = (structure[["path_key", "path_num"]].drop_duplicates().sort_values("path_num"))
+    by_group = {g: {r.path_key: (r.human_beta, r.human_p, r.ai_beta, r.ai_p)
+                    for r in structure[structure["group"] == g].itertuples(index=False)}
+                for g in ["MG", "NMG"]}
+    human_pts, ai_pts, allb = [], [], []
+    for prow in ordered.itertuples(index=False):
+        k, pn = prow.path_key, int(prow.path_num)
+        appr, shp = _parse(k)
+        hMb, hMp, aMb, aMp = by_group["MG"].get(k, (np.nan, 1, np.nan, 1))
+        hNb, hNp, aNb, aNp = by_group["NMG"].get(k, (np.nan, 1, np.nan, 1))
+        if not (pd.isna(hNb) or pd.isna(hMb)):
+            human_pts.append({"x": hNb, "y": hMb, "sigNMG": hNp < .05, "sigMG": hMp < .05,
+                              "appraisal": appr, "shape": shp, "pnum": pn})
+            allb += [abs(hNb), abs(hMb)]
+        if not (pd.isna(aNb) or pd.isna(aMb)):
+            ai_pts.append({"x": aNb, "y": aMb, "sigNMG": aNp < .05, "sigMG": aMp < .05,
+                           "appraisal": appr, "shape": shp, "pnum": pn})
+            allb += [abs(aNb), abs(aMb)]
+    lim = float(max(0.75, np.ceil(max(allb, default=0.7) * 10) / 10 + 0.10))
+
+    fig = plt.figure(figsize=(180 * F.MM, 188 * F.MM))
+    gs = fig.add_gridspec(2, 2, height_ratios=[0.66, 1.34], hspace=0.30, wspace=0.10)
     axV = {"MG": fig.add_subplot(gs[0, 0])}
     axV["NMG"] = fig.add_subplot(gs[0, 1], sharey=axV["MG"])
-    axD = fig.add_subplot(gs[1, :])                  # level dumbbell spans the full width
+    axS = {"H": fig.add_subplot(gs[1, 0])}
+    axS["A"] = fig.add_subplot(gs[1, 1], sharey=axS["H"])
 
     for g in ["MG", "NMG"]:
         violins(axV[g], spread[spread["group"] == g])
-        axV[g].text(0.5, 1.06, f"{g}  (n={NMAP[g]})", transform=axV[g].transAxes,
+        axV[g].text(0.5, 1.07, f"{g}  (n={NMAP[g]})", transform=axV[g].transAxes,
                     ha="center", fontsize=9, fontweight="bold")
-    axV["MG"].set_ylabel("Construct score per household (1-5)")
+    axV["MG"].set_ylabel("Construct score\nper household (1-5)")
     plt.setp(axV["NMG"].get_yticklabels(), visible=False)
 
-    gap_dumbbell(axD, level)
+    iH = beta_panel(axS["H"], human_pts, lim)
+    iA = beta_panel(axS["A"], ai_pts, lim)
+    axS["H"].text(0.5, 1.03, "Human", transform=axS["H"].transAxes, ha="center", fontsize=9, fontweight="bold")
+    axS["A"].text(0.5, 1.03, "LLM-generated household", transform=axS["A"].transAxes,
+                  ha="center", fontsize=9, fontweight="bold")
+    for ax in (axS["H"], axS["A"]):
+        ax.set_xlabel(r"$\beta$ in NMG")
+    axS["H"].set_ylabel(r"$\beta$ in MG")
+    plt.setp(axS["A"].get_yticklabels(), visible=False)
 
-    F.panel(axV["MG"], "a"); F.panel(axV["NMG"], "b"); F.panel(axD, "c")
+    F.panel(axV["MG"], "a"); F.panel(axV["NMG"], "b"); F.panel(axS["H"], "c"); F.panel(axS["A"], "d")
 
     fig.legend(handles=[
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human (reference)"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")],
-        loc="upper center", bbox_to_anchor=(0.5, 1.01), ncol=2, frameon=False, fontsize=10)
-    axD.legend(handles=[
-        Line2D([], [], marker="o", ls="none", ms=8, mfc=F.HUMAN["color"], mec=F.HUMAN["color"], label="Human gap"),
-        Line2D([], [], marker="o", ls="none", ms=8, mfc=F.LLM["color"], mec=F.LLM["color"], label="LLM gap"),
-        Line2D([], [], marker="o", ls="none", ms=8, mfc="white", mec="#555555", label="open = n.s. (either colour)")],
-        loc="lower right", fontsize=7.5, ncol=3, frameon=False, handletextpad=0.3, columnspacing=1.0)
+        loc="upper center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=9.5)
+    shapes_used = {d["shape"] for d in human_pts + ai_pts}
+    sh = [Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=7.0, mfc="#cfcfcf", mec="#333",
+                 mew=0.5, label=lab)
+          for k, lab in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes_used]
+    co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#333", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
+    fi = [Line2D([], [], marker="o", ls="none", ms=8.0, mfc="#777", mfcalt="white", mec="#777",
+                 mew=1.0, fillstyle=f, label=lab)
+          for f, lab in [("full", "sig both groups"), ("right", "NMG only"),
+                         ("left", "MG only"), ("none", "neither")]]
+    fig.legend(handles=sh + co + fi, loc="lower center", bbox_to_anchor=(0.5, -0.02),
+               ncol=len(sh) + len(co) + len(fi), frameon=False, fontsize=7.2, handletextpad=0.3,
+               columnspacing=0.7)
+    for ax, items in ((axS["H"], iH), (axS["A"], iA)):
+        annotate_scatter(ax, items, marker_ms=6, fontsize=6.0)
 
     stem = "fig_equity" if arm == "nothink" else f"fig_equity_{tag}"
     F.save(fig, stem, model, **registry.save_kw(arm))
-
-    print(f"\nFig 4 LEVEL gaps (sec 4.4 between-group, {name}); gap = mean(MG) - mean(NMG), Welch's t:")
-    print("%-26s %-16s %-16s %s" % ("construct", "HUMAN gap (p)", "LLM gap (p)", "verdict"))
-    for con, clabel, gh, ph, ga, pa, verdict in level:
-        print("%-26s %-16s %-16s %s"
-              % (f"{clabel} ({con})", f"{gh:+.2f} ({star(ph) or 'n.s.'})",
-                 f"{ga:+.2f} ({star(pa) or 'n.s.'})", verdict))
 
 
 if __name__ == "__main__":
