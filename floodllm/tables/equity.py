@@ -6,9 +6,10 @@ import io
 
 import numpy as np
 import pandas as pd
+from scipy.stats import norm, ttest_ind
 
 from floodllm import registry
-from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity_runs
+from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity, compute_equity_runs
 from floodllm.paths import ROOT
 
 
@@ -20,6 +21,31 @@ def star(p_value):
 
 def _fmt_beta(value, p_value):
     return "n/a" if pd.isna(value) else f"{value:+.2f}{star(p_value)}"
+
+
+def _se_from_p(beta, p_value):
+    """Approximate the standard error of a coefficient from its (two-tailed Wald) p-value:
+    z = beta/SE, p = 2(1-Phi(|z|)) -> SE = |beta| / Phi^-1(1 - p/2). Used for the between-group
+    beta-difference test (the rigorous version is a within-group bootstrap; flagged in the footer)."""
+    if pd.isna(beta) or abs(float(beta)) < 1e-9:   # SE not recoverable from p for a ~zero coefficient
+        return np.nan
+    z = norm.ppf(1 - max(float(p_value), 1e-16) / 2)
+    return abs(float(beta)) / z if z > 0 else np.nan
+
+
+def _disparity_verdict(gap_h, p_h, gap_a, p_a):
+    """Does the LLM reproduce the human MG-NMG difference? gap = MG - NMG on each side.
+    A 'real' human disparity needs |gap_h| >= 0.10 AND p_h < .05; manufacture = human ~flat
+    but LLM shows a sizable significant gap."""
+    if pd.isna(gap_h) or pd.isna(gap_a):           # non-estimable path (e.g. degenerate MG fit)
+        return "n/a (non-estimable)"
+    human_real = (p_h < .05) and (abs(gap_h) >= 0.10)
+    same_sign = (gap_h > 0) == (gap_a > 0)
+    if not human_real:
+        if (p_a < .05) and (abs(gap_a) >= 0.20):
+            return "LLM MANUFACTURES"
+        return "no human disparity" if abs(gap_h) < 0.10 else "human n.s. (underpowered)"
+    return "reproduced" if (same_sign and p_a < .05) else "distorted"
 
 
 def render(arm="nothink", model="figure3"):
@@ -68,6 +94,56 @@ def render(arm="nothink", model="figure3"):
 
         print(" %2d %-26s %-22s %-22s"
               % (path_num, label, pair("MG"), pair("NMG")), file=out)
+
+    # ---- BETWEEN-group difference reproduction (does the LLM reproduce the human MG-NMG gap?) ----
+    eq = compute_equity(arm, model)                       # run-1 per-household values for the level test
+    sp1 = eq[eq["section"] == "spread"]
+    by_gc1 = {(r.group, r.construct): r for r in sp1.itertuples(index=False)}
+    lvl_order = list(dict.fromkeys((r.construct, r.construct_label) for r in sp1.itertuples(index=False)))
+
+    print(f"\nTABLE C (sec 4.4 BETWEEN-group LEVEL difference): does the LLM reproduce the human MG-NMG "
+          f"construct-level gap? Welch's t (MG vs NMG), gap = mean(MG) - mean(NMG), run-1 values.", file=out)
+    print("CAVEAT: a same-sign gap is partly circular (MG is defined from the demographics fed to the LLM); "
+          "read direction + reproduction, not magnitude.", file=out)
+    print("%-28s %-20s %-20s %s" % ("construct", "HUMAN gap (p)", "LLM gap (p)", "verdict"), file=out)
+    for con, clabel in lvl_order:
+        rMG, rNMG = by_gc1.get(("MG", con)), by_gc1.get(("NMG", con))
+        if rMG is None or rNMG is None:
+            continue
+        hM, hN = np.asarray(rMG.human_values, float), np.asarray(rNMG.human_values, float)
+        aM, aN = np.asarray(rMG.ai_values, float), np.asarray(rNMG.ai_values, float)
+        if min(len(hM), len(hN), len(aM), len(aN)) < 3:
+            continue
+        _, ph = ttest_ind(hM, hN, equal_var=False)
+        _, pa = ttest_ind(aM, aN, equal_var=False)
+        gh, ga = hM.mean() - hN.mean(), aM.mean() - aN.mean()
+        v = _disparity_verdict(gh, ph, ga, pa)
+        print("%-28s %-20s %-20s %s"
+              % (f"{clabel} ({con})", f"{gh:+.2f} ({star(ph) or 'n.s.'})",
+                 f"{ga:+.2f} ({star(pa) or 'n.s.'})", v), file=out)
+
+    print(f"\nTABLE D (sec 4.4 BETWEEN-group STRUCTURE difference): does the LLM reproduce the human MG-NMG "
+          f"path-beta gap? z-test on (b_MG - b_NMG), LLM beta = median of {n_runs} runs.", file=out)
+    print("CAVEAT: SE approximated from the within-group p (the rigorous test is a within-group bootstrap); "
+          "the human MG (n=148) arm is power-limited, so most human between-group beta gaps are n.s.", file=out)
+    print(" #  %-26s %-20s %-20s %s" % ("path", "HUMAN Δβ (p)", "LLM Δβ (p)", "verdict"), file=out)
+    for prow in ordered.itertuples(index=False):
+        key, label, path_num = prow.path_key, prow.path_label, int(prow.path_num)
+        hM_b, hM_p, aM_b, aM_p = by_group["MG"].get(key, (np.nan, 1, np.nan, 1))
+        hN_b, hN_p, aN_b, aN_p = by_group["NMG"].get(key, (np.nan, 1, np.nan, 1))
+        dh = hM_b - hN_b
+        zh = dh / np.hypot(_se_from_p(hM_b, hM_p), _se_from_p(hN_b, hN_p))
+        ph = 2 * (1 - norm.cdf(abs(zh)))
+        da = aM_b - aN_b
+        za = da / np.hypot(_se_from_p(aM_b, aM_p), _se_from_p(aN_b, aN_p))
+        pa = 2 * (1 - norm.cdf(abs(za)))
+        v = _disparity_verdict(dh, ph, da, pa)
+        print(" %2d %-26s %-20s %-20s %s"
+              % (path_num, label, f"{dh:+.2f} ({star(ph) or 'n.s.'})",
+                 f"{da:+.2f} ({star(pa) or 'n.s.'})", v), file=out)
+    print("\nverdict key: reproduced = human has a real gap and the LLM matches its sign+significance; "
+          "distorted = human gap present but LLM differs; LLM MANUFACTURES = human ~flat but LLM imposes a gap.",
+          file=out)
     return out.getvalue()
 
 
