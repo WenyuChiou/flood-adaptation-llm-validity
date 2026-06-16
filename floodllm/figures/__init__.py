@@ -20,7 +20,7 @@ FIGURE_REGISTRY = {
     "structure": _main("structure"),
     "dumbbell": _main("dumbbell"),
     "equity": _main("equity"),
-    "equity_concordance_si": _main("equity_concordance_si"),
+    "equity_structure": _main("equity_structure"),
     "equity_dumbbell": _main("dumbbell", "main_equity"),
 }
 
