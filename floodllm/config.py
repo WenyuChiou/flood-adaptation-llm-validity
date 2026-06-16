@@ -342,6 +342,13 @@ OUTPUT_DIR = "outputs"
 # SECURITY: keep this file out of version control; never commit your key.
 ANTHROPIC_KEY_FILE = r"***************************************************"
 
+# ── OPENAI (GPT API) SETTINGS ────────────────────────────────
+# If OPENAI_API_KEY isn't set in the environment, the GPT backend falls back
+# to reading the key from this file (first non-empty line, whitespace stripped).
+# Set to None to disable file fallback.
+# SECURITY: keep this file out of version control; never commit your key.
+OPENAI_KEY_FILE = None
+
 # ── OLLAMA / MODEL SETTINGS ──────────────────────────────────
 OLLAMA_HOST  = "http://localhost:11434"
 # Model names as understood by your local Ollama install. `ollama list`

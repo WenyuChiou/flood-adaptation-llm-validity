@@ -1,8 +1,9 @@
 # =============================================================
 # llm_backends.py
 # Pluggable LLM clients for the elicitation pipeline.
-#   - OllamaBackend    : calls a local Ollama server (Gemma).
+#   - OllamaBackend    : calls a local Ollama server (Gemma, Llama, ...).
 #   - AnthropicBackend : calls the Claude API (Anthropic SDK).
+#   - OpenAIBackend    : calls the GPT API (OpenAI SDK).
 #   - MockBackend      : deterministic offline stub so the full
 #                        pipeline can be tested without a model.
 # All expose the same .complete(prompt) -> str interface used by
@@ -137,18 +138,14 @@ _PRICING = {
 }
 
 
-def _load_api_key():
-    """
-    Resolve the Anthropic API key. Precedence:
-      1. ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN env var (non-empty)
-      2. the file at config.ANTHROPIC_KEY_FILE (first non-empty line, stripped)
-    Returns the key string, or None if neither is available.
-    """
-    for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+def _load_key(env_vars, key_file_attr):
+    """Resolve an API key. Precedence: (1) the first non-empty env var in `env_vars`;
+    (2) the first non-empty line of the file at config.<key_file_attr>. None if neither."""
+    for var in env_vars:
         val = (os.environ.get(var) or "").strip()
         if val:
             return val
-    key_file = getattr(config, "ANTHROPIC_KEY_FILE", None)
+    key_file = getattr(config, key_file_attr, None)
     if key_file and os.path.exists(key_file):
         with open(key_file, encoding="utf-8-sig") as f:
             for line in f:
@@ -156,6 +153,16 @@ def _load_api_key():
                 if line:
                     return line
     return None
+
+
+def _load_api_key():
+    """Anthropic key: ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN env, else config.ANTHROPIC_KEY_FILE."""
+    return _load_key(("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"), "ANTHROPIC_KEY_FILE")
+
+
+def _load_openai_key():
+    """OpenAI key: OPENAI_API_KEY env, else config.OPENAI_KEY_FILE."""
+    return _load_key(("OPENAI_API_KEY",), "OPENAI_KEY_FILE")
 
 
 def _supports_sampling(model: str) -> bool:
@@ -305,6 +312,132 @@ class AnthropicBackend:
 
 
 # ─────────────────────────────────────────────────────────────
+# OpenAI (GPT API)
+# ─────────────────────────────────────────────────────────────
+# USD per 1M tokens (input, output). APPROXIMATE -- verify at
+# platform.openai.com/pricing before relying on est_cost_usd.
+_OPENAI_PRICING = {
+    "gpt-4o":       (2.5, 10.0),
+    "gpt-4o-mini":  (0.15, 0.6),
+    "gpt-4.1":      (2.0,  8.0),
+    "gpt-4.1-mini": (0.4,  1.6),
+    "gpt-4-turbo":  (10.0, 30.0),
+}
+
+
+def _openai_supports_sampling(model: str) -> bool:
+    """The o-series reasoning models (o1/o3/o4) reject a custom temperature; the gpt-4o /
+    gpt-4.1 / gpt-4-turbo families accept it. This study drives between-run variance with
+    temperature, so prefer a gpt-* model that supports it."""
+    m = model.lower()
+    return not (m.startswith("o1") or m.startswith("o3") or m.startswith("o4"))
+
+
+class OpenAIBackend:
+    """Calls the OpenAI Chat Completions API via the official `openai` SDK. Mirrors
+    OllamaBackend / AnthropicBackend: construct with a model + temperature + token cap, then
+    .complete(prompt) -> str.
+
+    Prompt caching is AUTOMATIC on OpenAI (prefixes >~1024 tokens, no cache_control needed), so
+    the reused persona is placed at the front of the system message and caches on its own; cached
+    input is read back from usage.prompt_tokens_details.cached_tokens. Temperature is forwarded
+    only on sampling-capable models (the o-series rejects it).
+
+    NOTE: the system instruction mirrors AnthropicBackend (_JSON_SYSTEM) -- validate it against the
+    active prompt contract when this backend is first run for the study."""
+
+    _warned_no_temp = False
+
+    def __init__(self, model="gpt-4o", temperature=config.TEMPERATURE,
+                 num_predict=config.NUM_PREDICT, timeout=120, max_retries=4,
+                 cache_persona=True):
+        try:
+            import openai
+        except ImportError as e:                      # pragma: no cover
+            raise LLMCallError(
+                "The 'openai' package is required for the GPT backend. "
+                "Install it with: pip install openai"
+            ) from e
+
+        api_key = _load_openai_key()
+        if not api_key:
+            raise LLMCallError(
+                "No OpenAI API key found. Set OPENAI_API_KEY, or point "
+                "config.OPENAI_KEY_FILE at a file containing the key."
+            )
+
+        self._openai = openai
+        self.model = model
+        self.temperature = temperature
+        self.max_tokens = num_predict             # Ollama's num_predict ~ max_tokens
+        self.cache_persona = cache_persona
+        # Cumulative usage across all .complete() calls on this backend.
+        self.n_calls = 0
+        self.tok_in = self.tok_cache_read = self.tok_out = 0
+        self.client = openai.OpenAI(api_key=api_key, max_retries=max_retries, timeout=timeout)
+
+    def complete(self, prompt):
+        # persona reused across a profile's calls -> front of the system message so OpenAI
+        # auto-caches that prefix.
+        persona, user_text = None, prompt
+        if self.cache_persona and _PERSONA_SEP in prompt:
+            persona, user_text = (p.strip() for p in prompt.split(_PERSONA_SEP, 1))
+        system = _JSON_SYSTEM if not persona else f"{_JSON_SYSTEM}{_PERSONA_SEP}{persona}"
+        messages = [{"role": "system", "content": system},
+                    {"role": "user", "content": user_text}]
+
+        kwargs = {"model": self.model, "messages": messages, "max_tokens": self.max_tokens}
+        if _openai_supports_sampling(self.model):
+            kwargs["temperature"] = self.temperature
+        elif not OpenAIBackend._warned_no_temp:
+            OpenAIBackend._warned_no_temp = True
+            print(f"  [warn] model {self.model} ignores temperature (o-series). For "
+                  f"temperature-driven response variance, use a gpt-4o / gpt-4.1 model.")
+
+        try:
+            resp = self.client.chat.completions.create(**kwargs)
+        except self._openai.OpenAIError as e:         # rate limit, 5xx, 400, ...
+            raise LLMCallError(f"OpenAI request failed: {e}") from e
+
+        u = resp.usage
+        self.last_usage = u
+        self.n_calls += 1
+        self.tok_in += (getattr(u, "prompt_tokens", 0) or 0)
+        details = getattr(u, "prompt_tokens_details", None)
+        self.tok_cache_read += (getattr(details, "cached_tokens", 0) or 0) if details else 0
+        self.tok_out += (getattr(u, "completion_tokens", 0) or 0)
+
+        choice = resp.choices[0]
+        text = (choice.message.content or "").strip()
+        if not text:
+            raise LLMCallError(f"OpenAI returned no text (finish_reason={choice.finish_reason})")
+        return text
+
+    def usage_summary(self):
+        """Cumulative token usage + estimated cost across all calls (cached input ~0.5x)."""
+        # Longest key first so a dated/suffixed id resolves to its MOST specific entry:
+        # "gpt-4o-mini-2024-07-18" -> "gpt-4o-mini" (not "gpt-4o", which is a prefix of it).
+        # A plain `k in self.model` would mis-price every -mini at the base rate.
+        rate = next((_OPENAI_PRICING[k] for k in sorted(_OPENAI_PRICING, key=len, reverse=True)
+                     if self.model.startswith(k)), None)
+        s = {
+            "model": self.model,
+            "calls": self.n_calls,
+            "input_tokens": self.tok_in,
+            "cache_read_tokens": self.tok_cache_read,
+            "output_tokens": self.tok_out,
+            "est_cost_usd": None,
+        }
+        if rate:
+            in_rate, out_rate = rate
+            s["est_cost_usd"] = round(
+                ((self.tok_in - self.tok_cache_read) * in_rate
+                 + self.tok_cache_read * in_rate * 0.5
+                 + self.tok_out * out_rate) / 1_000_000, 4)
+        return s
+
+
+# ─────────────────────────────────────────────────────────────
 # Mock backend (offline, deterministic)
 # ─────────────────────────────────────────────────────────────
 class MockBackend:
@@ -375,12 +508,18 @@ def get_backend(model, use_mock=False, backend=None, **kwargs):
       - use_mock=True or model=="mock"        -> MockBackend (offline)
       - backend="anthropic" OR model starts   -> AnthropicBackend (Claude API)
         with "claude"
+      - backend="openai" OR model starts      -> OpenAIBackend (GPT API)
+        with "gpt"
       - otherwise                             -> OllamaBackend (local)
-    Pass backend="ollama"/"anthropic"/"mock" to force one explicitly.
+    Pass backend="ollama"/"anthropic"/"openai"/"mock" to force one explicitly.
+    NOTE: OpenAI o-series reasoning models (o1/o3/o4) do NOT start with "gpt", so
+    route them with an explicit backend="openai" (they also ignore temperature).
     """
     thinking = kwargs.pop("thinking", "auto")     # Ollama-only; mock/anthropic ignore it
     if use_mock or model == "mock" or backend == "mock":
         return MockBackend(model=model, **kwargs)
     if backend == "anthropic" or (backend is None and str(model).startswith("claude")):
         return AnthropicBackend(model=model, **kwargs)
+    if backend == "openai" or (backend is None and str(model).startswith("gpt")):
+        return OpenAIBackend(model=model, **kwargs)
     return OllamaBackend(model=model, thinking=thinking, **kwargs)
