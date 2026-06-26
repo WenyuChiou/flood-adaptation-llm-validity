@@ -26,7 +26,9 @@ _MODEL_DESC = {
     "figure3": "Figure 3 baseline (NO flood experience): SC, PA -> TP, CP, SP -> FI (9 paths).",
     "fe": "FE-augmented (WITH flood experience): SC, PA, FE -> TP, CP, SP -> FI (12 paths).",
 }
-_ARM_DIR = {"nothink": ".", "think": "think_si"}            # nothink = main text, think = SI
+_ARM_DIR = {"nothink": ".", "think": "think_si",            # nothink = main text, think = SI
+            "llama31_nothink": ".", "mistral7_nothink": ".", "sonnet46_nothink": "."}  # cross-model arms
+
 _ARM_LABEL = {"nothink": "score-only (main text)", "think": "reasoning/think (SI)"}
 
 # compute_equity returns ONE frame holding both row types, so each section must be

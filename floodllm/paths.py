@@ -45,4 +45,24 @@ ARMS = {
         "usage_json": "outputs/llama3.1-8b/usage_llama31-8b_itemwise_nothink.json",
         "frozen": False,
     },
+    "mistral7_nothink": {
+        "checkpoint": "outputs/mistral-7b/llm_checkpoint_mistral-7b_itemwise_nothink.jsonl",
+        "runavg_csv": "outputs/mistral-7b/llm_sem_data_mistral-7b_itemwise_nothink.csv",
+        "singlerun_csv": "outputs/mistral-7b/single_run/llm_sem_data_mistral-7b_itemwise_nothink.csv",
+        "singlerun_tag": "mistral7nt",
+        "usage_json": "outputs/mistral-7b/usage_mistral-7b_itemwise_nothink.json",
+        "frozen": False,
+    },
+    # frontier cross-model (Anthropic API via AnthropicBackend, real $ cost). registry is_si=False ->
+    # figures route to MAIN paper_figs/ (Sonnet = foregrounded frontier-robustness arm, NOT buried in SI
+    # like the 7-8b arms). Main-vs-SI placement still pending the main-model decision (RESTRUCTURE_PLAN_2026-06.md).
+    # Model id passed at the CLI: --model claude-sonnet-4-6. Needs ANTHROPIC_API_KEY.
+    "sonnet46_nothink": {
+        "checkpoint": "outputs/sonnet-4-6/llm_checkpoint_sonnet-4-6_itemwise_nothink.jsonl",
+        "runavg_csv": "outputs/sonnet-4-6/llm_sem_data_sonnet-4-6_itemwise_nothink.csv",
+        "singlerun_csv": "outputs/sonnet-4-6/single_run/llm_sem_data_sonnet-4-6_itemwise_nothink.csv",
+        "singlerun_tag": "sonnet46nt",
+        "usage_json": "outputs/sonnet-4-6/usage_sonnet-4-6_itemwise_nothink.json",
+        "frozen": False,
+    },
 }

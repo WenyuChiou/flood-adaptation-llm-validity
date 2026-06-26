@@ -36,10 +36,16 @@ LEVEL_NAME_MAP = {
     "fiwq38": "qwen3:8b",
     "fiwq35": "qwen3.5:4b",
     "fiwg12bD3nt": "gemma4:12b, score-only",
+    "llama31nt": "llama3.1:8b, score-only",
+    "mistral7nt": "mistral:7b, score-only",
+    "sonnet46nt": "claude-sonnet-4-6, score-only",
 }
 EQUITY_NAME_MAP = {
     "fiwg12bD3nt": "gemma4:12b, score-only",
     "fiwg12bD3": "gemma4:12b",
+    "llama31nt": "llama3.1:8b, score-only",
+    "mistral7nt": "mistral:7b, score-only",
+    "sonnet46nt": "claude-sonnet-4-6, score-only",
 }
 INCOH_THRESH = 0.60
 
@@ -191,6 +197,13 @@ def compute_levels_spread(arm):
 # runs as the central single-run value plus the [min, max] across runs as the range.
 RUNS_CHECKPOINT = {
     "nothink": "outputs/llm_checkpoint_fiwg12bD3x10_itemwise_nothink.jsonl",
+    # cross-model arms: their primary checkpoint already holds all 10 runs (9370 records).
+    # Registering them here makes compute_*_runs do the proper median-of-10 (NOT the run-averaged
+    # aggregate, which shrinks household SD). Without these entries the arms silently fell back to
+    # the single aggregated dataset -> wrong spread + a single SEM fit.
+    "sonnet46_nothink": "outputs/sonnet-4-6/llm_checkpoint_sonnet-4-6_itemwise_nothink.jsonl",
+    "llama31_nothink": "outputs/llama3.1-8b/llm_checkpoint_llama31-8b_itemwise_nothink.jsonl",
+    "mistral7_nothink": "outputs/mistral-7b/llm_checkpoint_mistral-7b_itemwise_nothink.jsonl",
 }
 
 

@@ -38,8 +38,16 @@ REGISTRY = {
         is_si=True, frozen=True, usage_json=None),
     "llama31_nothink": ModelEntry(               # cross-model, no-think, NOT frozen
         display="llama3.1:8b, score-only", arm="llama31_nothink", out_root="outputs/llama3.1-8b",
-        is_si=False, frozen=False,
+        is_si=True, frozen=False,
         usage_json="outputs/llama3.1-8b/usage_llama31-8b_itemwise_nothink.json"),
+    "mistral7_nothink": ModelEntry(              # cross-model, no-think, NOT frozen
+        display="mistral:7b, score-only", arm="mistral7_nothink", out_root="outputs/mistral-7b",
+        is_si=True, frozen=False,
+        usage_json="outputs/mistral-7b/usage_mistral-7b_itemwise_nothink.json"),
+    "sonnet46_nothink": ModelEntry(              # frontier cross-model (professor: candidate MAIN), NOT frozen
+        display="claude-sonnet-4-6, score-only", arm="sonnet46_nothink", out_root="outputs/sonnet-4-6",
+        is_si=False, frozen=False,
+        usage_json="outputs/sonnet-4-6/usage_sonnet-4-6_itemwise_nothink.json"),
 }
 
 

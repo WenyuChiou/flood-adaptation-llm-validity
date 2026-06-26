@@ -340,7 +340,7 @@ OUTPUT_DIR = "outputs"
 # falls back to reading the key from this file (first non-empty line,
 # whitespace stripped). Set to None to disable file fallback.
 # SECURITY: keep this file out of version control; never commit your key.
-ANTHROPIC_KEY_FILE = r"***************************************************"
+ANTHROPIC_KEY_FILE = r"C:\Users\wenyu\.secret\anthropic_key.txt"
 
 # ── OPENAI (GPT API) SETTINGS ────────────────────────────────
 # If OPENAI_API_KEY isn't set in the environment, the GPT backend falls back
