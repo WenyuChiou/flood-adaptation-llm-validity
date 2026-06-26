@@ -47,3 +47,6 @@ _*.sh
 outputs/**/llm_checkpoint_*.jsonl
 outputs/**/llm_raw_*.json
 outputs/**/llm_sem_data_*.csv
+
+# Office lock/temp files (created while a .docx/.xlsx is open)
+~$*
