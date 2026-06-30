@@ -65,4 +65,27 @@ ARMS = {
         "usage_json": "outputs/sonnet-4-6/usage_sonnet-4-6_itemwise_nothink.json",
         "frozen": False,
     },
+    # DISCUSSION-ONLY ablations on gemma4:12b (mechanism/robustness, NOT main results).
+    # The `ablation` key drives the prompt (parser UNCHANGED): no_persona = strip ALL household
+    # attributes (generic-resident baseline -> tests feature-conditionality of the manufacture);
+    # no_flood = strip the SFHA flood-zone sentence + the flood-experience clause (no supplied
+    # flood cue -> tests whether the LLM's threat is read off the supplied flood signal).
+    "gemma_noperp_nothink": {
+        "checkpoint": "outputs/ablations/gemma_noperp/llm_checkpoint_gemma_noperp_itemwise_nothink.jsonl",
+        "runavg_csv": "outputs/ablations/gemma_noperp/llm_sem_data_gemma_noperp_itemwise_nothink.csv",
+        "singlerun_csv": "outputs/ablations/gemma_noperp/single_run/llm_sem_data_gemma_noperp_itemwise_nothink.csv",
+        "singlerun_tag": "gemmanoperpnt",
+        "usage_json": "outputs/ablations/gemma_noperp/usage_gemma_noperp_itemwise_nothink.json",
+        "ablation": "no_persona",
+        "frozen": False,
+    },
+    "gemma_noflood_nothink": {
+        "checkpoint": "outputs/ablations/gemma_noflood/llm_checkpoint_gemma_noflood_itemwise_nothink.jsonl",
+        "runavg_csv": "outputs/ablations/gemma_noflood/llm_sem_data_gemma_noflood_itemwise_nothink.csv",
+        "singlerun_csv": "outputs/ablations/gemma_noflood/single_run/llm_sem_data_gemma_noflood_itemwise_nothink.csv",
+        "singlerun_tag": "gemmanofloodnt",
+        "usage_json": "outputs/ablations/gemma_noflood/usage_gemma_noflood_itemwise_nothink.json",
+        "ablation": "no_flood",
+        "frozen": False,
+    },
 }

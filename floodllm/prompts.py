@@ -38,6 +38,18 @@ def build_persona_prompt(profile):
     """Assemble the answer-blind, profile-only persona from the pre-rendered,
     NaN-aware structural sentences (factual/structural attributes only — no
     construct scores, no survey answers, no group label)."""
+    if not profile.persona_lines:
+        # no-persona ablation (Discussion only): no household attributes at all. Give a coherent
+        # generic-resident role so the model still answers cleanly (an empty "Your household:" block
+        # plus "use your household's specific situation" is self-contradictory -> the model rambles
+        # and the CSV fails to parse). Same basin context; no per-household attributes.
+        return f"""
+You are a typical resident of the Passaic River Basin (PRB), which spans
+parts of New Jersey and New York. The PRB has experienced repeated major
+flooding, including Hurricane Irene in 2011 and Hurricane Ida in 2021.
+
+Please answer the questions below as a typical PRB resident.
+""".strip()
     body = "\n".join(f"- {ln}" for ln in profile.persona_lines)
     return f"""
 You are a household living in the Passaic River Basin (PRB), which spans

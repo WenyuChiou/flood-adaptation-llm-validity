@@ -231,7 +231,12 @@ def cmd_elicit(args):
         "prompt_variant",
         "itemwise_nothink" if "nothink" in args.arm else "itemwise",
     )
-    backend = get_backend(model, use_mock=args.mock)
+    # nothink arms MUST disable thinking: some Ollama models (e.g. the current gemma4:12b, gemma4:e4b)
+    # are reasoning-tuned and, left on "auto", emit reasoning-only output with EMPTY content -> the
+    # CSV parser sees nothing and every construct fails. think=False forces direct scores. AnthropicBackend
+    # ignores `thinking` (sonnet never gets extended thinking anyway).
+    thinking = "disabled" if "nothink" in args.arm else "auto"
+    backend = get_backend(model, use_mock=args.mock, thinking=thinking)
     responses = run_experiment(
         survey,
         backend,
@@ -241,6 +246,7 @@ def cmd_elicit(args):
         checkpoint_path=str(_abs_path(cfg["checkpoint"])),
         prompt_variant=prompt_variant,
         overwrite=not args.resume,
+        ablation=cfg.get("ablation"),   # None=main arm; "no_persona"/"no_flood"=Discussion ablations
     )
     aggregated = aggregate_responses(responses, runs)
     if not aggregated:

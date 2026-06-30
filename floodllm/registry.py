@@ -48,6 +48,16 @@ REGISTRY = {
         display="claude-sonnet-4-6, score-only", arm="sonnet46_nothink", out_root="outputs/sonnet-4-6",
         is_si=False, frozen=False,
         usage_json="outputs/sonnet-4-6/usage_sonnet-4-6_itemwise_nothink.json"),
+    # Discussion-only ablations on gemma4:12b (mechanism/robustness; SI). Outputs isolated under
+    # outputs/ablations/ so they never touch the main gemma4-12b/ tree.
+    "gemma_noperp_nothink": ModelEntry(          # no-persona (generic-resident baseline)
+        display="gemma4:12b, no-persona", arm="gemma_noperp_nothink",
+        out_root="outputs/ablations/gemma_noperp", is_si=True, frozen=False,
+        usage_json="outputs/ablations/gemma_noperp/usage_gemma_noperp_itemwise_nothink.json"),
+    "gemma_noflood_nothink": ModelEntry(         # no flood cue (SFHA + flood-experience stripped)
+        display="gemma4:12b, no-flood-cue", arm="gemma_noflood_nothink",
+        out_root="outputs/ablations/gemma_noflood", is_si=True, frozen=False,
+        usage_json="outputs/ablations/gemma_noflood/usage_gemma_noflood_itemwise_nothink.json"),
 }
 
 

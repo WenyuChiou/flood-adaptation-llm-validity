@@ -103,7 +103,8 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
     return resp
 
 def run_experiment(survey_df, backend, cap, n_runs, seed=42,
-                   checkpoint_path=None, prompt_variant="itemwise", overwrite=False):
+                   checkpoint_path=None, prompt_variant="itemwise", overwrite=False,
+                   ablation=None):
     # Frozen-arm protection, applied to BOTH resume and --fresh. Compare BASENAMES, not
     # absolute paths: paths.ARMS[*]['checkpoint'] resolves to the canonical data/ location,
     # while re-elicitation drivers (run_elicitation.py) still build an outputs/ literal, so
@@ -133,7 +134,7 @@ def run_experiment(survey_df, backend, cap, n_runs, seed=42,
 
     # 1-to-1: one persona per real respondent. Groups have unequal sizes
     # (MG 148 / NMG 789), so iterate each group over its OWN profiles.
-    profiles_by_group = {g: build_profiles(survey_df, g, cap, rng)
+    profiles_by_group = {g: build_profiles(survey_df, g, cap, rng, ablation=ablation)
                          for g in config.GROUPS}
 
     for group in config.GROUPS:

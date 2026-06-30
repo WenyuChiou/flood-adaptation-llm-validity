@@ -194,16 +194,27 @@ _PERSONA_SENTENCE_BUILDERS = [
     _sentence_disability, _sentence_years,
 ]
 
-def build_profile(row, group, profile_id):
+def build_profile(row, group, profile_id, ablation=None):
     """One persona from FACTUAL/structural columns only (no construct scores).
-    flood_experience is a survey pass-through value (SEM node), not elicited."""
+    flood_experience is a survey pass-through value (SEM node), not elicited.
+    ablation (Discussion-only arms; default None = MAIN arm, byte-unchanged):
+      "no_persona" -> empty persona body (LLM answers as a generic basin resident);
+      "no_flood"   -> drop the SFHA (flood-zone) sentence AND the flood-experience
+                      clause, so the LLM sees NO supplied flood-risk cue. fe_value
+                      (the SEM node) stays the TRUE survey value."""
     flooded = _to_int(row.get(config.FE_COLUMN)) == config.FE_YES   # Q14==2 (verified)
-    lines = [s for b in _PERSONA_SENTENCE_BUILDERS for s in (b(row),) if s]
-    lines.append(build_fe_clause(row, flooded))
+    builders = _PERSONA_SENTENCE_BUILDERS
+    if ablation == "no_flood":
+        builders = [b for b in builders if b is not _sentence_sfha]
+    lines = [s for b in builders for s in (b(row),) if s]
+    if ablation != "no_flood":
+        lines.append(build_fe_clause(row, flooded))
+    if ablation == "no_persona":
+        lines = []
     return Profile(group=group, profile_id=profile_id, source_row=int(row.name),
                    fe_value=1 if flooded else 0, persona_lines=lines)
 
-def build_profiles(survey_df, group, cap=None, rng=None):
+def build_profiles(survey_df, group, cap=None, rng=None, ablation=None):
     """ONE persona per real respondent (1-to-1, no replacement). If `cap` is set
     (pilot subset), take an FE-stratified sample of ~cap rows WITHOUT replacement
     so the flooded / never-flooded mix matches the group (needed to read FE->TP).
@@ -225,5 +236,5 @@ def build_profiles(survey_df, group, cap=None, rng=None):
             flooded.sample(n=n_f, random_state=rng) if n_f else flooded.iloc[0:0],
             unflooded.sample(n=n_u, random_state=rng) if n_u else unflooded.iloc[0:0],
         ])
-    return [build_profile(row, group, i)
+    return [build_profile(row, group, i, ablation=ablation)
             for i, (_, row) in enumerate(group_data.iterrows())]
