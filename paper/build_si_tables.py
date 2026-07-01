@@ -130,10 +130,10 @@ def s2_modelfit_human():
             r = _fit(desc, cols, d)
             rows.append([mlab, f"{glab} (n={len(d[cols].apply(pd.to_numeric, errors='coerce').dropna())})"] + r)
     _write("SI_modelfit_human", ["Model", "Group", "chi2/df", "CFI", "TLI", "RMSEA"], rows)
-    make_table(OUTD / "SI_modelfit_human.csv", OUTT / "Table_S2_modelfit_human.docx", "Table S2",
-               "Model fit of the measurement and structural models, overall and by group (surveyed households).",
-               "CFA = measurement model, SEM = structural (12-path) model; MG = marginalized, NMG = non-marginalized. Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08. MG chi-square/df is lower because chi-square scales with sample size.",
-               header_override=["Model", "Group", "χ²/df", "CFI", "TLI", "RMSEA"], decimals=None)
+    _render_two_level(rows, OUTT / "Table_S2_modelfit_human.docx", "Table S2",
+                      "Model fit of the measurement and structural models, overall and by group (surveyed households).",
+                      "CFA = measurement model, SEM = structural (12-path) model; MG = marginalized, NMG = non-marginalized. Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08. MG chi-square/df is lower because chi-square scales with sample size.",
+                      left_cols=["Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
 
 
 def _htmt_matrix_rows(df):
@@ -148,11 +148,12 @@ def _htmt_matrix_rows(df):
 
 
 def s3_htmt_human():
-    _write("SI_htmt_human", [""] + CONS, _htmt_matrix_rows(load_survey()))
-    make_table(OUTD / "SI_htmt_human.csv", OUTT / "Table_S3_htmt_human.docx", "Table S3",
-               "Discriminant validity of the surveyed constructs: heterotrait-monotrait (HTMT) ratios (n = 937).",
-               "HTMT below 0.85 indicates discriminant validity; the maximum is 0.76 (social capital with place attachment). Diagonal = 1.",
-               header_override=[""] + CONS, decimals=None)
+    rows = _htmt_matrix_rows(load_survey())
+    _write("SI_htmt_human", [""] + CONS, rows)
+    _render_two_level(rows, OUTT / "Table_S3_htmt_human.docx", "Table S3",
+                      "Discriminant validity of the surveyed constructs: heterotrait-monotrait (HTMT) ratios (n = 937).",
+                      "HTMT below 0.85 indicates discriminant validity; the maximum is 0.76 (social capital with place attachment). Diagonal = 1.",
+                      left_cols=[""], top_groups=[("HTMT ratios", CONS)])
 
 
 # ---------------- LLM measurement (S4/S5/S6) ----------------
@@ -185,20 +186,20 @@ def s5_modelfit_llm(dfs):
             for glab, sub in [("Overall", d), ("MG", d[d.group == "MG"]), ("NMG", d[d.group == "NMG"])]:
                 rows.append([name[k], mlab, glab] + _fit(desc, cols, sub))
     _write("SI_modelfit_LLM", ["LLM", "Model", "Group", "chi2/df", "CFI", "TLI", "RMSEA"], rows)
-    make_table(OUTD / "SI_modelfit_LLM.csv", OUTT / "Table_S5_modelfit_LLM.docx", "Table S5",
-               "Model fit of the LLM-generated measurement and structural models, overall and by group.",
-               "CFA = measurement model, SEM = structural model; MG = marginalized, NMG = non-marginalized. Both models fit far below the surveyed reference (CFI 0.93, RMSEA 0.06): even gemma4:12b, which meets the reliability thresholds, does not reproduce the human factor structure." + SON_NOTE,
-               header_override=["LLM", "Model", "Group", "χ²/df", "CFI", "TLI", "RMSEA"], decimals=None)
+    _render_two_level(rows, OUTT / "Table_S5_modelfit_LLM.docx", "Table S5",
+                      "Model fit of the LLM-generated measurement and structural models, overall and by group.",
+                      "CFA = measurement model, SEM = structural model; MG = marginalized, NMG = non-marginalized. Both models fit far below the surveyed reference (CFI 0.93, RMSEA 0.06): even gemma4:12b, which meets the reliability thresholds, does not reproduce the human factor structure." + SON_NOTE,
+                      left_cols=["LLM", "Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
 
 
 def s6_htmt_llm(dfs):
     hg, hs = R.htmt(dfs["gemma"]), R.htmt(dfs["sonnet"])
     rows = [[f"{a}-{b}", f"{hg[(a, b)]:.2f}", f"{hs[(a, b)]:.2f}"] for a, b in itertools.combinations(CONS, 2)]
     _write("SI_htmt_LLM", ["Pair", "gemma", "sonnet"], rows)
-    make_table(OUTD / "SI_htmt_LLM.csv", OUTT / "Table_S6_htmt_LLM.docx", "Table S6",
-               "Discriminant validity of the LLM-generated constructs: heterotrait-monotrait (HTMT) ratios.",
-               "HTMT below 0.85 indicates discriminant validity. gemma4:12b holds (maximum 0.62); claude-sonnet-4-6 fails on social capital with place attachment (1.03)." + SON_NOTE,
-               header_override=["Construct pair", "gemma", "claude-sonnet-4-6"], decimals=None)
+    _render_two_level(rows, OUTT / "Table_S6_htmt_LLM.docx", "Table S6",
+                      "Discriminant validity of the LLM-generated constructs: heterotrait-monotrait (HTMT) ratios.",
+                      "HTMT below 0.85 indicates discriminant validity. gemma4:12b holds (maximum 0.62); claude-sonnet-4-6 fails on social capital with place attachment (1.03)." + SON_NOTE,
+                      left_cols=["Construct pair"], top_groups=[("HTMT ratio", ["gemma4:12b", "claude-sonnet-4-6"])])
 
 
 # ---------------- LLM distribution (S7) ----------------
@@ -231,10 +232,10 @@ def s8_structure_pooled():
         iv, dv = paths[int(r.path_num) - 1]   # index by path_num, not positional zip (resilient to reorder)
         rows.append([f"P{int(r.path_num)}", f"{iv} → {dv}", _cell(r.human_beta, r.human_p), _cell(r.gemma_beta, r.gemma_p), _cell(r.sonnet_beta, r.sonnet_p)])
     _write("SI_structure", ["Path", "Relation", "Human", "gemma", "sonnet"], rows)
-    make_table(OUTD / "SI_structure.csv", OUTT / "Table_S8_structure.docx", "Table S8",
-               "Standardized structural path coefficients, surveyed versus LLM-generated households (pooled 12-path model).",
-               "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human n = 937. Read by sign and existence; the human and LLM scales are not directly comparable." + SON_NOTE,
-               header_override=["Path", "Relation", "Human β", "gemma β", "sonnet β"], decimals=None)
+    _render_two_level(rows, OUTT / "Table_S8_structure.docx", "Table S8",
+                      "Standardized structural path coefficients, surveyed versus LLM-generated households (pooled 12-path model).",
+                      "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human n = 937. Read by sign and existence; the human and LLM scales are not directly comparable." + SON_NOTE,
+                      left_cols=["Path", "Relation"], top_groups=[("Standardized path coefficient (β)", ["Human", "gemma4:12b", "claude-sonnet-4-6"])])
 
 
 def _render_two_level(rows, out_path, label, caption, footnote, left_cols, top_groups):
