@@ -29,7 +29,8 @@ c outputs/gemma_vs_sonnet/tables/T4.4B_manufacture.csv    $P/main/tables/
 
 echo "== SM figures =="
 for e in png pdf; do
-  c outputs/gemma4-12b/fe/paper_figs/fig_equity.$e $P/SM/figures/   # per-model MG/NMG 2x2
+  c outputs/gemma4-12b/fe/paper_figs/fig_equity.$e $P/SM/figures/            # per-model MG/NMG 2x2
+  c outputs/gemma_vs_sonnet/figures/fig_structure_bygroup.$e $P/SM/figures/  # SI by-group structure concordance
 done
 c figures_source/Prompt_design.png $P/SM/figures/                   # prompt design schematic
 

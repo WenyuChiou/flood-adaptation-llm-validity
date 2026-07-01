@@ -1,0 +1,282 @@
+"""Cross-model 3-way main-text figures (Human | gemma4:12b | claude-sonnet-4-6).
+
+Consolidates the three comparison figures into one reproducible builder. They were
+previously generated ad-hoc (no committed source); this module restores the
+outputs/ -> regenerable contract the paper README assumes.
+
+  Fig 6  fig_levels_spread_3way    pooled construct distributions + FI (variance compression)
+  Fig 7  fig_structure_2panel      path-coefficient concordance, gemma | sonnet
+  Fig 8  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
+
+Run:  PYTHONPATH=. python -m floodllm.figures.cross_model_3way
+Writes PNG+PDF to outputs/gemma_vs_sonnet/figures/ and syncs to paper/main/figures/.
+
+Two knobs gather the layout choices the paper iterates on:
+  FS               -> type sizes (one place; bumped for legibility at print scale)
+  FI_GAP_*         -> how far the single-action insurance panel sits from the five
+                      multi-item constructs (kept slightly apart + a dotted rule,
+                      because FI is one action item, not a coherent construct).
+"""
+import shutil
+import warnings
+
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+from scipy.stats import ttest_ind
+
+from floodllm import paths
+from floodllm.datasets import build_survey_dataset
+from floodllm.analysis.stats_providers import (
+    CONS, FI, ARMS,
+    compute_levels_spread, compute_equity, compute_structure_runs,
+)
+from floodllm.figures import style as F
+from floodllm.figures._labels import annotate_scatter, marker_halo
+from floodllm.paths import ROOT
+
+warnings.filterwarnings("ignore")
+F.apply_style()
+
+OUT = ROOT / "outputs" / "gemma_vs_sonnet" / "figures"
+PAPER = ROOT / "paper" / "main" / "figures"
+SM = ROOT / "paper" / "SM" / "figures"
+GEMMA, SONNET = "nothink", "sonnet46_nothink"
+
+# (fill, edge) per source
+CH = ("#C9C9C9", "#444")     # human anchor
+CG = ("#9ecae1", "#1f6fb4")  # gemma
+CS = ("#fcae91", "#cb2d22")  # sonnet
+
+# tunable type sizes (one place) -- enlarged for print legibility
+FS = dict(tick=15, ylabel=16, title=18, legend=14, star=13,
+          struct_axis=13, struct_title=15, struct_leg=11, struct_pt=8, struct_tick=12)
+
+# extra horizontal offset that sets FI apart from the 5 multi-item constructs
+FI_GAP_SPREAD = 0.18    # Fig 6 (base construct spacing = 1.0)
+FI_GAP_BYGROUP = 0.15   # Fig 8 (base construct spacing = X below)
+
+LEG = [Patch(fc=CH[0], ec=CH[1], label="Human"),
+       Patch(fc=CG[0], ec=CG[1], ls="--", label="gemma4:12b"),
+       Patch(fc=CS[0], ec=CS[1], ls="--", label="claude-sonnet-4-6")]
+
+
+def hv(ax, d, pos, side, face, edge, alpha, medoff, dashed=False, w=0.8):
+    """One half-violin (clipped to L or R of pos) + median line + +/-1 SD whisker."""
+    d = np.asarray(d, float)
+    d = d[~np.isnan(d)]
+    if len(d) < 2:
+        warnings.warn(f"hv(): {len(d)} non-NaN values at pos={pos}; panel skipped", stacklevel=2)
+        return
+    vp = ax.violinplot([d], positions=[pos], showextrema=False, widths=w)
+    for b in vp["bodies"]:
+        v = b.get_paths()[0].vertices
+        v[:, 0] = np.clip(v[:, 0], -np.inf, pos) if side == "L" else np.clip(v[:, 0], pos, np.inf)
+        b.set_facecolor(face); b.set_edgecolor(edge); b.set_alpha(alpha); b.set_linewidth(1.0)
+        if dashed:
+            b.set_linestyle((0, (4, 2)))
+    sd = np.std(d, ddof=1); m = np.median(d); sgn = -1 if side == "L" else 1
+    ax.hlines(m, pos, pos + sgn * 0.34, color=edge, lw=2.0, zorder=7)
+    ax.vlines(pos + sgn * medoff, m - sd, m + sd, color=edge, lw=1.1, zorder=7)
+
+
+def _star(ai, h):
+    ai = np.asarray(ai, float); h = np.asarray(h, float)
+    ai = ai[~np.isnan(ai)]; h = h[~np.isnan(h)]
+    if len(ai) < 2 or len(h) < 2:
+        return None
+    p = ttest_ind(ai, h, equal_var=False)[1]
+    return "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else None
+
+
+def _save(fig, stem, dest=PAPER):
+    OUT.mkdir(parents=True, exist_ok=True)
+    dest.mkdir(parents=True, exist_ok=True)
+    for e in ("png", "pdf"):
+        fig.savefig(OUT / f"{stem}.{e}", dpi=200, bbox_inches="tight")
+        shutil.copy(OUT / f"{stem}.{e}", dest / f"{stem}.{e}")
+
+
+def fig_spread():
+    """Fig 6: pooled distributions, Human vs gemma vs sonnet, FI panel set apart."""
+    g = compute_levels_spread(GEMMA); s = compute_levels_spread(SONNET)
+    gd = {r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in g.itertuples()}
+    sd_ = {r.construct: np.asarray(r.ai_values, float) for r in s.itertuples()}
+    hum = build_survey_dataset(grouping="mgnmg")
+    aig = pd.read_csv(ARMS[GEMMA]["singlerun_csv"]); ais = pd.read_csv(ARMS[SONNET]["singlerun_csv"])
+    panels = list(CONS) + [FI]; xpos = []
+    fig, ax = plt.subplots(figsize=(11, 4.8))
+    for i, c in enumerate(panels):
+        x = i + (FI_GAP_SPREAD if c == FI else 0.0); xpos.append(x)
+        if c == FI:
+            h = np.asarray(hum["INS"], float)
+            gg = np.asarray(aig["action_insurance"], float); ss = np.asarray(ais["action_insurance"], float)
+        else:
+            h, gg = gd[c]; ss = sd_[c]
+        hv(ax, h, x, "L", CH[0], CH[1], 0.85, 0.17)
+        hv(ax, gg, x, "R", CG[0], CG[1], 0.5, 0.13, dashed=True)
+        hv(ax, ss, x, "R", CS[0], CS[1], 0.5, 0.30, dashed=True)
+    ax.axvline((xpos[-2] + xpos[-1]) / 2, color="#bbb", ls=":", lw=1)
+    ax.set_xticks(xpos); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
+    ax.tick_params(axis="y", labelsize=FS["tick"])
+    ax.set_ylim(0.8, 5.3); ax.set_ylabel("Score per household (1–5)", fontsize=FS["ylabel"])
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.06))
+    fig.tight_layout(rect=[0, 0, 1, 0.97])
+    _save(fig, "fig_levels_spread_3way"); plt.close(fig)
+
+
+def fig_bygroup():
+    """Fig 8: MG vs NMG by-group distributions + FI, AI-vs-human significance stars."""
+    def bg(arm):
+        eq = compute_equity(arm, "fe"); sp = eq[eq.section == "spread"]
+        return {(r.construct, r.group): (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in sp.itertuples()}
+    G = bg(GEMMA); S = bg(SONNET)
+    hum = build_survey_dataset(grouping="mgnmg")
+    aig = pd.read_csv(ARMS[GEMMA]["singlerun_csv"]); ais = pd.read_csv(ARMS[SONNET]["singlerun_csv"])
+
+    def fi(df, grp, col):
+        d = df[df["group"] == grp]; return np.asarray(d[col], float)
+
+    ns = {g: int((hum["group"] == g).sum()) for g in ["MG", "NMG"]}
+    panels = list(CONS) + [FI]; X = 1.3
+    fig, axes = plt.subplots(1, 2, figsize=(16.5, 6.6), sharey=True)
+    for ax, grp in zip(axes, ["MG", "NMG"]):
+        n = ns[grp]
+        xs = []
+        for i, c in enumerate(panels):
+            x = i * X + (FI_GAP_BYGROUP if c == FI else 0.0); xs.append(x)
+            if c == FI:
+                h = fi(hum, grp, "INS"); ga = fi(aig, grp, "action_insurance"); sa = fi(ais, grp, "action_insurance")
+            else:
+                h, ga = G[(c, grp)]; _, sa = S[(c, grp)]
+            hv(ax, h, x, "L", CH[0], CH[1], 0.9, 0.18)
+            hv(ax, ga, x, "R", CG[0], CG[1], 0.5, 0.13, dashed=True)
+            hv(ax, sa, x, "R", CS[0], CS[1], 0.5, 0.30, dashed=True)
+            sg = _star(ga, h); ss = _star(sa, h)
+            if sg:
+                ax.text(x + 0.20, 5.34, f"g {sg}", color=CG[1], fontsize=FS["star"], ha="center", fontweight="bold")
+            if ss:
+                ax.text(x + 0.20, 5.12, f"s {ss}", color=CS[1], fontsize=FS["star"], ha="center", fontweight="bold")
+        ax.axvline((xs[-2] + xs[-1]) / 2, color="#bbb", ls=":", lw=1)
+        ax.set_xticks(xs); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
+        ax.tick_params(axis="y", labelsize=FS["tick"])
+        ax.set_ylim(0.8, 5.55); ax.set_xlim(-0.8, xs[-1] + 0.7)
+        ax.set_title(f"{grp} (n={n})", fontsize=FS["title"], fontweight="bold")
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("Score per household (1–5)", fontsize=FS["ylabel"])
+    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.03))
+    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    _save(fig, "fig_levels_bygroup_3way"); plt.close(fig)
+
+
+def fig_structure():
+    """Fig 7: path-coefficient concordance, Human beta (x) vs LLM beta (y)."""
+    lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
+
+    def panel(ax, stats, title):
+        ax.axhspan(0, hi, xmin=0, xmax=f0, color="#000", alpha=0.05, zorder=0)
+        ax.axhspan(lo, 0, xmin=f0, xmax=1, color="#000", alpha=0.05, zorder=0)
+        ax.plot(lim, lim, ls="--", color="#bbb", lw=0.8, zorder=0)
+        ax.axhline(0, color="#eee", lw=0.8); ax.axvline(0, color="#eee", lw=0.8)
+        items = []; shapes = set()
+        for row in stats.itertuples(index=False):
+            iv, dv, h, a = row.iv, row.dv, row.human_beta, row.ai_beta
+            if not (np.isfinite(h) and np.isfinite(a)):
+                continue
+            ap, sk = (iv, "FI") if dv == FI else (dv, iv)
+            col = F.APPRAISAL_COLOR.get(ap, "#555"); mkr = F.PATH_SHAPE.get(sk, "o"); shapes.add(sk)
+            fs = {(1, 1): "full", (1, 0): "left", (0, 1): "right", (0, 0): "none"}[(int(row.human_p < .05), int(row.ai_p < .05))]
+            mk, = ax.plot(h, a, mkr, ms=MS + 1, mfc=col, mfcalt="white", mec=col, mew=1.1, fillstyle=fs, zorder=3)
+            mk.set_path_effects(marker_halo(1.5))
+            items.append({"x": h, "y": a, "text": f"P{row.path_num}", "artist": mk})
+        ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
+        ax.set_xlabel("Human β", fontsize=FS["struct_axis"]); ax.tick_params(labelsize=FS["struct_tick"])
+        ax.set_title(title, fontsize=FS["struct_title"], fontweight="bold")
+        annotate_scatter(ax, items, marker_ms=MS, fontsize=FS["struct_pt"])
+        return shapes
+
+    fig, axes = plt.subplots(1, 2, figsize=(210 * F.MM, 120 * F.MM))
+    shapes = panel(axes[0], compute_structure_runs(GEMMA, "fe"), "gemma4:12b")
+    shapes |= panel(axes[1], compute_structure_runs(SONNET, "fe"), "claude-sonnet-4-6")
+    axes[0].set_ylabel("LLM β", fontsize=FS["struct_axis"])
+    sh = [plt.Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=8, mfc="#cfcfcf", mec="#222", mew=0.6, label=l)
+          for k, l in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes]
+    co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
+    fil = [plt.Line2D([], [], marker="o", ls="none", ms=9, mfc="#777", mfcalt="white", mec="#777", mew=1.0, fillstyle=f, label=l)
+           for f, l in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"), ("none", "both n.s.")]]
+    fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS["struct_leg"], frameon=False, bbox_to_anchor=(0.5, -0.06))
+    fig.tight_layout(rect=[0, 0.04, 1, 1])
+    _save(fig, "fig_structure_2panel"); plt.close(fig)
+
+
+def fig_structure_bygroup():
+    """SI figure: by-group (MG vs NMG) path-coefficient concordance, Human beta (x) vs LLM beta (y),
+    one row per model. MG (n~148) is power-limited: non-estimable paths are dropped (blank), which is
+    why between-group structure is treated cautiously and kept in the SI rather than the main text.
+    Same visual grammar as Fig 7 (shape = predictor, colour = appraisal outcome, fill = sig pattern)."""
+    lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
+
+    def panel(ax, rows, title):
+        ax.axhspan(0, hi, xmin=0, xmax=f0, color="#000", alpha=0.05, zorder=0)
+        ax.axhspan(lo, 0, xmin=f0, xmax=1, color="#000", alpha=0.05, zorder=0)
+        ax.plot(lim, lim, ls="--", color="#bbb", lw=0.8, zorder=0)
+        ax.axhline(0, color="#eee", lw=0.8); ax.axvline(0, color="#eee", lw=0.8)
+        items = []; shapes = set()
+        for row in rows.itertuples(index=False):
+            dv, iv = row.path_key.split("~")
+            h, a = row.human_beta, row.ai_beta
+            if not (np.isfinite(h) and np.isfinite(a)):
+                continue
+            ap, sk = (iv, "FI") if dv == FI else (dv, iv)
+            col = F.APPRAISAL_COLOR.get(ap, "#555"); mkr = F.PATH_SHAPE.get(sk, "o"); shapes.add(sk)
+            fs = {(1, 1): "full", (1, 0): "left", (0, 1): "right", (0, 0): "none"}[(int(row.human_p < .05), int(row.ai_p < .05))]
+            mk, = ax.plot(h, a, mkr, ms=MS + 1, mfc=col, mfcalt="white", mec=col, mew=1.1, fillstyle=fs, zorder=3)
+            mk.set_path_effects(marker_halo(1.5))
+            items.append({"x": h, "y": a, "text": f"P{int(row.path_num)}", "artist": mk})
+        ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
+        if title:
+            ax.set_title(title, fontsize=FS["struct_title"], fontweight="bold")
+        ax.tick_params(labelsize=FS["struct_tick"])
+        annotate_scatter(ax, items, marker_ms=MS, fontsize=FS["struct_pt"])
+        return shapes
+
+    eqg = compute_equity(GEMMA, "fe"); eqs = compute_equity(SONNET, "fe")
+
+    def st(eq, grp):
+        return eq[(eq.section == "structure") & (eq.group == grp)]
+
+    fig, axes = plt.subplots(2, 2, figsize=(190 * F.MM, 200 * F.MM), sharex=True, sharey=True)
+    shapes = set()
+    for r, eq in [(0, eqg), (1, eqs)]:
+        for c, grp in [(0, "MG"), (1, "NMG")]:
+            shapes |= panel(axes[r, c], st(eq, grp), "")
+    for c, grp in [(0, "MG"), (1, "NMG")]:
+        n = int(st(eqg, grp)["human_n"].iloc[0])
+        axes[0, c].set_title(f"{grp} (n={n})", fontsize=FS["struct_title"], fontweight="bold")
+        axes[1, c].set_xlabel("Human β", fontsize=FS["struct_axis"])
+    axes[0, 0].set_ylabel("gemma4:12b\nLLM β", fontsize=FS["struct_axis"], fontweight="bold")
+    axes[1, 0].set_ylabel("claude-sonnet-4-6\nLLM β", fontsize=FS["struct_axis"], fontweight="bold")
+    sh = [plt.Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=8, mfc="#cfcfcf", mec="#222", mew=0.6, label=l)
+          for k, l in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes]
+    co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
+    fil = [plt.Line2D([], [], marker="o", ls="none", ms=9, mfc="#777", mfcalt="white", mec="#777", mew=1.0, fillstyle=f, label=l)
+           for f, l in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"), ("none", "both n.s.")]]
+    fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS["struct_leg"], frameon=False, bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=[0, 0.05, 1, 1])
+    _save(fig, "fig_structure_bygroup", dest=SM); plt.close(fig)
+
+
+def main():
+    fig_spread()
+    fig_structure()
+    fig_bygroup()
+    fig_structure_bygroup()
+    print("rebuilt Fig 6/7/8 (paper/main) + SI fig_structure_bygroup (paper/SM); source: outputs/gemma_vs_sonnet/figures")
+
+
+if __name__ == "__main__":
+    main()
