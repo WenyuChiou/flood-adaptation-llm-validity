@@ -19,14 +19,7 @@ for e in png; do   # PNG only (no PDF) per author preference
 done
 # F4 = MG/NMG human path coefficients -> Wenyu makes this; placeholder noted in README.
 
-echo "== MAIN tables =="
-c outputs/gemma_vs_sonnet/tables/T4.2_levels_spread.txt   $P/main/tables/   # Table 2 distribution (readable)
-c outputs/gemma_vs_sonnet/tables/T4.2_distribution.csv    $P/main/tables/
-c outputs/gemma_vs_sonnet/tables/T4.3_structure.txt       $P/main/tables/   # Table 3 structure
-c outputs/gemma_vs_sonnet/tables/T4.3_structure.csv       $P/main/tables/
-c outputs/gemma_vs_sonnet/tables/T4.4_equity.txt          $P/main/tables/   # Table 4 equity manufacture (readable)
-c outputs/gemma_vs_sonnet/tables/T4.4B_manufacture.csv    $P/main/tables/
-# Table 1 = demographics by stratum -> to build; placeholder noted in README.
+# == MAIN tables ==  none -- the main text carries no tables (every result is Fig 6-9).
 
 echo "== SM figures =="
 for e in png; do   # PNG only (no PDF) per author preference
@@ -35,18 +28,8 @@ done
 c figures_source/Prompt_design.png $P/SM/figures/                   # prompt design schematic
 
 echo "== SM tables =="
-c outputs/cross_model_si/SI_reliability_human.txt      $P/SM/tables/   # measurement gate, human
-c outputs/cross_model_si/SI_reliability_human.csv      $P/SM/tables/
-c outputs/cross_model_si/SI_reliability_AI.txt         $P/SM/tables/   # measurement gate, gemma+sonnet
-c outputs/cross_model_si/SI_reliability_AI.csv         $P/SM/tables/
-c outputs/cross_model_si/TS_level_bias_bygroup.txt     $P/SM/tables/   # MG/NMG AI-vs-human level test
-c outputs/cross_model_si/TS_level_bias_bygroup.csv     $P/SM/tables/
-c outputs/cross_model_si/T4.1_reliability_4model.csv   $P/SM/tables/   # 4-model cross-model set
-c outputs/cross_model_si/T4.2_distribution_4model.csv  $P/SM/tables/
-c outputs/cross_model_si/T4.4A_spread_bygroup_4model.csv  $P/SM/tables/
-c outputs/cross_model_si/T4.4C_structure_bygroup_4model.csv $P/SM/tables/
-c outputs/cross_model_si/TS_SQ2_levels_4model.csv      $P/SM/tables/
-c outputs/cross_model_si/TS_SQ3_structure_4model.csv   $P/SM/tables/
+echo "  SI tables S1-S9 are computed + rendered by their own builder (self-writes CSV+DOCX):"
+echo "    PYTHONPATH=. python -m paper.build_si_tables"
 
 echo "== SM text =="
 c outputs/sonnet-4-6/COMPUTE.md $P/SM/text/   # compute accounting (Sonnet)

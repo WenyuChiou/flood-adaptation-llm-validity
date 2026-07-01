@@ -54,10 +54,11 @@ def make_table(csv_path, out_path, label, caption, footnote, header_override=Non
         t.cell(0, j).text = h
     for i, row in enumerate(data):
         for j, v in enumerate(row):
-            try:
-                v = f"{float(v):.{decimals}f}"
-            except (ValueError, TypeError):
-                pass
+            if decimals is not None:   # decimals=None -> keep pre-formatted strings verbatim
+                try:
+                    v = f"{float(v):.{decimals}f}"
+                except (ValueError, TypeError):
+                    pass
             t.cell(1 + i, j).text = str(v)
     last = len(t.rows) - 1
     for ri, rowcells in enumerate(t.rows):
@@ -78,36 +79,8 @@ def make_table(csv_path, out_path, label, caption, footnote, header_override=Non
     doc.save(out_path)
     return out_path.name
 
-GV = ROOT / "outputs" / "gemma_vs_sonnet" / "tables"
-SI = ROOT / "outputs" / "cross_model_si"
-MAIN_OUT = ROOT / "paper" / "main" / "tables"
-SM_OUT = ROOT / "paper" / "SM" / "tables"
-SONNET_NOTE = " claude-sonnet-4-6 statistics are directional only, given measurement below validity thresholds."
-
-MANIFEST = [
-    (GV / "T4.2_distribution.csv", MAIN_OUT / "Table_2_distribution.docx", "Table 2",
-     "Construct-level distribution, surveyed versus LLM-generated households (median of 10 runs).",
-     "Notes: Cohen's d and SD ratio compare LLM-generated to surveyed households; SD ratio below 1 indicates compressed between-household variation. Human n = 937." + SONNET_NOTE),
-    (GV / "T4.3_structure.csv", MAIN_OUT / "Table_3_structure.docx", "Table 3",
-     "Standardized structural path coefficients, surveyed versus LLM-generated households.",
-     "Notes: Paths P1-P12 of the unified 12-path model; beta = standardized coefficient, p = significance. Human n = 937." + SONNET_NOTE),
-    (GV / "T4.4B_manufacture.csv", MAIN_OUT / "Table_4_manufacture.docx", "Table 4",
-     "Manufactured between-group differences, LLM-generated versus surveyed households.",
-     "Notes: Values compare the marginalized minus non-marginalized contrast in LLM-generated versus surveyed households. Human n = 937 (marginalized 148, non-marginalized 789)." + SONNET_NOTE),
-    (SI / "SI_reliability_human.csv", SM_OUT / "Table_S1_reliability_human.docx", "Table S1",
-     "Measurement reliability and convergent validity, surveyed households.",
-     "Notes: alpha = Cronbach's alpha, AVE = average variance extracted, CR = composite reliability. Maximum HTMT 0.76 (all pairs below 0.85). Human n = 937."),
-    (SI / "SI_reliability_AI.csv", SM_OUT / "Table_S2_reliability_AI.docx", "Table S2",
-     "Measurement reliability and convergent validity, LLM-generated households.",
-     "Notes: gemma4:12b constructs largely meet thresholds; claude-sonnet-4-6 fails discriminant validity (HTMT 1.03) and convergent validity on four of five constructs, so its structural results are read by sign only."),
-    (SI / "TS_level_bias_bygroup.csv", SM_OUT / "Table_S3_level_bias_bygroup.docx", "Table S3",
-     "Construct-level bias by group, LLM-generated versus surveyed households (Welch's t).",
-     "Notes: diff = LLM-generated minus surveyed mean; negative indicates the LLM under-states the group. Read Cohen's d (non-marginalized n = 789 is over-powered). Run 1." + SONNET_NOTE),
-]
-
+# This module is the renderer only. The paper carries NO main-text tables; every table is
+# an SI table (S1-S9) computed + rendered by paper/build_si_tables.py, which imports make_table.
 if __name__ == "__main__":
-    for csv_path, out_path, label, cap, fn in MANIFEST:
-        if csv_path.exists():
-            print("  ok ", make_table(csv_path, out_path, label, cap, fn))
-        else:
-            print("  MISS", csv_path.name)
+    print("make_table is the renderer. Build the SI table set with:")
+    print("  PYTHONPATH=. python -m paper.build_si_tables")
