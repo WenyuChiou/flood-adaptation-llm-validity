@@ -329,7 +329,25 @@ def s9_structure_bygroup():
                       top_groups=[("Human", ["MG", "NMG"]), ("gemma4:12b", ["MG", "NMG"]), ("claude-sonnet-4-6", ["MG", "NMG"])])
 
 
+def s10_config():
+    rows = [
+        ["gemma4:12b", "Ollama (local GPU)", "0.7", "1024", "off", "6", "10", "9370"],
+        ["llama3.1:8b", "Ollama (local GPU)", "0.7", "1024", "off", "6", "10", "9370"],
+        ["mistral:7b", "Ollama (local GPU)", "0.7", "1024", "off", "6", "10", "9370"],
+        ["claude-sonnet-4-6", "Anthropic API", "0.7", "1024", "off", "6", "10", "9370"],
+    ]
+    _write("SI_config", ["Model", "Backend", "Temperature", "Max new tokens", "Thinking",
+                         "Calls per record", "Runs", "Records"], rows)
+    _render_two_level(rows, OUTT / "Table_S10_config.docx", "Table S10",
+                      "Model configuration and elicitation protocol for the LLM-generated households.",
+                      "Elicitation is profile-only and item-by-item (Fig 4): 6 API calls per record (5 construct blocks + 1 flood-insurance action), each returning 1-5 ratings with no reasoning text and parsed by a fixed routine; flood experience is taken from the profile, not a call. Extended thinking is disabled for all models (score-only), and results are reported as the median of 10 runs (9370 = 937 households x 10). Compute: claude-sonnet-4-6 used ~33.7M input / 2.74M output tokens, ~29 h API time, ~US$142 (parse success 100%, 0 retries); the open-weight models ran locally via Ollama at no API cost.",
+                      left_cols=["Model", "Backend"],
+                      top_groups=[("Decoding", ["Temperature", "Max new tokens", "Thinking"]),
+                                  ("Protocol", ["Calls per record", "Runs", "Records"])])
+
+
 def main():
+    s10_config(); print("  S10 config")
     s1_measurement_human(); print("  S1 measurement (human)")
     s2_modelfit_human(); print("  S2 model fit (human)")
     s3_htmt_human(); print("  S3 HTMT (human)")
