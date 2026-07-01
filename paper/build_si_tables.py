@@ -168,10 +168,10 @@ def s4_measurement_llm(dfs):
         g, s = met["gemma"][c], met["sonnet"][c]
         rows.append([c, f"{g[0]:.3f}", f"{g[1]:.3f}", f"{g[2]:.3f}", f"{s[0]:.3f}", f"{s[1]:.3f}", f"{s[2]:.3f}"])
     _write("SI_measurement_LLM", ["Construct", "gemma alpha", "gemma CR", "gemma AVE", "sonnet alpha", "sonnet CR", "sonnet AVE"], rows)
-    make_table(OUTD / "SI_measurement_LLM.csv", OUTT / "Table_S4_measurement_LLM.docx", "Table S4",
-               "Measurement reliability and convergent validity of the LLM-generated constructs (construct level).",
-               "alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted; thresholds alpha/CR >= 0.60, AVE >= 0.50. gemma4:12b largely meets the thresholds (coping AVE 0.43 the exception); claude-sonnet-4-6 fails convergent validity on four of five constructs." + SON_NOTE,
-               header_override=["Construct", "gemma α", "gemma CR", "gemma AVE", "sonnet α", "sonnet CR", "sonnet AVE"], decimals=None)
+    _render_two_level(rows, OUTT / "Table_S4_measurement_LLM.docx", "Table S4",
+                      "Measurement reliability and convergent validity of the LLM-generated constructs (construct level).",
+                      "alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted; thresholds alpha/CR >= 0.60, AVE >= 0.50. gemma4:12b largely meets the thresholds (coping AVE 0.43 the exception); claude-sonnet-4-6 fails convergent validity on four of five constructs." + SON_NOTE,
+                      left_cols=["Construct"], top_groups=[("gemma4:12b", ["α", "CR", "AVE"]), ("claude-sonnet-4-6", ["α", "CR", "AVE"])])
 
 
 def s5_modelfit_llm(dfs):
@@ -216,10 +216,10 @@ def s7_distribution_llm():
         gm, gs = g[c]; sm, ss = s[c]
         rows.append(["FI" if c == FI else c, f"{gm:.2f}", f"{gs:.2f}", f"{sm:.2f}", f"{ss:.2f}"])
     _write("SI_distribution_LLM", ["Construct", "gemma median", "gemma SD", "sonnet median", "sonnet SD"], rows)
-    make_table(OUTD / "SI_distribution_LLM.csv", OUTT / "Table_S7_distribution_LLM.docx", "Table S7",
-               "Construct-level distribution of the LLM-generated households: median and SD (including flood-insurance intention, FI).",
-               "median and SD of each household's construct composite for the LLM-generated households. The surveyed reference distribution is shown in Fig. 6." + SON_NOTE,
-               header_override=["Construct", "gemma median", "gemma SD", "sonnet median", "sonnet SD"], decimals=None)
+    _render_two_level(rows, OUTT / "Table_S7_distribution_LLM.docx", "Table S7",
+                      "Construct-level distribution of the LLM-generated households: median and SD (including flood-insurance intention, FI).",
+                      "median and SD of each household's construct composite for the LLM-generated households. The surveyed reference distribution is shown in Fig. 6." + SON_NOTE,
+                      left_cols=["Construct"], top_groups=[("gemma4:12b", ["median", "SD"]), ("claude-sonnet-4-6", ["median", "SD"])])
 
 
 # ---------------- structure (S8/S9) ----------------
