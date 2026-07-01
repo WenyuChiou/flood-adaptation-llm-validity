@@ -214,9 +214,10 @@ def fig_structure():
 
 
 def fig_structure_bygroup():
-    """SI figure: by-group (MG vs NMG) path-coefficient concordance, Human beta (x) vs LLM beta (y),
-    one row per model. MG (n~148) is power-limited: non-estimable paths are dropped (blank), which is
-    why between-group structure is treated cautiously and kept in the SI rather than the main text.
+    """Main-text figure (Fig 8, paired with the pooled-structure Fig 7): by-group (MG vs NMG)
+    path-coefficient concordance, Human beta (x) vs LLM beta (y), one row per model. MG (n~148) is
+    power-limited: non-estimable paths are dropped (blank) and the MG structure is read with that
+    caveat, not as a robust tested between-group structural claim (between-group chi-square stays moot).
     Same visual grammar as Fig 7 (shape = predictor, colour = appraisal outcome, fill = sig pattern)."""
     lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
 
@@ -267,7 +268,7 @@ def fig_structure_bygroup():
            for f, l in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"), ("none", "both n.s.")]]
     fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS["struct_leg"], frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.tight_layout(rect=[0, 0.05, 1, 1])
-    _save(fig, "fig_structure_bygroup", dest=SM); plt.close(fig)
+    _save(fig, "fig_structure_bygroup", dest=PAPER); plt.close(fig)
 
 
 def main():

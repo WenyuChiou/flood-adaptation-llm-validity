@@ -12,8 +12,9 @@ c(){ if [ -e "$1" ]; then cp "$1" "$2" && echo "  ok  $1"; else echo "  MISS $1"
 echo "== MAIN figures =="
 for e in png pdf; do
   c outputs/gemma_vs_sonnet/figures/fig_levels_spread_3way.$e   $P/main/figures/   # F1 distribution
-  c outputs/gemma_vs_sonnet/figures/fig_structure_2panel.$e     $P/main/figures/   # F2 structure concordance
-  c outputs/gemma_vs_sonnet/figures/fig_levels_bygroup_3way.$e  $P/main/figures/   # F3 equity by-group + AI-vs-human test
+  c outputs/gemma_vs_sonnet/figures/fig_structure_2panel.$e     $P/main/figures/   # Fig 7 pooled structure concordance
+  c outputs/gemma_vs_sonnet/figures/fig_structure_bygroup.$e    $P/main/figures/   # Fig 8 by-group structure concordance
+  c outputs/gemma_vs_sonnet/figures/fig_levels_bygroup_3way.$e  $P/main/figures/   # Fig 9 equity by-group + AI-vs-human test
   c outputs/gemma4-12b/fe/paper_figs/fig_rq1_human_structure.$e $P/main/figures/   # human pooled paths (RQ1)
 done
 # F4 = MG/NMG human path coefficients -> Wenyu makes this; placeholder noted in README.
@@ -30,7 +31,6 @@ c outputs/gemma_vs_sonnet/tables/T4.4B_manufacture.csv    $P/main/tables/
 echo "== SM figures =="
 for e in png pdf; do
   c outputs/gemma4-12b/fe/paper_figs/fig_equity.$e $P/SM/figures/            # per-model MG/NMG 2x2
-  c outputs/gemma_vs_sonnet/figures/fig_structure_bygroup.$e $P/SM/figures/  # SI by-group structure concordance
 done
 c figures_source/Prompt_design.png $P/SM/figures/                   # prompt design schematic
 
