@@ -35,7 +35,7 @@ from floodllm.analysis.stats_providers import (
     STRUCTURE_MODELS, _fit_columns, ARMS, FI, compute_levels_spread,
 )
 from floodllm.paths import ROOT
-from paper.build_table_docx import make_table
+from paper.build_table_docx import make_table, _edge
 
 warnings.filterwarnings("ignore")
 
@@ -237,23 +237,95 @@ def s8_structure_pooled():
                header_override=["Path", "Relation", "Human β", "gemma β", "sonnet β"], decimals=None)
 
 
+def _render_two_level(rows, out_path, label, caption, footnote, left_cols, top_groups):
+    """Elsevier 3-line DOCX with a TWO-LEVEL column header: row 0 = group names
+    (each spanning its sub-columns, with a straddle rule), row 1 = sub-labels.
+    left_cols are vertically merged across both header rows. top_groups =
+    [(name, [sub, sub]), ...]. rows = data rows aligned to left_cols + flattened subs."""
+    from docx import Document
+    from docx.shared import Pt, Inches
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_TABLE_ALIGNMENT
+
+    nL = len(left_cols)
+    ncols = nL + sum(len(s) for _, s in top_groups)
+    doc = Document()
+    sec = doc.sections[0]; sec.page_width = Inches(8.5); sec.page_height = Inches(11)
+    for m in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
+        setattr(sec, m, Inches(1))
+    doc.styles["Normal"].font.name = "Times New Roman"; doc.styles["Normal"].font.size = Pt(9)
+    cap = doc.add_paragraph()
+    r = cap.add_run(f"{label}. "); r.bold = True; r.font.size = Pt(9)
+    cap.add_run(caption).font.size = Pt(9)
+
+    t = doc.add_table(rows=2 + len(rows), cols=ncols); t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    # header row 0: left cols (merged down) + group names (merged across subs)
+    ci = 0
+    left_cells = []
+    for name in left_cols:
+        c = t.cell(0, ci).merge(t.cell(1, ci)); c.text = name; left_cells.append(ci); ci += 1
+    group_starts = []
+    for name, subs in top_groups:
+        c = t.cell(0, ci)
+        if len(subs) > 1:
+            c = c.merge(t.cell(0, ci + len(subs) - 1))
+        c.text = name; group_starts.append((ci, len(subs)))
+        for k, sub in enumerate(subs):
+            t.cell(1, ci + k).text = sub
+        ci += len(subs)
+    # data
+    for i, row in enumerate(rows):
+        for j, v in enumerate(row):
+            t.cell(2 + i, j).text = str(v)
+    # style + 3-line borders (top rule, straddle rules under group names, rule under sub-labels, bottom rule)
+    last = len(t.rows) - 1
+    for ri, rowcells in enumerate(t.rows):
+        for ci2, cell in enumerate(rowcells.cells):
+            for p in cell.paragraphs:
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT if ci2 < nL else WD_ALIGN_PARAGRAPH.CENTER
+                for run in p.runs:
+                    run.font.size = Pt(8.5); run.font.name = "Times New Roman"
+                    if ri <= 1:
+                        run.bold = True
+            _edge(cell, 'left', False); _edge(cell, 'right', False)
+    for ci_ in left_cells:            # left header cells: top rule + rule under header
+        _edge(t.cell(0, ci_), 'top', True); _edge(t.cell(0, ci_), 'bottom', True)
+    for gc, span in group_starts:     # group-name cells: top rule + straddle rule
+        _edge(t.cell(0, gc), 'top', True); _edge(t.cell(0, gc), 'bottom', True)
+    for j in range(nL, ncols):        # sub-label row: rule under the header
+        _edge(t.cell(1, j), 'top', False); _edge(t.cell(1, j), 'bottom', True)
+    for i in range(len(rows)):        # data rows: only the last gets a bottom rule
+        for j in range(ncols):
+            _edge(t.cell(2 + i, j), 'top', False); _edge(t.cell(2 + i, j), 'bottom', 2 + i == last)
+    if footnote:
+        fp = doc.add_paragraph(); fr = fp.add_run(footnote); fr.italic = True; fr.font.size = Pt(8)
+    out_path.parent.mkdir(parents=True, exist_ok=True); doc.save(out_path)
+    return out_path.name
+
+
 def s9_structure_bygroup():
     paths = {i + 1: (iv, dv) for i, (iv, dv) in enumerate(STRUCTURE_MODELS["fe"]["paths"])}
     df = pd.read_csv(DATA / "T4.4C_structure_bygroup_4model.csv")
+    idx = {(r.group, int(r.path_num)): r for r in df.itertuples(index=False)}
+
+    def cell(pn, grp, src):
+        r = idx.get((grp, pn))
+        return "n.e." if r is None else _cell(getattr(r, f"{src}_beta"), getattr(r, f"{src}_p"))
+
     rows = []
-    for grp, n in [("MG", 148), ("NMG", 789)]:
-        sub = df[df.group == grp].sort_values("path_num")
-        first = True
-        for _, r in sub.iterrows():
-            iv, dv = paths[int(r.path_num)]
-            rows.append([f"{grp} (n={n})" if first else "", f"P{int(r.path_num)}", f"{iv} → {dv}",
-                         _cell(r.human_beta, r.human_p), _cell(r.gemma_beta, r.gemma_p), _cell(r.sonnet_beta, r.sonnet_p)])
-            first = False
-    _write("SI_structure_bygroup", ["Group", "Path", "Relation", "Human", "gemma", "sonnet"], rows)
-    make_table(OUTD / "SI_structure_bygroup.csv", OUTT / "Table_S9_structure_bygroup.docx", "Table S9",
-               "Standardized structural path coefficients by group (marginalized vs non-marginalized), surveyed versus LLM-generated households.",
-               "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05; n.e. = non-estimable. Read by sign and existence. MG (n = 148) is power-limited, so its coefficients are indicative only." + SON_NOTE,
-               header_override=["Group", "Path", "Relation", "Human β", "gemma β", "sonnet β"], decimals=None)
+    for pn in range(1, 13):
+        iv, dv = paths[pn]
+        rows.append([f"P{pn}", f"{iv} → {dv}",
+                     cell(pn, "MG", "human"), cell(pn, "NMG", "human"),
+                     cell(pn, "MG", "gemma"), cell(pn, "NMG", "gemma"),
+                     cell(pn, "MG", "sonnet"), cell(pn, "NMG", "sonnet")])
+    _write("SI_structure_bygroup", ["Path", "Relation", "Human_MG", "Human_NMG",
+                                    "gemma_MG", "gemma_NMG", "sonnet_MG", "sonnet_NMG"], rows)
+    _render_two_level(rows, OUTT / "Table_S9_structure_bygroup.docx", "Table S9",
+                      "Standardized structural path coefficients by group (marginalized MG vs non-marginalized NMG), surveyed versus LLM-generated households.",
+                      "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05; n.e. = non-estimable. Read by sign and existence. MG (n = 148) is power-limited, so its coefficients are indicative only." + SON_NOTE,
+                      left_cols=["Path", "Relation"],
+                      top_groups=[("Human", ["MG", "NMG"]), ("gemma4:12b", ["MG", "NMG"]), ("claude-sonnet-4-6", ["MG", "NMG"])])
 
 
 def main():
