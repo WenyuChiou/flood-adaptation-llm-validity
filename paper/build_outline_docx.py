@@ -19,9 +19,9 @@ sec = doc.sections[0]
 sec.page_width, sec.page_height = Inches(8.5), Inches(11)
 for m in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
     setattr(sec, m, Inches(1))
-doc.styles["Normal"].font.name = "Arial"; doc.styles["Normal"].font.size = Pt(11)
+doc.styles["Normal"].font.name = "Times New Roman"; doc.styles["Normal"].font.size = Pt(11)
 for h, sz in (("Heading 1", 14), ("Heading 2", 12), ("Title", 20)):
-    s = doc.styles[h]; s.font.name = "Arial"; s.font.size = Pt(sz); s.font.color.rgb = RGBColor(0, 0, 0)
+    s = doc.styles[h]; s.font.name = "Times New Roman"; s.font.size = Pt(sz); s.font.color.rgb = RGBColor(0, 0, 0)
 
 MARK = re.compile(r"(\[(?:Fig|Table|SI)[^\]]*\])")
 def note(txt):
