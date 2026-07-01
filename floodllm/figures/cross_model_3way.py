@@ -93,11 +93,11 @@ def _star(ai, h):
 
 
 def _save(fig, stem, dest=PAPER):
+    # PNG only (no vector PDF) -- per author preference for the paper figure set.
     OUT.mkdir(parents=True, exist_ok=True)
     dest.mkdir(parents=True, exist_ok=True)
-    for e in ("png", "pdf"):
-        fig.savefig(OUT / f"{stem}.{e}", dpi=200, bbox_inches="tight")
-        shutil.copy(OUT / f"{stem}.{e}", dest / f"{stem}.{e}")
+    fig.savefig(OUT / f"{stem}.png", dpi=200, bbox_inches="tight")
+    shutil.copy(OUT / f"{stem}.png", dest / f"{stem}.png")
 
 
 def fig_spread():

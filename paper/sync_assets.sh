@@ -10,7 +10,7 @@ mkdir -p $P/main/figures $P/main/tables $P/main/text $P/SM/figures $P/SM/tables 
 c(){ if [ -e "$1" ]; then cp "$1" "$2" && echo "  ok  $1"; else echo "  MISS $1"; fi; }
 
 echo "== MAIN figures =="
-for e in png pdf; do
+for e in png; do   # PNG only (no PDF) per author preference
   c outputs/gemma_vs_sonnet/figures/fig_levels_spread_3way.$e   $P/main/figures/   # F1 distribution
   c outputs/gemma_vs_sonnet/figures/fig_structure_2panel.$e     $P/main/figures/   # Fig 7 pooled structure concordance
   c outputs/gemma_vs_sonnet/figures/fig_structure_bygroup.$e    $P/main/figures/   # Fig 8 by-group structure concordance
@@ -29,7 +29,7 @@ c outputs/gemma_vs_sonnet/tables/T4.4B_manufacture.csv    $P/main/tables/
 # Table 1 = demographics by stratum -> to build; placeholder noted in README.
 
 echo "== SM figures =="
-for e in png pdf; do
+for e in png; do   # PNG only (no PDF) per author preference
   c outputs/gemma4-12b/fe/paper_figs/fig_equity.$e $P/SM/figures/            # per-model MG/NMG 2x2
 done
 c figures_source/Prompt_design.png $P/SM/figures/                   # prompt design schematic
