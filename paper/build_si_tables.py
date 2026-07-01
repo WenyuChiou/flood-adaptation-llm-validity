@@ -112,10 +112,10 @@ def s1_measurement_human():
                          f"{sub[it].mean():.2f}", f"{sub[it].std(ddof=1):.2f}",
                          f"{a:.3f}" if k == 0 else "", f"{cr:.3f}" if k == 0 else "", f"{ave:.3f}" if k == 0 else ""])
     _write("SI_measurement_human", ["Construct", "Survey item", "Loading", "Mean", "SD", "alpha", "CR", "AVE"], rows)
-    make_table(OUTD / "SI_measurement_human.csv", OUTT / "Table_S1_measurement_human.docx", "Table S1",
-               "Measurement model of the surveyed constructs: standardized factor loadings, item mean and SD, and construct reliability (n = 937).",
-               "Loadings from confirmatory factor analysis after removing low-loading items; alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted. Coping perception AVE (0.40) is below the 0.50 convergent-validity threshold; its coefficients are read with that caveat.",
-               header_override=["Construct", "Survey item", "Loading", "Mean", "SD", "α", "CR", "AVE"], decimals=None)
+    _render_two_level(rows, OUTT / "Table_S1_measurement_human.docx", "Table S1",
+                      "Measurement model of the surveyed constructs: standardized factor loadings, item mean and SD, and construct reliability (n = 937).",
+                      "Loadings from confirmatory factor analysis after removing low-loading items; alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted. Coping perception AVE (0.40) is below the 0.50 convergent-validity threshold; its coefficients are read with that caveat.",
+                      left_cols=["Construct", "Survey item"], top_groups=[("Item statistics", ["Loading", "Mean", "SD"]), ("Construct reliability", ["α", "CR", "AVE"])])
 
 
 def s2_modelfit_human():
