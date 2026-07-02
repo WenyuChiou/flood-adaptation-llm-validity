@@ -6,13 +6,16 @@ outputs/ -> regenerable contract the paper README assumes.
 
   Fig 6  fig_levels_spread_3way    pooled construct distributions + FI (variance compression)
   Fig 7  fig_structure_2panel      path-coefficient concordance, gemma | sonnet
-  Fig 8  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
+  Fig 8  fig_structure_bygroup     MG vs NMG by-group structure concordance (also copied to SI)
+  Fig 9  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
 
 Run:  PYTHONPATH=. python -m floodllm.figures.cross_model_3way
 Writes PNG+PDF to outputs/gemma_vs_sonnet/figures/ and syncs to paper/main/figures/.
 
 Two knobs gather the layout choices the paper iterates on:
-  FS               -> type sizes (one place; bumped for legibility at print scale)
+  FS_VIOLIN/FS_STRUCT/FS_STRUCT_BG -> type sizes, one dict per figure (canvas size and panel
+                      count differ a lot across Fig 6/7/8/9, so sizes are tuned per figure,
+                      not shared).
   FI_GAP_*         -> how far the single-action insurance panel sits from the five
                       multi-item constructs (kept slightly apart + a dotted rule,
                       because FI is one action item, not a coherent construct).
@@ -51,9 +54,14 @@ CH = ("#C9C9C9", "#444")     # human anchor
 CG = ("#9ecae1", "#1f6fb4")  # gemma
 CS = ("#fcae91", "#cb2d22")  # sonnet
 
-# tunable type sizes (one place) -- enlarged for print legibility
-FS = dict(tick=15, ylabel=16, title=18, legend=14, star=13,
-          struct_axis=13, struct_title=15, struct_leg=11, struct_pt=8, struct_tick=12)
+# tunable type sizes -- one dict PER figure, not one shared across all four. Canvas size and panel
+# count differ a lot (11x4.8in/1 panel -> 7.5x7.9in/4 dense panels), so a single point size reads
+# either too small on the wide violin figures or too cramped on the dense 4-panel structure grid.
+# Same role names in every dict (tick/label/title/legend/annot[/panel]) so the figure functions stay
+# interchangeable; only the values are tuned per figure.
+FS_VIOLIN = dict(tick=15, label=16, title=18, legend=14, annot=13)              # Fig 6 (1 panel), Fig 9 (2 wide panels)
+FS_STRUCT = dict(tick=12, label=13, title=15, legend=11, annot=9)               # Fig 7 (2 panels)
+FS_STRUCT_BG = dict(tick=11, label=12, title=14, legend=10, annot=8, panel=12)  # Fig 8 (4 dense panels)
 
 # extra horizontal offset that sets FI apart from the 5 multi-item constructs
 FI_GAP_SPREAD = 0.18    # Fig 6 (base construct spacing = 1.0)
@@ -65,7 +73,8 @@ LEG = [Patch(fc=CH[0], ec=CH[1], label="Human"),
 
 
 def hv(ax, d, pos, side, face, edge, alpha, medoff, dashed=False, w=0.8):
-    """One half-violin (clipped to L or R of pos) + median line + IQR (Q1-Q3) whisker."""
+    """One half-violin (clipped to L or R of pos) + mean line + +/-1 SD whisker (always visible;
+    the whisker length reads as the between-household spread, so the LLM compression shows directly)."""
     d = np.asarray(d, float)
     d = d[~np.isnan(d)]
     if len(d) < 2:
@@ -78,9 +87,9 @@ def hv(ax, d, pos, side, face, edge, alpha, medoff, dashed=False, w=0.8):
         b.set_facecolor(face); b.set_edgecolor(edge); b.set_alpha(alpha); b.set_linewidth(1.0)
         if dashed:
             b.set_linestyle((0, (4, 2)))
-    q1, m, q3 = np.percentile(d, [25, 50, 75]); sgn = -1 if side == "L" else 1
-    ax.hlines(m, pos, pos + sgn * 0.34, color=edge, lw=2.0, zorder=7)          # median
-    ax.vlines(pos + sgn * medoff, q1, q3, color=edge, lw=1.1, zorder=7)        # interquartile range (Q1-Q3)
+    m = np.mean(d); sd = np.std(d, ddof=1); sgn = -1 if side == "L" else 1
+    ax.hlines(m, pos, pos + sgn * 0.34, color=edge, lw=2.0, zorder=7)          # mean
+    ax.vlines(pos + sgn * medoff, m - sd, m + sd, color=edge, lw=1.1, zorder=7)  # +/-1 SD
 
 
 def _star(ai, h):
@@ -121,15 +130,15 @@ def fig_spread():
         hv(ax, ss, x, "R", CS[0], CS[1], 0.5, 0.30, dashed=True)
         gsig = _star(gg, h); ssig = _star(ss, h)   # AI vs human (Welch's t), pooled
         if gsig:
-            ax.text(x + 0.20, 5.34, gsig, color=CG[1], fontsize=FS["star"], ha="center", fontweight="bold")
+            ax.text(x + 0.20, 5.34, gsig, color=CG[1], fontsize=FS_VIOLIN["annot"], ha="center", fontweight="bold")
         if ssig:
-            ax.text(x + 0.20, 5.14, ssig, color=CS[1], fontsize=FS["star"], ha="center", fontweight="bold")
+            ax.text(x + 0.20, 5.14, ssig, color=CS[1], fontsize=FS_VIOLIN["annot"], ha="center", fontweight="bold")
     ax.axvline((xpos[-2] + xpos[-1]) / 2, color="#bbb", ls=":", lw=1)
-    ax.set_xticks(xpos); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
-    ax.tick_params(axis="y", labelsize=FS["tick"])
-    ax.set_ylim(0.8, 5.5); ax.set_ylabel("Score per household (1–5)", fontsize=FS["ylabel"])
+    ax.set_xticks(xpos); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS_VIOLIN["tick"])
+    ax.tick_params(axis="y", labelsize=FS_VIOLIN["tick"])
+    ax.set_ylim(0.8, 5.5); ax.set_ylabel("Score per household (1–5)", fontsize=FS_VIOLIN["label"])
     ax.spines[["top", "right"]].set_visible(False)
-    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.06))
+    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.06))
     fig.tight_layout(rect=[0, 0, 1, 0.97])
     _save(fig, "fig_levels_spread_3way"); plt.close(fig)
 
@@ -163,17 +172,17 @@ def fig_bygroup():
             hv(ax, sa, x, "R", CS[0], CS[1], 0.5, 0.30, dashed=True)
             sg = _star(ga, h); ss = _star(sa, h)
             if sg:
-                ax.text(x + 0.20, 5.34, sg, color=CG[1], fontsize=FS["star"], ha="center", fontweight="bold")
+                ax.text(x + 0.20, 5.34, sg, color=CG[1], fontsize=FS_VIOLIN["annot"], ha="center", fontweight="bold")
             if ss:
-                ax.text(x + 0.20, 5.12, ss, color=CS[1], fontsize=FS["star"], ha="center", fontweight="bold")
+                ax.text(x + 0.20, 5.12, ss, color=CS[1], fontsize=FS_VIOLIN["annot"], ha="center", fontweight="bold")
         ax.axvline((xs[-2] + xs[-1]) / 2, color="#bbb", ls=":", lw=1)
-        ax.set_xticks(xs); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
-        ax.tick_params(axis="y", labelsize=FS["tick"])
+        ax.set_xticks(xs); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS_VIOLIN["tick"])
+        ax.tick_params(axis="y", labelsize=FS_VIOLIN["tick"])
         ax.set_ylim(0.8, 5.55); ax.set_xlim(-0.8, xs[-1] + 0.7)
-        ax.set_title(f"{grp} (n={n})", fontsize=FS["title"], fontweight="bold")
+        ax.set_title(f"{grp} (n={n})", fontsize=FS_VIOLIN["title"], fontweight="bold")
         ax.spines[["top", "right"]].set_visible(False)
-    axes[0].set_ylabel("Score per household (1–5)", fontsize=FS["ylabel"])
-    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.03))
+    axes[0].set_ylabel("Score per household (1–5)", fontsize=FS_VIOLIN["label"])
+    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.03))
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     _save(fig, "fig_levels_bygroup_3way"); plt.close(fig)
 
@@ -199,21 +208,21 @@ def fig_structure():
             mk.set_path_effects(marker_halo(1.5))
             items.append({"x": h, "y": a, "text": f"P{row.path_num}", "artist": mk})
         ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
-        ax.set_xlabel("Human β", fontsize=FS["struct_axis"]); ax.tick_params(labelsize=FS["struct_tick"])
-        ax.set_title(title, fontsize=FS["struct_title"], fontweight="bold")
-        annotate_scatter(ax, items, marker_ms=MS, fontsize=FS["struct_pt"])
+        ax.set_xlabel("Human β", fontsize=FS_STRUCT["label"]); ax.tick_params(labelsize=FS_STRUCT["tick"])
+        ax.set_title(title, fontsize=FS_STRUCT["title"], fontweight="bold")
+        annotate_scatter(ax, items, marker_ms=MS, fontsize=FS_STRUCT["annot"])
         return shapes
 
     fig, axes = plt.subplots(1, 2, figsize=(210 * F.MM, 120 * F.MM))
     shapes = panel(axes[0], compute_structure_runs(GEMMA, "fe"), "gemma4:12b")
     shapes |= panel(axes[1], compute_structure_runs(SONNET, "fe"), "claude-sonnet-4-6")
-    axes[0].set_ylabel("LLM β", fontsize=FS["struct_axis"])
+    axes[0].set_ylabel("LLM β", fontsize=FS_STRUCT["label"])
     sh = [plt.Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=8, mfc="#cfcfcf", mec="#222", mew=0.6, label=l)
           for k, l in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes]
     co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
     fil = [plt.Line2D([], [], marker="o", ls="none", ms=9, mfc="#777", mfcalt="white", mec="#777", mew=1.0, fillstyle=f, label=l)
            for f, l in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"), ("none", "both n.s.")]]
-    fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS["struct_leg"], frameon=False, bbox_to_anchor=(0.5, -0.06))
+    fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS_STRUCT["legend"], frameon=False, bbox_to_anchor=(0.5, -0.06))
     fig.tight_layout(rect=[0, 0.04, 1, 1])
     _save(fig, "fig_structure_2panel"); plt.close(fig)
 
@@ -245,9 +254,9 @@ def fig_structure_bygroup():
             items.append({"x": h, "y": a, "text": f"P{int(row.path_num)}", "artist": mk})
         ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
         if title:
-            ax.set_title(title, fontsize=FS["struct_title"], fontweight="bold")
-        ax.tick_params(labelsize=FS["struct_tick"])
-        annotate_scatter(ax, items, marker_ms=MS, fontsize=FS["struct_pt"])
+            ax.set_title(title, fontsize=FS_STRUCT_BG["title"], fontweight="bold")
+        ax.tick_params(labelsize=FS_STRUCT_BG["tick"])
+        annotate_scatter(ax, items, marker_ms=MS, fontsize=FS_STRUCT_BG["annot"])
         return shapes
 
     eqg = compute_equity(GEMMA, "fe"); eqs = compute_equity(SONNET, "fe")
@@ -257,21 +266,25 @@ def fig_structure_bygroup():
 
     fig, axes = plt.subplots(2, 2, figsize=(190 * F.MM, 200 * F.MM), sharex=True, sharey=True)
     shapes = set()
+    letters = iter("abcd")
     for r, eq in [(0, eqg), (1, eqs)]:
         for c, grp in [(0, "MG"), (1, "NMG")]:
-            shapes |= panel(axes[r, c], st(eq, grp), "")
+            ax = axes[r, c]
+            shapes |= panel(ax, st(eq, grp), "")
+            ax.text(-0.02, 1.04, f"({next(letters)})", transform=ax.transAxes, fontsize=FS_STRUCT_BG["panel"],
+                    fontweight="bold", va="bottom", ha="left")
     for c, grp in [(0, "MG"), (1, "NMG")]:
         n = int(st(eqg, grp)["human_n"].iloc[0])
-        axes[0, c].set_title(f"{grp} (n={n})", fontsize=FS["struct_title"], fontweight="bold")
-        axes[1, c].set_xlabel("Human β", fontsize=FS["struct_axis"])
-    axes[0, 0].set_ylabel("gemma4:12b\nLLM β", fontsize=FS["struct_axis"], fontweight="bold")
-    axes[1, 0].set_ylabel("claude-sonnet-4-6\nLLM β", fontsize=FS["struct_axis"], fontweight="bold")
+        axes[0, c].set_title(f"{grp} (n={n})", fontsize=FS_STRUCT_BG["title"], fontweight="bold")
+        axes[1, c].set_xlabel("Human β", fontsize=FS_STRUCT_BG["label"])
+    axes[0, 0].set_ylabel("gemma4:12b\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
+    axes[1, 0].set_ylabel("claude-sonnet-4-6\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
     sh = [plt.Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=8, mfc="#cfcfcf", mec="#222", mew=0.6, label=l)
           for k, l in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes]
     co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
     fil = [plt.Line2D([], [], marker="o", ls="none", ms=9, mfc="#777", mfcalt="white", mec="#777", mew=1.0, fillstyle=f, label=l)
            for f, l in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"), ("none", "both n.s.")]]
-    fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS["struct_leg"], frameon=False, bbox_to_anchor=(0.5, -0.02))
+    fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS_STRUCT_BG["legend"], frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.tight_layout(rect=[0, 0.05, 1, 1])
     _save(fig, "fig_structure_bygroup", dest=PAPER); plt.close(fig)
 
