@@ -65,7 +65,7 @@ LEG = [Patch(fc=CH[0], ec=CH[1], label="Human"),
 
 
 def hv(ax, d, pos, side, face, edge, alpha, medoff, dashed=False, w=0.8):
-    """One half-violin (clipped to L or R of pos) + median line + +/-1 SD whisker."""
+    """One half-violin (clipped to L or R of pos) + median line + IQR (Q1-Q3) whisker."""
     d = np.asarray(d, float)
     d = d[~np.isnan(d)]
     if len(d) < 2:
@@ -78,9 +78,9 @@ def hv(ax, d, pos, side, face, edge, alpha, medoff, dashed=False, w=0.8):
         b.set_facecolor(face); b.set_edgecolor(edge); b.set_alpha(alpha); b.set_linewidth(1.0)
         if dashed:
             b.set_linestyle((0, (4, 2)))
-    sd = np.std(d, ddof=1); m = np.median(d); sgn = -1 if side == "L" else 1
-    ax.hlines(m, pos, pos + sgn * 0.34, color=edge, lw=2.0, zorder=7)
-    ax.vlines(pos + sgn * medoff, m - sd, m + sd, color=edge, lw=1.1, zorder=7)
+    q1, m, q3 = np.percentile(d, [25, 50, 75]); sgn = -1 if side == "L" else 1
+    ax.hlines(m, pos, pos + sgn * 0.34, color=edge, lw=2.0, zorder=7)          # median
+    ax.vlines(pos + sgn * medoff, q1, q3, color=edge, lw=1.1, zorder=7)        # interquartile range (Q1-Q3)
 
 
 def _star(ai, h):
@@ -119,10 +119,15 @@ def fig_spread():
         hv(ax, h, x, "L", CH[0], CH[1], 0.85, 0.17)
         hv(ax, gg, x, "R", CG[0], CG[1], 0.5, 0.13, dashed=True)
         hv(ax, ss, x, "R", CS[0], CS[1], 0.5, 0.30, dashed=True)
+        gsig = _star(gg, h); ssig = _star(ss, h)   # AI vs human (Welch's t), pooled
+        if gsig:
+            ax.text(x + 0.20, 5.34, gsig, color=CG[1], fontsize=FS["star"], ha="center", fontweight="bold")
+        if ssig:
+            ax.text(x + 0.20, 5.14, ssig, color=CS[1], fontsize=FS["star"], ha="center", fontweight="bold")
     ax.axvline((xpos[-2] + xpos[-1]) / 2, color="#bbb", ls=":", lw=1)
     ax.set_xticks(xpos); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
     ax.tick_params(axis="y", labelsize=FS["tick"])
-    ax.set_ylim(0.8, 5.3); ax.set_ylabel("Score per household (1–5)", fontsize=FS["ylabel"])
+    ax.set_ylim(0.8, 5.5); ax.set_ylabel("Score per household (1–5)", fontsize=FS["ylabel"])
     ax.spines[["top", "right"]].set_visible(False)
     fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.06))
     fig.tight_layout(rect=[0, 0, 1, 0.97])
@@ -158,9 +163,9 @@ def fig_bygroup():
             hv(ax, sa, x, "R", CS[0], CS[1], 0.5, 0.30, dashed=True)
             sg = _star(ga, h); ss = _star(sa, h)
             if sg:
-                ax.text(x + 0.20, 5.34, f"g {sg}", color=CG[1], fontsize=FS["star"], ha="center", fontweight="bold")
+                ax.text(x + 0.20, 5.34, sg, color=CG[1], fontsize=FS["star"], ha="center", fontweight="bold")
             if ss:
-                ax.text(x + 0.20, 5.12, f"s {ss}", color=CS[1], fontsize=FS["star"], ha="center", fontweight="bold")
+                ax.text(x + 0.20, 5.12, ss, color=CS[1], fontsize=FS["star"], ha="center", fontweight="bold")
         ax.axvline((xs[-2] + xs[-1]) / 2, color="#bbb", ls=":", lw=1)
         ax.set_xticks(xs); ax.set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
         ax.tick_params(axis="y", labelsize=FS["tick"])
