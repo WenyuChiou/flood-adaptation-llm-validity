@@ -59,9 +59,9 @@ CS = ("#fcae91", "#cb2d22")  # sonnet
 # either too small on the wide violin figures or too cramped on the dense 4-panel structure grid.
 # Same role names in every dict (tick/label/title/legend/annot[/panel]) so the figure functions stay
 # interchangeable; only the values are tuned per figure.
-FS_VIOLIN = dict(tick=15, label=16, title=18, legend=14, annot=13)              # Fig 6 (1 panel), Fig 9 (2 wide panels)
-FS_STRUCT = dict(tick=12, label=13, title=15, legend=11, annot=9)               # Fig 7 (2 panels)
-FS_STRUCT_BG = dict(tick=11, label=12, title=14, legend=10, annot=8, panel=12)  # Fig 8 (4 dense panels)
+FS_VIOLIN = dict(tick=15, label=16, title=18, legend=14, annot=13, panel=17)     # Fig 6 (1 panel), Fig 9 (2 wide panels)
+FS_STRUCT = dict(tick=12, label=13, title=15, legend=11, annot=9, panel=15)      # Fig 7 (2 panels)
+FS_STRUCT_BG = dict(tick=11, label=12, title=14, legend=10, annot=8, panel=12)   # Fig 8 (4 dense panels)
 
 # extra horizontal offset that sets FI apart from the 5 multi-item constructs
 FI_GAP_SPREAD = 0.18    # Fig 6 (base construct spacing = 1.0)
@@ -144,7 +144,7 @@ def fig_spread():
 
 
 def fig_bygroup():
-    """Fig 8: MG vs NMG by-group distributions + FI, AI-vs-human significance stars."""
+    """Fig 9: MG vs NMG by-group distributions + FI, AI-vs-human significance stars."""
     def bg(arm):
         eq = compute_equity(arm, "fe"); sp = eq[eq.section == "spread"]
         return {(r.construct, r.group): (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in sp.itertuples()}
@@ -158,7 +158,7 @@ def fig_bygroup():
     ns = {g: int((hum["group"] == g).sum()) for g in ["MG", "NMG"]}
     panels = list(CONS) + [FI]; X = 1.3
     fig, axes = plt.subplots(1, 2, figsize=(16.5, 6.6), sharey=True)
-    for ax, grp in zip(axes, ["MG", "NMG"]):
+    for j, (ax, grp) in enumerate(zip(axes, ["MG", "NMG"])):
         n = ns[grp]
         xs = []
         for i, c in enumerate(panels):
@@ -180,6 +180,8 @@ def fig_bygroup():
         ax.tick_params(axis="y", labelsize=FS_VIOLIN["tick"])
         ax.set_ylim(0.8, 5.55); ax.set_xlim(-0.8, xs[-1] + 0.7)
         ax.set_title(f"{grp} (n={n})", fontsize=FS_VIOLIN["title"], fontweight="bold")
+        ax.text(-0.01, 1.05, f"({chr(97 + j)})", transform=ax.transAxes, fontsize=FS_VIOLIN["panel"],
+                fontweight="bold", va="bottom", ha="left")
         ax.spines[["top", "right"]].set_visible(False)
     axes[0].set_ylabel("Score per household (1–5)", fontsize=FS_VIOLIN["label"])
     fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.03))
@@ -216,6 +218,9 @@ def fig_structure():
     fig, axes = plt.subplots(1, 2, figsize=(210 * F.MM, 120 * F.MM))
     shapes = panel(axes[0], compute_structure_runs(GEMMA, "fe"), "gemma4:12b")
     shapes |= panel(axes[1], compute_structure_runs(SONNET, "fe"), "claude-sonnet-4-6")
+    for j, ax in enumerate(axes):
+        ax.text(-0.02, 1.04, f"({chr(97 + j)})", transform=ax.transAxes, fontsize=FS_STRUCT["panel"],
+                fontweight="bold", va="bottom", ha="left")
     axes[0].set_ylabel("LLM β", fontsize=FS_STRUCT["label"])
     sh = [plt.Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=8, mfc="#cfcfcf", mec="#222", mew=0.6, label=l)
           for k, l in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes]
