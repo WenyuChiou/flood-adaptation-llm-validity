@@ -43,7 +43,8 @@ F.apply_style()
 OUT = ROOT / "outputs" / "ablations" / "figures"
 PAPER = ROOT / "paper" / "main" / "figures"
 
-MODEL = "gemma4:12b"                                    # all three rows are the same model, cues stripped
+# all three rows are the same model (gemma4:12b), cues stripped. The model name is kept OFF the
+# figure (author preference) -- it lives in the docstring + caption instead.
 # top -> bottom: most-stripped first, the intact protocol last as the reference row
 ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
 ARM_COL = {
@@ -58,7 +59,7 @@ ARM_LABEL = {
 }
 
 # per-figure type sizes (this is a tall 3-row figure; own tier, not shared -- see cross_model_3way)
-FS = dict(tick=14, label=15, title=16, legend=13, annot=12, panel=15)
+FS = dict(tick=14, label=15, title=16, legend=13, annot=12)
 FI_GAP = 0.18
 
 
@@ -91,7 +92,7 @@ def fig_ablation_levels():
         ax.set_ylabel("Score per household (1–5)", fontsize=FS["label"])
         ax.tick_params(axis="y", labelsize=FS["tick"])
         ax.set_title(f"({chr(97 + k)}) {ARM_LABEL[arm]}", fontsize=FS["title"],
-                     fontweight="bold", color=edge, loc="left")
+                     fontweight="bold", loc="left")   # black (not scenario colour) per author preference
         ax.spines[["top", "right"]].set_visible(False)
 
     axes[-1].set_xticks(xpos)
@@ -100,9 +101,8 @@ def fig_ablation_levels():
     LEG = [Patch(fc=CH[0], ec=CH[1], label="Human (reference)")]
     LEG += [Patch(fc=ARM_COL[a][0], ec=ARM_COL[a][1], ls="--", label=ARM_LABEL[a]) for a in ARMS_ORDER]
     fig.legend(handles=LEG, loc="upper center", ncol=4, frameon=False,
-               fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.01))
-    fig.text(0.5, 1.05, MODEL, ha="center", va="bottom", fontsize=FS["title"] + 2, fontweight="bold")
-    fig.tight_layout(rect=[0, 0, 1, 0.965])
+               fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.02))
+    fig.tight_layout(rect=[0, 0, 1, 0.97])
 
     OUT.mkdir(parents=True, exist_ok=True); PAPER.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / "fig_ablation_levels.png", dpi=200, bbox_inches="tight")
