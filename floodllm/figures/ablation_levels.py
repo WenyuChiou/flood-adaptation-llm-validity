@@ -1,0 +1,119 @@
+"""Fig 10 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
+
+Three prompt scenarios (rows, top -> bottom): no persona / no flood cue / with persona --
+each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
+half-violin across the five constructs + FI, pooled over all 937 households. Deliberately
+reuses the Fig 6 grammar (floodllm.figures.cross_model_3way.hv / _star): same half-violin,
+same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion figure reads
+as the same instrument as the Section 4 results.
+
+The point it makes: the with-persona row (bottom, the intact main-model protocol, = the gemma
+row of Fig 6) keeps threat perception roughly calibrated and holds the widest AI spread;
+stripping EITHER the persona OR the flood cues drives threat perception to the ceiling and
+collapses the between-household spread further -- i.e. the compression is not a missing-cue
+artefact that a richer prompt removes, it is protocol-level. The intact row sits last as the
+reference the two ablations are read against.
+
+Run 1 is used (not median-of-10): across the 10 no-flood runs the pooled construct means move
+<= 0.02 on the 1-5 scale (~20-50x smaller than the between-household SD the whisker shows), so
+run choice is invisible at this scale. (Structural/path-coefficient ablations WOULD need
+median-of-10; this is a levels figure.)
+
+Run:  PYTHONPATH=. python -m floodllm.figures.ablation_levels
+"""
+import shutil
+import warnings
+
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+
+from floodllm.datasets import build_survey_dataset
+from floodllm.analysis.stats_providers import CONS, FI, ARMS, compute_levels_spread
+from floodllm.figures import style as F
+from floodllm.figures.cross_model_3way import hv, _star, CH  # shared Fig 6 grammar (keep in sync)
+from floodllm.paths import ROOT
+
+warnings.filterwarnings("ignore")
+F.apply_style()
+
+OUT = ROOT / "outputs" / "ablations" / "figures"
+PAPER = ROOT / "paper" / "main" / "figures"
+
+MODEL = "gemma4:12b"                                    # all three rows are the same model, cues stripped
+# top -> bottom: most-stripped first, the intact protocol last as the reference row
+ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
+ARM_COL = {
+    "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # no persona   (green)
+    "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # no flood cue (amber)
+    "nothink":               ("#9ecae1", "#1f6fb4"),   # with persona (blue = the main gemma arm, Fig 6)
+}
+ARM_LABEL = {
+    "gemma_noperp_nothink":  "no persona",
+    "gemma_noflood_nothink": "no flood cue",
+    "nothink":               "with persona",
+}
+
+# per-figure type sizes (this is a tall 3-row figure; own tier, not shared -- see cross_model_3way)
+FS = dict(tick=14, label=15, title=16, legend=13, annot=12, panel=15)
+FI_GAP = 0.18
+
+
+def fig_ablation_levels():
+    hum = build_survey_dataset(grouping="mgnmg")
+    h_INS = np.asarray(hum["INS"], float)
+    panels = list(CONS) + [FI]
+
+    fig, axes = plt.subplots(3, 1, figsize=(11, 12.2), sharex=True, sharey=True)
+    for k, (ax, arm) in enumerate(zip(axes, ARMS_ORDER)):
+        face, edge = ARM_COL[arm]
+        g = compute_levels_spread(arm)
+        gd = {r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float))
+              for r in g.itertuples()}
+        ai_csv = pd.read_csv(ARMS[arm]["singlerun_csv"])
+        ai_INS = np.asarray(ai_csv["action_insurance"], float)
+
+        xpos = []
+        for i, c in enumerate(panels):
+            x = i + (FI_GAP if c == FI else 0.0); xpos.append(x)
+            h, a = (h_INS, ai_INS) if c == FI else gd[c]
+            hv(ax, h, x, "L", CH[0], CH[1], 0.85, 0.17)
+            hv(ax, a, x, "R", face, edge, 0.6, 0.18, dashed=True)
+            sig = _star(a, h)   # scenario vs human (Welch's t), pooled
+            if sig:
+                ax.text(x + 0.20, 5.28, sig, color=edge, fontsize=FS["annot"], ha="center", fontweight="bold")
+
+        ax.axvline((xpos[-2] + xpos[-1]) / 2, color="#bbb", ls=":", lw=1)
+        ax.set_ylim(0.8, 5.5)
+        ax.set_ylabel("Score per household (1–5)", fontsize=FS["label"])
+        ax.tick_params(axis="y", labelsize=FS["tick"])
+        ax.set_title(f"({chr(97 + k)}) {ARM_LABEL[arm]}", fontsize=FS["title"],
+                     fontweight="bold", color=edge, loc="left")
+        ax.spines[["top", "right"]].set_visible(False)
+
+    axes[-1].set_xticks(xpos)
+    axes[-1].set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
+
+    LEG = [Patch(fc=CH[0], ec=CH[1], label="Human (reference)")]
+    LEG += [Patch(fc=ARM_COL[a][0], ec=ARM_COL[a][1], ls="--", label=ARM_LABEL[a]) for a in ARMS_ORDER]
+    fig.legend(handles=LEG, loc="upper center", ncol=4, frameon=False,
+               fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.01))
+    fig.text(0.5, 1.05, MODEL, ha="center", va="bottom", fontsize=FS["title"] + 2, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.965])
+
+    OUT.mkdir(parents=True, exist_ok=True); PAPER.mkdir(parents=True, exist_ok=True)
+    fig.savefig(OUT / "fig_ablation_levels.png", dpi=200, bbox_inches="tight")
+    shutil.copy(OUT / "fig_ablation_levels.png", PAPER / "fig_ablation_levels.png")
+    plt.close(fig)
+    print(f"WROTE {PAPER / 'fig_ablation_levels.png'} (Fig 10, Discussion 5.1)")
+
+
+def main():
+    fig_ablation_levels()
+
+
+if __name__ == "__main__":
+    main()
