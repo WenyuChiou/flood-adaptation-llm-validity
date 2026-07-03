@@ -1,14 +1,14 @@
-"""Fig 10 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
+"""Fig 11 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
 
 Three prompt scenarios (rows, top -> bottom): no persona / no flood cue / with persona --
 each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
 half-violin across the five constructs + FI, pooled over all 937 households. Deliberately
-reuses the Fig 6 grammar (floodllm.figures.cross_model_3way.hv / _star): same half-violin,
+reuses the Fig 7 grammar (floodllm.figures.cross_model_3way.hv / _star): same half-violin,
 same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion figure reads
 as the same instrument as the Section 4 results.
 
 The point it makes: the with-persona row (bottom, the intact main-model protocol, = the gemma
-row of Fig 6) keeps threat perception roughly calibrated and holds the widest AI spread;
+row of Fig 7) keeps threat perception roughly calibrated and holds the widest AI spread;
 stripping EITHER the persona OR the flood cues drives threat perception to the ceiling and
 collapses the between-household spread further -- i.e. the compression is not a missing-cue
 artefact that a richer prompt removes, it is protocol-level. The intact row sits last as the
@@ -34,7 +34,7 @@ from matplotlib.patches import Patch
 from floodllm.datasets import build_survey_dataset
 from floodllm.analysis.stats_providers import CONS, FI, ARMS, compute_levels_spread
 from floodllm.figures import style as F
-from floodllm.figures.cross_model_3way import hv, _star, CH  # shared Fig 6 grammar (keep in sync)
+from floodllm.figures.cross_model_3way import hv, _star, CH  # shared Fig 7 grammar (keep in sync)
 from floodllm.paths import ROOT
 
 warnings.filterwarnings("ignore")
@@ -50,7 +50,7 @@ ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
 ARM_COL = {
     "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # no persona   (green)
     "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # no flood cue (amber)
-    "nothink":               ("#9ecae1", "#1f6fb4"),   # with persona (blue = the main gemma arm, Fig 6)
+    "nothink":               ("#9ecae1", "#1f6fb4"),   # with persona (blue = the main gemma arm, Fig 7)
 }
 ARM_LABEL = {
     "gemma_noperp_nothink":  "no persona",
@@ -108,7 +108,7 @@ def fig_ablation_levels():
     fig.savefig(OUT / "fig_ablation_levels.png", dpi=200, bbox_inches="tight")
     shutil.copy(OUT / "fig_ablation_levels.png", PAPER / "fig_ablation_levels.png")
     plt.close(fig)
-    print(f"WROTE {PAPER / 'fig_ablation_levels.png'} (Fig 10, Discussion 5.1)")
+    print(f"WROTE {PAPER / 'fig_ablation_levels.png'} (Fig 11, Discussion 5.1)")
 
 
 def main():

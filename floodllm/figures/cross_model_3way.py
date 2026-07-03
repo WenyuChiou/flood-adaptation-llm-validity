@@ -4,17 +4,17 @@ Consolidates the three comparison figures into one reproducible builder. They we
 previously generated ad-hoc (no committed source); this module restores the
 outputs/ -> regenerable contract the paper README assumes.
 
-  Fig 6  fig_levels_spread_3way    pooled construct distributions + FI (variance compression)
-  Fig 7  fig_structure_2panel      path-coefficient concordance, gemma | sonnet
-  Fig 8  fig_structure_bygroup     MG vs NMG by-group structure concordance (also copied to SI)
-  Fig 9  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
+  Fig 7  fig_levels_spread_3way    pooled construct distributions + FI (variance compression)
+  Fig 8  fig_structure_2panel      path-coefficient concordance, gemma | sonnet
+  Fig 9  fig_structure_bygroup     MG vs NMG by-group structure concordance (also copied to SI)
+  Fig 10  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
 
 Run:  PYTHONPATH=. python -m floodllm.figures.cross_model_3way
 Writes PNG+PDF to outputs/gemma_vs_sonnet/figures/ and syncs to paper/main/figures/.
 
 Two knobs gather the layout choices the paper iterates on:
   FS_VIOLIN/FS_STRUCT/FS_STRUCT_BG -> type sizes, one dict per figure (canvas size and panel
-                      count differ a lot across Fig 6/7/8/9, so sizes are tuned per figure,
+                      count differ a lot across Fig 7/8/9/10, so sizes are tuned per figure,
                       not shared).
   FI_GAP_*         -> how far the single-action insurance panel sits from the five
                       multi-item constructs (kept slightly apart + a dotted rule,
@@ -59,13 +59,13 @@ CS = ("#fcae91", "#cb2d22")  # sonnet
 # either too small on the wide violin figures or too cramped on the dense 4-panel structure grid.
 # Same role names in every dict (tick/label/title/legend/annot[/panel]) so the figure functions stay
 # interchangeable; only the values are tuned per figure.
-FS_VIOLIN = dict(tick=15, label=16, title=18, legend=14, annot=13, panel=17)     # Fig 6 (1 panel), Fig 9 (2 wide panels)
-FS_STRUCT = dict(tick=12, label=13, title=15, legend=11, annot=9, panel=15)      # Fig 7 (2 panels)
-FS_STRUCT_BG = dict(tick=11, label=12, title=14, legend=10, annot=8, panel=12)   # Fig 8 (4 dense panels)
+FS_VIOLIN = dict(tick=15, label=16, title=18, legend=14, annot=13, panel=17)     # Fig 7 (1 panel), Fig 10 (2 wide panels)
+FS_STRUCT = dict(tick=12, label=13, title=15, legend=11, annot=9, panel=15)      # Fig 8 (2 panels)
+FS_STRUCT_BG = dict(tick=11, label=12, title=14, legend=10, annot=8, panel=12)   # Fig 9 (4 dense panels)
 
 # extra horizontal offset that sets FI apart from the 5 multi-item constructs
-FI_GAP_SPREAD = 0.18    # Fig 6 (base construct spacing = 1.0)
-FI_GAP_BYGROUP = 0.15   # Fig 8 (base construct spacing = X below)
+FI_GAP_SPREAD = 0.18    # Fig 7 (base construct spacing = 1.0)
+FI_GAP_BYGROUP = 0.15   # Fig 9 (base construct spacing = X below)
 
 LEG = [Patch(fc=CH[0], ec=CH[1], label="Human"),
        Patch(fc=CG[0], ec=CG[1], ls="--", label="gemma4:12b"),
@@ -110,7 +110,7 @@ def _save(fig, stem, dest=PAPER):
 
 
 def fig_spread():
-    """Fig 6: pooled distributions, Human vs gemma vs sonnet, FI panel set apart."""
+    """Fig 7: pooled distributions, Human vs gemma vs sonnet, FI panel set apart."""
     g = compute_levels_spread(GEMMA); s = compute_levels_spread(SONNET)
     gd = {r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in g.itertuples()}
     sd_ = {r.construct: np.asarray(r.ai_values, float) for r in s.itertuples()}
@@ -144,7 +144,7 @@ def fig_spread():
 
 
 def fig_bygroup():
-    """Fig 9: MG vs NMG by-group distributions + FI, AI-vs-human significance stars."""
+    """Fig 10: MG vs NMG by-group distributions + FI, AI-vs-human significance stars."""
     def bg(arm):
         eq = compute_equity(arm, "fe"); sp = eq[eq.section == "spread"]
         return {(r.construct, r.group): (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in sp.itertuples()}
@@ -190,7 +190,7 @@ def fig_bygroup():
 
 
 def fig_structure():
-    """Fig 7: path-coefficient concordance, Human beta (x) vs LLM beta (y)."""
+    """Fig 8: path-coefficient concordance, Human beta (x) vs LLM beta (y)."""
     lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
 
     def panel(ax, stats, title):
@@ -233,11 +233,11 @@ def fig_structure():
 
 
 def fig_structure_bygroup():
-    """Main-text figure (Fig 8, paired with the pooled-structure Fig 7): by-group (MG vs NMG)
+    """Main-text figure (Fig 9, paired with the pooled-structure Fig 8): by-group (MG vs NMG)
     path-coefficient concordance, Human beta (x) vs LLM beta (y), one row per model. MG (n~148) is
     power-limited: non-estimable paths are dropped (blank) and the MG structure is read with that
     caveat, not as a robust tested between-group structural claim (between-group chi-square stays moot).
-    Same visual grammar as Fig 7 (shape = predictor, colour = appraisal outcome, fill = sig pattern)."""
+    Same visual grammar as Fig 8 (shape = predictor, colour = appraisal outcome, fill = sig pattern)."""
     lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
 
     def panel(ax, rows, title):
@@ -299,7 +299,7 @@ def main():
     fig_structure()
     fig_bygroup()
     fig_structure_bygroup()
-    print("rebuilt Fig 6/7/8 (paper/main) + SI fig_structure_bygroup (paper/SM); source: outputs/gemma_vs_sonnet/figures")
+    print("rebuilt Fig 7/8/10 (paper/main) + Fig 9 fig_structure_bygroup (paper/main + SM); source: outputs/gemma_vs_sonnet/figures")
 
 
 if __name__ == "__main__":
