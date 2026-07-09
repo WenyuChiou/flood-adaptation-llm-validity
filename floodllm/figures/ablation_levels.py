@@ -1,15 +1,19 @@
 """Fig 11 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
 
-Three prompt scenarios (rows, top -> bottom): no persona / no flood cue / with persona --
+Three prompt scenarios (rows, top -> bottom): no attributes / no flood cue / full profile --
 each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
+
+"no attributes" removes the household's background-attribute block (age / income / tenure / ...
+and the flood-experience line) but KEEPS the basin-resident role ("You are a typical PRB
+resident") -- it is NOT "no persona"; the persona framing stays, only the profile is stripped.
 half-violin across the five constructs + FI, pooled over all 937 households. Deliberately
 reuses the Fig 7 grammar (floodllm.figures.cross_model_3way.hv / _star): same half-violin,
 same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion figure reads
 as the same instrument as the Section 4 results.
 
-The point it makes: the with-persona row (bottom, the intact main-model protocol, = the gemma
+The point it makes: the full-profile row (bottom, the intact main-model protocol, = the gemma
 row of Fig 7) keeps threat perception roughly calibrated and holds the widest AI spread;
-stripping EITHER the persona OR the flood cues drives threat perception to the ceiling and
+stripping EITHER the household attributes OR the flood cues drives threat perception to the ceiling and
 collapses the between-household spread further -- i.e. the compression is not a missing-cue
 artefact that a richer prompt removes, it is protocol-level. The intact row sits last as the
 reference the two ablations are read against.
@@ -48,14 +52,15 @@ PAPER = ROOT / "paper" / "main" / "figures"
 # top -> bottom: most-stripped first, the intact protocol last as the reference row
 ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
 ARM_COL = {
-    "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # no persona   (green)
-    "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # no flood cue (amber)
-    "nothink":               ("#9ecae1", "#1f6fb4"),   # with persona (blue = the main gemma arm, Fig 7)
+    "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # no attributes (green)
+    "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # no flood cue  (amber)
+    "nothink":               ("#9ecae1", "#1f6fb4"),   # full profile  (blue = the main gemma arm, Fig 7)
 }
-ARM_LABEL = {
-    "gemma_noperp_nothink":  "no persona",
+ARM_LABEL = {   # internal arm key "no_persona" is a legacy id; the arm keeps the persona role,
+                # only the household-attribute block is stripped -> label it "no attributes".
+    "gemma_noperp_nothink":  "no attributes",
     "gemma_noflood_nothink": "no flood cue",
-    "nothink":               "with persona",
+    "nothink":               "full profile",
 }
 
 # per-figure type sizes (this is a tall 3-row figure; own tier, not shared -- see cross_model_3way)

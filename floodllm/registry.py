@@ -50,8 +50,8 @@ REGISTRY = {
         usage_json="outputs/sonnet-4-6/usage_sonnet-4-6_itemwise_nothink.json"),
     # Discussion-only ablations on gemma4:12b (mechanism/robustness; SI). Outputs isolated under
     # outputs/ablations/ so they never touch the main gemma4-12b/ tree.
-    "gemma_noperp_nothink": ModelEntry(          # no-persona (generic-resident baseline)
-        display="gemma4:12b, no-persona", arm="gemma_noperp_nothink",
+    "gemma_noperp_nothink": ModelEntry(          # strips household attributes, keeps persona role (generic-resident baseline)
+        display="gemma4:12b, no-attributes", arm="gemma_noperp_nothink",
         out_root="outputs/ablations/gemma_noperp", is_si=True, frozen=False,
         usage_json="outputs/ablations/gemma_noperp/usage_gemma_noperp_itemwise_nothink.json"),
     "gemma_noflood_nothink": ModelEntry(         # no flood cue (SFHA + flood-experience stripped)
