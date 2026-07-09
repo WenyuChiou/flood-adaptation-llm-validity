@@ -1,6 +1,6 @@
 """Fig 11 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
 
-Three prompt scenarios (rows, top -> bottom): no attributes / no flood cue / full profile --
+Three prompt scenarios (rows, top -> bottom): no attributes / no flood cue / full persona --
 each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
 
 "no attributes" removes the household's background-attribute block (age / income / tenure / ...
@@ -11,7 +11,7 @@ reuses the Fig 7 grammar (floodllm.figures.cross_model_3way.hv / _star): same ha
 same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion figure reads
 as the same instrument as the Section 4 results.
 
-The point it makes: the full-profile row (bottom, the intact main-model protocol, = the gemma
+The point it makes: the full-persona row (bottom, the intact main-model protocol, = the gemma
 row of Fig 7) keeps threat perception roughly calibrated and holds the widest AI spread;
 stripping EITHER the household attributes OR the flood cues drives threat perception to the ceiling and
 collapses the between-household spread further -- i.e. the compression is not a missing-cue
@@ -54,7 +54,7 @@ ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
 ARM_COL = {
     "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # no attributes (green)
     "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # no flood cue  (amber)
-    "nothink":               ("#9ecae1", "#1f6fb4"),   # full profile  (blue = the main gemma arm, Fig 7)
+    "nothink":               ("#9ecae1", "#1f6fb4"),   # full persona  (blue = the main gemma arm, Fig 7)
 }
 ARM_LABEL = {   # internal arm key "no_persona" is a legacy id; the arm keeps the persona role,
                 # only the household-attribute block is stripped. The flood cue is one of those
@@ -63,7 +63,7 @@ ARM_LABEL = {   # internal arm key "no_persona" is a legacy id; the arm keeps th
                 # not crammed into the on-figure label.
     "gemma_noperp_nothink":  "no attributes",
     "gemma_noflood_nothink": "no flood cue",
-    "nothink":               "full profile",
+    "nothink":               "full persona",
 }
 
 # per-figure type sizes (this is a tall 3-row figure; own tier, not shared -- see cross_model_3way)
