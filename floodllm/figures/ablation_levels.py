@@ -1,6 +1,6 @@
 """Fig 11 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
 
-Three prompt scenarios (rows, top -> bottom): no attributes / no flood cue / full profile --
+Three prompt scenarios (rows, top -> bottom): no attributes (incl. flood cue) / no flood cue / full profile --
 each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
 
 "no attributes" removes the household's background-attribute block (age / income / tenure / ...
@@ -57,8 +57,10 @@ ARM_COL = {
     "nothink":               ("#9ecae1", "#1f6fb4"),   # full profile  (blue = the main gemma arm, Fig 7)
 }
 ARM_LABEL = {   # internal arm key "no_persona" is a legacy id; the arm keeps the persona role,
-                # only the household-attribute block is stripped -> label it "no attributes".
-    "gemma_noperp_nothink":  "no attributes",
+                # only the household-attribute block is stripped. The flood cue is one of those
+                # attributes, so this strip removes it too -> "(incl. flood cue)" makes the
+                # nesting explicit (no flood cue removes ONLY the flood cue; this removes all).
+    "gemma_noperp_nothink":  "no attributes (incl. flood cue)",
     "gemma_noflood_nothink": "no flood cue",
     "nothink":               "full profile",
 }
