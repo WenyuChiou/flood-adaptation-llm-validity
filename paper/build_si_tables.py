@@ -299,7 +299,9 @@ def _render_two_level(rows, out_path, label, caption, footnote, left_cols, top_g
         for j in range(ncols):
             _edge(t.cell(2 + i, j), 'top', False); _edge(t.cell(2 + i, j), 'bottom', 2 + i == last)
     if footnote:
-        fp = doc.add_paragraph(); fr = fp.add_run(footnote); fr.italic = True; fr.font.size = Pt(8)
+        # PiDS/Elsevier: table footnotes are labelled "Notes: ..." (below the table, italic).
+        note = footnote if footnote.lower().lstrip().startswith("note") else f"Notes: {footnote}"
+        fp = doc.add_paragraph(); fr = fp.add_run(note); fr.italic = True; fr.font.size = Pt(8)
     out_path.parent.mkdir(parents=True, exist_ok=True); doc.save(out_path)
     return out_path.name
 
