@@ -19,7 +19,7 @@ for e in png; do   # PNG only (no PDF) per author preference
 done
 # F4 = MG/NMG human path coefficients -> Wenyu makes this; placeholder noted in README.
 
-# == MAIN tables ==  none -- the main text carries no tables (every result is Fig 6-9).
+# == MAIN tables ==  none -- the main text carries no tables (every result is Fig 7-11).
 
 echo "== SM figures =="
 for e in png; do   # PNG only (no PDF) per author preference
