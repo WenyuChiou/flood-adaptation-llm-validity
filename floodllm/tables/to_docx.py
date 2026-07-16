@@ -2,10 +2,10 @@
 
 Two docs: the MAIN-TEXT table.docx holds Table 1 measurement reliability (alpha / CR / AVE),
 Table 2 construct levels + spread, Table 3 pooled structural betas, Tables 4A-4C (within-group
-spread, between-group level, within-group structure + verdict). The SI table_SI.docx holds Table
-S1 sample demographics (reproduced
-verbatim from the prior SEM manuscript SM Table S10 -- a reused setup table, so it sits in the
-SI, not the main text).
+spread, between-group level, within-group structure + verdict). The SI table_SI.docx holds the
+legacy sample-demographics block (reproduced verbatim from the prior SEM manuscript SM Table S10;
+NOT the submission table -- superseded by the recomputed Table S11, paper/build_demographics_table.py)
+plus the model-configuration + compute table -- reused setup tables, so they sit in the SI.
 
 Reproducible + drift-proof: every number is pulled from the SAME providers the .txt tables
 use (metrics for reliability, compute_levels_spread_runs for 4.2, compute_structure_runs for 4.3,
@@ -109,12 +109,16 @@ def _find_s10(src_doc):
 
 
 def add_demographics_table(doc, arm="nothink", model="figure3"):
-    """SI Table S1: sample demographics (MG vs NMG), REUSED VERBATIM from the prior SEM
+    """Legacy per-model table_SI.docx demographics block, REUSED VERBATIM from the prior SEM
     manuscript's supplementary Table S10 (sem_paper_base/SCS_SM_Clean.docx) -- reproduced,
-    not recomputed, so every number is identical to the published base. Lives in the SI
-    (not main text) because it is a reused setup table. The base sample is n=936 (MG 148 /
-    NMG 788); the SEM arms here use n=937 (NMG 789), a one-respondent difference that does
-    not change the demographic distribution. arm/model are ignored (a fixed setup table)."""
+    not recomputed, so every number matches that PUBLISHED base (n=936, MG 148 / NMG 788).
+
+    NOT the submission table. The authoritative sample-characteristics table for THIS paper is
+    the recomputed Table S11 (paper/build_demographics_table.py), built from the current survey
+    (n=937, MG 148 / NMG 789) into paper/SM/tables/. This verbatim copy is kept only so the
+    legacy outputs/<slug>/<sem>/table_SI.docx stays faithful to the prior paper; the
+    one-respondent (789 vs 788) difference is exactly what Table S11 updates. arm/model are
+    ignored (a fixed setup table)."""
     if not _BASE_SM_DOCX.exists():
         raise FileNotFoundError(
             f"Base supplementary docx not found: {_BASE_SM_DOCX} "
@@ -139,12 +143,13 @@ def add_demographics_table(doc, arm="nothink", model="figure3"):
     header = logical_cells(src.rows[0])
     ncol = len(header)
 
-    doc.add_heading("Table S1. Sample characteristics (MG vs NMG)", level=2)
+    doc.add_heading("Sample characteristics (MG vs NMG) — reproduced from the prior SEM manuscript", level=2)
     doc.add_paragraph().add_run(
         "Socio-demographic attributes, household condition, and housing status for "
         "marginalized (MG) vs non-marginalized (NMG) households. Reused verbatim from the "
         "prior SEM manuscript (supplementary Table S10); base sample n=936 (MG 148 / NMG 788). "
-        "The SEM analysis arms in this paper use n=937 (NMG 789), a one-respondent difference."
+        "This is a legacy reproduction, NOT the submission table: the authoritative, recomputed "
+        "sample-characteristics table for this paper is Table S11 (current survey, n=937, NMG 789)."
     ).italic = True
 
     table = doc.add_table(rows=1, cols=ncol)

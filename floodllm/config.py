@@ -47,10 +47,12 @@ ACTION_ITEMS = {
 # ── GROUPING ─────────────────────────────────────────────────
 # Confirmed from the data: the column `Indicators_Satisfied` is exactly
 # 148 ones / 789 zeros -> MG n=148 / NMG n=789 (total 937) in this pipeline.
-# NOTE: the published SM reports MG 148 / NMG 788 / total 936 — a 1-row
-# difference from a stray export row. RECONCILE before submission (decide
-# whether to drop the stray row to match the published 936, or keep 937 and
-# note the difference). MG = the marginalized group (indicator satisfied).
+# NOTE: the prior published SM reported MG 148 / NMG 788 / total 936 — a 1-row
+# difference from a stray export row. RESOLVED (2026-07): keep 937 (NMG 789) as
+# canonical for this paper. The recomputed sample-characteristics table (Table S11,
+# paper/build_demographics_table.py) ships the 937/789 numbers; the verbatim copy of
+# the old 936/788 table (floodllm/tables/to_docx.add_demographics_table) is labelled
+# as the prior paper's and superseded by S11. MG = the marginalized group (indicator satisfied).
 GROUP_COLUMN = "Indicators_Satisfied"
 MG_VALUE     = 1            # Indicators_Satisfied == 1  -> "MG"
 # everything else (==0) -> "NMG"
