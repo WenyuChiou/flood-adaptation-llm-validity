@@ -51,11 +51,11 @@ REGISTRY = {
     # Discussion-only ablations on gemma4:12b (mechanism/robustness; SI). Outputs isolated under
     # outputs/ablations/ so they never touch the main gemma4-12b/ tree.
     "gemma_noperp_nothink": ModelEntry(          # strips household attributes, keeps persona role (generic-resident baseline)
-        display="gemma4:12b, no-attributes", arm="gemma_noperp_nothink",
+        display="gemma4:12b, shared context", arm="gemma_noperp_nothink",
         out_root="outputs/ablations/gemma_noperp", is_si=True, frozen=False,
         usage_json="outputs/ablations/gemma_noperp/usage_gemma_noperp_itemwise_nothink.json"),
     "gemma_noflood_nothink": ModelEntry(         # no flood cue (SFHA + flood-experience stripped)
-        display="gemma4:12b, no-flood-cue", arm="gemma_noflood_nothink",
+        display="gemma4:12b, profile without flood cues", arm="gemma_noflood_nothink",
         out_root="outputs/ablations/gemma_noflood", is_si=True, frozen=False,
         usage_json="outputs/ablations/gemma_noflood/usage_gemma_noflood_itemwise_nothink.json"),
 }

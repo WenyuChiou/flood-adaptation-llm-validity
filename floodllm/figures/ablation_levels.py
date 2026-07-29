@@ -1,19 +1,28 @@
 """Fig 11 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
 
-Three prompt scenarios (rows, top -> bottom): no attributes / no flood cue / full persona --
-each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
+Three prompt scenarios (rows, top -> bottom): Shared context / Profile without FE / Profile with
+FE -- each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
 
-"no attributes" removes the household's background-attribute block (age / income / tenure / ...
-and the flood-experience line) but KEEPS the basin-resident role ("You are a typical PRB
-resident") -- it is NOT "no persona"; the persona framing stays, only the profile is stripped.
+Labels name what the prompt still CARRIES, not what was removed. "Shared context" strips the
+household's whole background-attribute block (age / income / tenure / ... and the flood-experience
+line), so every household receives the identical basin-resident context; the persona ROLE ("You
+are a typical PRB resident") is retained -- it is NOT "no persona". "Profile without FE" keeps the
+household profile and drops only the flood cues. "Profile with FE" is the intact protocol.
+Note the nesting: Shared context removes the FE cues as well (it removes everything).
+
+CAPTION MUST STATE: "FE" here is a row-local shorthand for the household's BOTH flood cues --
+the flood-zone (SFHA) designation sentence AND the flood-experience clause -- which the no_flood
+ablation strips together (personas.py: _sentence_sfha + fe_clause). It is broader than the
+single-item FE node of the SEM path diagrams (config.FE_COL, Q14). Without that sentence a reader
+who learned "FE" from Fig 3 would wrongly assume the SFHA line survives in "Profile without FE".
 half-violin across the five constructs + FI, pooled over all 937 households. Deliberately
 reuses the Fig 7 grammar (floodllm.figures.cross_model_3way.hv / _star): same half-violin,
 same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion figure reads
 as the same instrument as the Section 4 results.
 
-The point it makes: the full-persona row (bottom, the intact main-model protocol, = the gemma
+The point it makes: the Profile-with-FE row (bottom, the intact main-model protocol, = the gemma
 row of Fig 7) keeps threat perception roughly calibrated and holds the widest AI spread;
-stripping EITHER the household attributes OR the flood cues drives threat perception to the ceiling and
+stripping EITHER the household attributes OR the FE cues drives threat perception to the ceiling and
 collapses the between-household spread further -- i.e. the compression is not a missing-cue
 artefact that a richer prompt removes, it is protocol-level. The intact row sits last as the
 reference the two ablations are read against.
@@ -52,18 +61,18 @@ PAPER = ROOT / "paper" / "main" / "figures"
 # top -> bottom: most-stripped first, the intact protocol last as the reference row
 ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
 ARM_COL = {
-    "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # no attributes (green)
-    "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # no flood cue  (amber)
-    "nothink":               ("#9ecae1", "#1f6fb4"),   # full persona  (blue = the main gemma arm, Fig 7)
+    "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # Shared context      (green)
+    "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # Profile without FE  (amber)
+    "nothink":               ("#9ecae1", "#1f6fb4"),   # Profile with FE     (blue = main gemma arm, Fig 7)
 }
-ARM_LABEL = {   # internal arm key "no_persona" is a legacy id; the arm keeps the persona role,
-                # only the household-attribute block is stripped. The flood cue is one of those
-                # attributes, so "no attributes" removes it too (no flood cue removes ONLY the
-                # flood cue; "no attributes" removes all). That nesting is stated in the caption,
-                # not crammed into the on-figure label.
-    "gemma_noperp_nothink":  "no attributes",
-    "gemma_noflood_nothink": "no flood cue",
-    "nothink":               "full persona",
+ARM_LABEL = {   # Labels name what the prompt still CARRIES, not what was removed. Stripping every
+                # household attribute leaves only the basin-resident context that EVERY household
+                # shares -> "Shared context". The other two keep the household profile and differ
+                # only in the flood-experience (FE) block. (The internal arm key "no_persona" is a
+                # legacy id -- the persona role is retained in all three rows.)
+    "gemma_noperp_nothink":  "Shared context",
+    "gemma_noflood_nothink": "Profile without FE",
+    "nothink":               "Profile with FE",
 }
 
 # per-figure type sizes (this is a tall 3-row figure; own tier, not shared -- see cross_model_3way)
