@@ -11,13 +11,16 @@ c(){ if [ -e "$1" ]; then cp "$1" "$2" && echo "  ok  $1"; else echo "  MISS $1"
 
 echo "== MAIN figures =="
 for e in png; do   # PNG only (no PDF) per author preference
-  c outputs/gemma_vs_sonnet/figures/fig_levels_spread_3way.$e   $P/main/figures/   # F1 distribution
-  c outputs/gemma_vs_sonnet/figures/fig_structure_2panel.$e     $P/main/figures/   # Fig 7 pooled structure concordance
-  c outputs/gemma_vs_sonnet/figures/fig_structure_bygroup.$e    $P/main/figures/   # Fig 8 by-group structure concordance
-  c outputs/gemma_vs_sonnet/figures/fig_levels_bygroup_3way.$e  $P/main/figures/   # Fig 9 equity by-group + AI-vs-human test
-  c outputs/gemma4-12b/fe/paper_figs/fig_rq1_human_structure.$e $P/main/figures/   # human pooled paths (RQ1)
+  c outputs/gemma_vs_sonnet/figures/fig_levels_spread_3way.$e   $P/main/figures/   # Fig 7  distribution + FI
+  c outputs/gemma_vs_sonnet/figures/fig_structure_2panel.$e     $P/main/figures/   # Fig 8  pooled structure concordance
+  c outputs/gemma_vs_sonnet/figures/fig_structure_bygroup.$e    $P/main/figures/   # Fig 9  by-group structure concordance
+  c outputs/gemma_vs_sonnet/figures/fig_levels_bygroup_3way.$e  $P/main/figures/   # Fig 10 by-group levels + AI-vs-human test
 done
-# F4 = MG/NMG human path coefficients -> Wenyu makes this; placeholder noted in README.
+# Fig 11 (cue ablation) self-syncs from floodllm.figures.ablation_levels; not copied here.
+# Fig 5 / Fig 6 (human overall + MG/NMG path diagrams) are AUTHOR-DRAWN -> dropped in by hand.
+# Deliberately NOT synced: outputs/gemma4-12b/fe/paper_figs/fig_rq1_human_structure.png -- the old
+# auto Fig 5, dropped when Fig 5/6 became author-drawn (README). Its source file still exists, so
+# copying it would silently re-introduce a retired figure into the manuscript figure set.
 
 # == MAIN tables ==  none -- the main text carries no tables (every result is Fig 7-11).
 

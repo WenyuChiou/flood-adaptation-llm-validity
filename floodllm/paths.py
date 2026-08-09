@@ -12,11 +12,18 @@ def _input(primary, fallback):
     return primary if (ROOT / primary).exists() else fallback
 
 
-# SINGLE-RUN policy (2026-06-12): all AI analysis (reliability, levels, spread, the SEM
-# structural + equity betas, invariance) reads `singlerun_csv` = run 1. Run-averaging is
-# NOT used anywhere: averaging across runs shrinks household-to-household SD (would fake
-# compression) and inflates reliability. `runavg_csv` is still built by build-datasets and
-# kept only as an optional robustness artifact; nothing in the analysis path reads it.
+# RUN policy -- TWO tracks, split by what the statistic is (supersedes the 2026-06-12
+# single-run-everywhere note):
+#   (a) DISTRIBUTIONAL statistics (reliability, levels, spread, and every violin/level
+#       figure: Fig 7 / 10 / 11, Table S7) read `singlerun_csv` = RUN 1 and must stay that
+#       way. Collapsing runs per household shrinks the household-to-household SD, which
+#       would FAKE the compression finding, and it inflates reliability.
+#   (b) PATH-COEFFICIENT statistics (pooled + by-group SEM betas: Fig 8 / 9, Tables S8 / S9)
+#       use the MEDIAN across the 10 runs (compute_structure_runs / compute_equity_runs).
+#       Each run is fitted independently and the median is taken per path, so within-run
+#       dispersion is preserved; the bracket reports the min-max across runs.
+# Row-wise RUN-AVERAGING is never used for either track. `runavg_csv` is still built by
+# build-datasets and kept only as an optional robustness artifact; no analysis path reads it.
 ARMS = {
     "think": {
         "checkpoint": _input("data/elicited/fiwg12bD3/llm_checkpoint_fiwg12bD3_itemwise.jsonl",

@@ -35,7 +35,7 @@ from floodllm import paths
 from floodllm.datasets import build_survey_dataset
 from floodllm.analysis.stats_providers import (
     CONS, FI, ARMS,
-    compute_levels_spread, compute_equity, compute_structure_runs,
+    compute_levels_spread, compute_equity, compute_structure_runs, compute_equity_runs,
 )
 from floodllm.figures import style as F
 from floodllm.figures._labels import annotate_scatter, marker_halo
@@ -237,7 +237,8 @@ def fig_structure_bygroup():
     path-coefficient concordance, Human beta (x) vs LLM beta (y), one row per model. MG (n~148) is
     power-limited: non-estimable paths are dropped (blank) and the MG structure is read with that
     caveat, not as a robust tested between-group structural claim (between-group chi-square stays moot).
-    Same visual grammar as Fig 8 (shape = predictor, colour = appraisal outcome, fill = sig pattern)."""
+    Same visual grammar as Fig 8 (shape = predictor, colour = appraisal outcome, fill = sig pattern).
+    LLM betas are the MEDIAN across the 10 runs, matching Fig 8 and Table S9."""
     lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
 
     def panel(ax, rows, title):
@@ -264,7 +265,12 @@ def fig_structure_bygroup():
         annotate_scatter(ax, items, marker_ms=MS, fontsize=FS_STRUCT_BG["annot"])
         return shapes
 
-    eqg = compute_equity(GEMMA, "fe"); eqs = compute_equity(SONNET, "fe")
+    # median across the 10 runs -- same estimator as the pooled Fig 8 (compute_structure_runs) and
+    # as Table S9, which reports these very betas. (Was compute_equity = run 1, which made this
+    # figure contradict Table S9 on 3 paths' significance verdict.) Path betas are per-run scalars,
+    # so a median across independently fitted runs does NOT shrink within-run dispersion -- unlike
+    # the LEVELS figures (Fig 7/10/11), which must stay single-run or they would fake compression.
+    eqg = compute_equity_runs(GEMMA, "fe"); eqs = compute_equity_runs(SONNET, "fe")
 
     def st(eq, grp):
         return eq[(eq.section == "structure") & (eq.group == grp)]
