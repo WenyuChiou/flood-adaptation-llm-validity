@@ -44,6 +44,25 @@ ACTION_ITEMS = {
                                 "(e.g., through a buyout or relocation program).",
 }
 
+# ── SURVEY-FAITHFUL INSURANCE ITEM ───────────────────────────
+# The five ACTION_ITEMS above are intention statements written for the elicitation; they are NOT
+# the wording the surveyed households saw. The FI outcome on the human side is questionnaire
+# Question 24 -> data column Q27 (INSURANCE_SURVEY_COL): a vignette answered on an agreement
+# scale, presented on its own rather than alongside four other actions. Asking the model the
+# intention statement instead leaves the outcome variable measured differently on the two sides.
+#
+# The verbatim survey item is defined here so an elicitation can put the SAME question to the
+# model (prompts.build_insurance_prompt). ACTION_ITEMS is deliberately left untouched: it is what
+# produced the currently committed FI data, and changing it in place would make the frozen arm
+# irreproducible. Switching the analysis to this item requires a re-elicitation.
+INSURANCE_SURVEY_ITEM = (
+    "Imagine that the probability of a flood destroying your house and property is 1% next year. "
+    "The governments and private insurance companies provide flood insurance to cover your "
+    "economic loss in floods. Would you prefer to purchase flood insurance?"
+)
+INSURANCE_SURVEY_SCALE = ("1 = Strongly Disagree, 2 = Disagree, 3 = Neutral, "
+                          "4 = Agree, 5 = Strongly Agree")
+
 # ── GROUPING ─────────────────────────────────────────────────
 # Confirmed from the data: the column `Indicators_Satisfied` is exactly
 # 148 ones / 789 zeros -> MG n=148 / NMG n=789 (total 937) in this pipeline.

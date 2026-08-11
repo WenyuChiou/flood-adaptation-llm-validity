@@ -137,6 +137,60 @@ def build_measurement_prompt(persona_prompt, items, variant="itemwise", construc
 # we already gave the agent added noise without adding signal.
 
 
+def build_fi_prompt(persona_prompt, variant):
+    """Dispatch the flood-insurance (FI) elicitation to one of two deliberate designs.
+
+      'action_list'  build_action_prompt   -- FI is the insurance rating inside a five-action
+                                              willingness list. THIS PRODUCED THE COMMITTED FI DATA;
+                                              use it to reproduce the existing checkpoints.
+      'survey_item'  build_insurance_prompt -- FI is the survey's own question (questionnaire Q24 ->
+                                              data column config.INSURANCE_SURVEY_COL), verbatim, on
+                                              the agreement scale the surveyed households used, asked
+                                              on its own.
+
+    The two differ in wording, response scale and whether the item is presented alongside
+    alternatives, so they are not interchangeable: swapping them changes what FI measures and
+    requires a re-elicitation. Both are kept so the contrast can be run as an experiment -- the
+    gap between them is exactly the part of the human-vs-generated FI difference that is
+    attributable to the instrument rather than to the model.
+
+    `variant` is REQUIRED on purpose. A default here would let a re-run silently produce data under
+    the other design and quietly break comparability with the committed checkpoints."""
+    try:
+        return {"action_list": build_action_prompt,
+                "survey_item": build_insurance_prompt}[variant](persona_prompt)
+    except KeyError:
+        raise ValueError(
+            f"unknown FI prompt variant {variant!r}; expected 'action_list' (the committed data) "
+            "or 'survey_item' (the survey's own question)") from None
+
+
+def build_insurance_prompt(persona_prompt):
+    """Flood-insurance prompt that puts the SURVEY's own question to the model.
+
+    build_action_prompt (below) asks an intention statement on a willingness scale, alongside four
+    other actions -- that is what produced the committed FI data. The surveyed households instead
+    answered questionnaire Question 24 (data column config.INSURANCE_SURVEY_COL): a vignette,
+    phrased as a preference, on an agreement scale, presented on its own. This builder reproduces
+    that item so the outcome variable can be measured the same way on both sides.
+
+    NOT wired into the elicitation path: switching to it changes what FI means and therefore needs
+    a re-elicitation, not a code swap. build_action_prompt is left as the default so the existing
+    checkpoints stay reproducible."""
+    return f"""
+{persona_prompt}
+
+---
+
+{config.INSURANCE_SURVEY_ITEM}
+
+Scale: {config.INSURANCE_SURVEY_SCALE}
+
+Reply with ONLY one integer from 1 to 5. Output nothing else.
+
+""".strip()
+
+
 def build_action_prompt(persona_prompt, include_reasons=False):
     """Action-willingness prompt. Comma-separated integer contract, same
     rationale as build_measurement_prompt. `include_reasons` ignored."""

@@ -146,7 +146,7 @@ def _agreement_note(hdr, rows):
 # ----------------------------------------------------------------------------- prompt examples
 def _prompts():
     from floodllm.personas import load_survey, build_profile
-    from floodllm.prompts import build_persona_prompt, build_measurement_prompt, build_action_prompt
+    from floodllm.prompts import build_persona_prompt, build_measurement_prompt, build_insurance_prompt
     from floodllm import config as C
     raw = load_survey().reset_index(drop=True)
     row = raw[raw["_group"] == "MG"].iloc[0]
@@ -154,7 +154,9 @@ def _prompts():
     persona = build_persona_prompt(prof)
     items = [(c, C.ITEM_TEXT[c]) for c in C.CONSTRUCT_ITEMS["TP"]]
     meas = build_measurement_prompt(persona, items, variant="itemwise_nothink", construct="TP")
-    act = build_action_prompt(persona)
+    # FI is elicited with the survey's own question (questionnaire Q24 -> data column Q27), so the
+    # outcome variable is worded and scaled identically on the human and the generated side.
+    act = build_insurance_prompt(persona)
     return persona, meas[len(persona):].strip().lstrip("-").strip(), act[len(persona):].strip().lstrip("-").strip()
 
 
@@ -172,10 +174,10 @@ def build():
     r.bold = True; r.font.size = Pt(12)
     intro = doc.add_paragraph()
     intro.add_run(
-        "Table S2 replaces the corresponding table in the submitted supplement. Table S6 gives "
-        "the prompts exactly as issued to the models, so the design figure no longer has to carry "
-        "the prompt text. Tables S18-S21 report every result across all ten generation runs. All "
-        "table numbers are provisional."
+        "Table S2 replaces the corresponding table in the submitted supplement. Table S6 gives the "
+        "persona, measurement and flood-insurance prompts in full, so the design figure no longer "
+        "has to carry the prompt text. Tables S18-S21 report every result across all ten "
+        "generation runs. All table numbers are provisional."
     ).font.size = Pt(9)
 
     # ---- S2 replacement: corrected sample characteristics -------------------------------------
@@ -208,15 +210,22 @@ def build():
              "Example persona and measurement prompts used for LLM response generation.")
     _table(doc, ["Prompt type", "Example"],
            [["Persona prompt", persona],
-            ["Measurement prompt — example: Threat Perception", meas]],
+            ["Measurement prompt — example: Threat Perception", meas],
+            ["Flood-insurance prompt", act]],
            widths=[1.7, 4.8], left_align_cols=(0, 1), mono_cols=(1,), wrap_cols=(1,))
     _notes(doc,
-           "The same persona prompt was used for all six prompts issued to a household. Five were "
-           "measurement prompts, each carrying one question group (SC, PA, TP, CP or SP); the "
-           "sixth asked the household to rate five adaptation actions, and flood insurance "
-           "willingness (FI) is the rating given to the insurance action. Only survey questions "
-           "retained after the human CFA were included. The household shown is one profile; every "
-           "household received the same wording with its own attribute values.")
+           "The same persona prompt precedes every question prompt issued to a household. Five are "
+           "measurement prompts, each carrying one question group (SC, PA, TP, CP or SP) and "
+           "following the format shown in the second row; only survey questions retained after the "
+           "human CFA were included. The sixth, shown in the third row, elicits flood insurance "
+           "willingness (FI) and has a different format because it puts the survey's own insurance "
+           "question to the model verbatim, on the same agreement scale the surveyed households "
+           "used, so that the outcome variable is measured identically on both sides. The "
+           "flood-insurance values reported in this study were collected before this item was "
+           "adopted, using a prompt that instead rated five adaptation actions together on a "
+           "willingness scale, and are being re-collected with the item shown here. The household "
+           "shown is one profile; every household received the same wording with its own attribute "
+           "values.")
 
     doc.add_page_break()
 
