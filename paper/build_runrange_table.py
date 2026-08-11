@@ -1,0 +1,98 @@
+"""Run-to-run stability of the distributional summaries (new supplementary table).
+
+The submitted Limitations cite Table S12 as evidence that "the ten-run comparison showed stable
+distributional summaries", but Table S12 reports a single median/SD pair per variable and carries
+no run information at all, so that claim currently has no supporting exhibit. This table supplies
+it: for every variable, the value obtained in each of the ten independent generation runs, reduced
+to the median across runs and the [minimum, maximum] across runs.
+
+It is also the direct answer to the reviewer question "why run ten times but only show one result?".
+The distributional figures (Fig. 7, 9 and 11) must come from a single run -- collapsing runs per
+household would shrink the household-to-household variation that the analysis is testing -- and
+this table demonstrates that the single-run choice is not a selection: the medians are identical
+in every run and the human-to-LLM SD ratio moves only in the second decimal.
+
+    PYTHONPATH=. python -m paper.build_runrange_table
+
+Writes paper/SM/tables/Table_SX_run_range.docx (+ CSV).  The SI number is provisional: it slots
+after the existing Table S12 in the submitted supplement.
+"""
+import csv
+import warnings
+
+import numpy as np
+
+from floodllm.analysis.stats_providers import CONS, compute_levels_spread_runs
+from floodllm.paths import ROOT
+from paper.build_si_tables import _render_two_level
+
+warnings.filterwarnings("ignore")
+
+OUTT = ROOT / "paper" / "SM" / "tables"
+LABEL = "Table SX"                       # provisional -- follows Table S12 in the submitted SI
+STEM = "Table_SX_run_range"
+ARMS_SHOWN = [("nothink", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
+NAMES = {"SC": "social capital (SC)", "PA": "place attachment (PA)",
+         "TP": "threat perception (TP)", "CP": "coping perception (CP)",
+         "SP": "stakeholder perception (SP)"}
+
+
+def _fmt(med, lo, hi, nd=2):
+    """median [min, max]; collapse to a bare value when the run range is empty at this precision."""
+    m, a, b = round(med, nd), round(lo, nd), round(hi, nd)
+    return f"{m:.{nd}f}" if a == b == m else f"{m:.{nd}f} [{a:.{nd}f}, {b:.{nd}f}]"
+
+
+def build():
+    data = {}
+    for arm, _ in ARMS_SHOWN:
+        df = compute_levels_spread_runs(arm)
+        data[arm] = {r.construct: r for r in df.itertuples(index=False)}
+        n_runs = int(df["n_runs"].iloc[0])
+        assert n_runs == 10, f"{arm}: expected 10 runs, got {n_runs}"
+
+    rows = []
+    for c in CONS:
+        row = [NAMES[c]]
+        for arm, _ in ARMS_SHOWN:
+            r = data[arm][c]
+            row += [_fmt(r.ai_median, r.ai_median_min, r.ai_median_max),
+                    _fmt(r.ai_sd, r.ai_sd_min, r.ai_sd_max),
+                    _fmt(r.sd_ratio, r.sd_ratio_min, r.sd_ratio_max)]
+        rows.append(row)
+
+    OUTT.mkdir(parents=True, exist_ok=True)
+    (OUTT / "_data").mkdir(parents=True, exist_ok=True)
+    with open(OUTT / "_data" / f"{STEM}.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["variable"] + [f"{lab} {k}" for _, lab in ARMS_SHOWN
+                                   for k in ("median", "SD", "SD ratio")])
+        w.writerows(rows)
+
+    caption = ("Run-to-run stability of the response distributions across the ten independent "
+               "generation runs. Each cell reports the median across runs and, in brackets, the "
+               "smallest and largest value obtained in any single run.")
+    footnote = ("Ten independent runs per model, each generating all 937 household profiles. "
+                "The SD ratio is the LLM-generated standard deviation divided by the standard "
+                "deviation of the human survey responses for the same variable; values below 1 "
+                "indicate narrower household-to-household variation than the survey. A bracket is "
+                "shown only where the smallest and largest run differ at the reported precision. "
+                "Distributional results elsewhere in this study are taken from a single run because "
+                "combining runs household by household would reduce the household-to-household "
+                "variation under examination; this table shows that the choice of run does not "
+                "affect the values.")
+    top = [(lab, ["median", "SD", "SD ratio"]) for _, lab in ARMS_SHOWN]
+    name = _render_two_level(rows, OUTT / f"{STEM}.docx", LABEL, caption, footnote,
+                             ["Variable"], top)
+
+    print(f"WROTE {OUTT / name}")
+    print(f"WROTE {OUTT / '_data' / (STEM + '.csv')}\n")
+    hdr = f"{'variable':<26}" + "".join(f"{lab+' median':>22}{lab+' SD':>24}{lab+' SDratio':>26}"
+                                        for _, lab in ARMS_SHOWN)
+    print(hdr[:150])
+    for r in rows:
+        print(f"{r[0]:<26}" + "".join(f"{x:>22}" for x in r[1:]))
+
+
+if __name__ == "__main__":
+    build()

@@ -1,0 +1,89 @@
+"""Supplementary table: per-path verdict agreement across all ten generation runs.
+
+The reviewer asked whether a result shown from one generation survives the other nine. For the
+distributions that is answered by the run-range table; for the decision-making pathways it is
+answered here. Every run is fitted on its own and each path is classified against the fixed human
+baseline with the same sign-and-existence rule used by the result tables
+(floodllm.tables.equity._wg_verdict), so a path that behaves the same way in all ten runs can be
+told apart from one that does not.
+
+    PYTHONPATH=. python -m paper.build_verdict_stability_table
+
+Writes paper/SM/tables/Table_SW_verdict_stability.docx (+ CSV). SI number provisional.
+"""
+import csv
+import warnings
+
+from floodllm.analysis.run_stability import compute_verdict_stability_runs
+from floodllm.paths import ROOT
+from paper.build_si_tables import _render_two_level
+
+warnings.filterwarnings("ignore")
+
+OUTT = ROOT / "paper" / "SM" / "tables"
+STEM = "Table_SW_verdict_stability"
+LABEL = "Table SW"
+ARMS_SHOWN = [("nothink", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
+# plain-language rendering of the internal verdict vocabulary
+WORD = {"match": "same direction", "reversal": "opposite direction",
+        "manufacture": "present only in LLM", "erasure": "absent in LLM",
+        "direction-ok": "same direction (weak)", "—": "absent in both", "n/a": "not estimable"}
+
+
+def build():
+    res = {}
+    for arm, lab in ARMS_SHOWN:
+        print(f"  computing {lab} ...", flush=True)
+        res[arm] = compute_verdict_stability_runs(arm)
+
+    rows, unstable = [], []
+    base = res[ARMS_SHOWN[0][0]]
+    for i in range(len(base)):
+        r0 = base.iloc[i]
+        row = [f"P{int(r0.path_num)}", r0.path, f"{r0.human_beta:+.3f}"]
+        for arm, lab in ARMS_SHOWN:
+            r = res[arm].iloc[i]
+            row += [WORD.get(r.verdict, r.verdict), f"{int(r.k_dominant)}/{int(r.n_runs)}"]
+            if not r.unanimous:
+                unstable.append(f"P{int(r.path_num)} ({r.path}) for {lab}: {r.tally}")
+        rows.append(row)
+
+    (OUTT / "_data").mkdir(parents=True, exist_ok=True)
+    with open(OUTT / "_data" / f"{STEM}.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["Path", "Relationship", "Human beta"] +
+                   [f"{lab} {k}" for _, lab in ARMS_SHOWN for k in ("comparison", "runs agreeing")])
+        w.writerows(rows)
+
+    n_runs = int(base["n_runs"].iloc[0])
+    caption = (f"Agreement of the pathway comparisons across all {n_runs} independent generation "
+               f"runs. For each of the twelve paths the table reports how the LLM-generated result "
+               f"compared with the human survey result, and in how many of the {n_runs} runs that "
+               f"same comparison was obtained.")
+    note = ("Each run was fitted separately on its own 937 households and compared with the human "
+            "estimate, which is fixed. Comparisons use direction and statistical significance only, "
+            "not magnitude: same direction = both significant with the same sign; opposite "
+            "direction = both significant with opposite signs; present only in LLM = the human "
+            "estimate is near zero and not significant while the LLM estimate is significant; "
+            "absent in LLM = the human estimate is significant while the LLM estimate is not; "
+            "absent in both = neither is significant.")
+    if unstable:
+        note += (" Not unanimous: " + "; ".join(unstable) +
+                 ". Paths that do not agree across all runs are not interpreted as established.")
+    name = _render_two_level(
+        rows, OUTT / f"{STEM}.docx", LABEL, caption, note,
+        ["Path", "Relationship", "Human β"],
+        [(lab, ["comparison", f"runs agreeing"]) for _, lab in ARMS_SHOWN])
+
+    print(f"\nWROTE {OUTT / name}")
+    print(f"WROTE {OUTT / '_data' / (STEM + '.csv')}")
+    tot = sum(int(res[a].unanimous.sum()) for a, _ in ARMS_SHOWN)
+    print(f"\nunanimous across all {n_runs} runs: {tot} of {len(base)*len(ARMS_SHOWN)} path-model cells")
+    if unstable:
+        print("NOT unanimous:")
+        for u in unstable:
+            print("   " + u)
+
+
+if __name__ == "__main__":
+    build()
