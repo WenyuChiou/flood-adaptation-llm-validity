@@ -289,8 +289,22 @@ def build_survey_dataset(path=config.SURVEY_CSV, grouping="mgnmg"):
     return out.dropna(subset=cols + ["FE", INSURANCE]).reset_index(drop=True)
 
 def load_llm_dataset(path):
-    """LLM SEM dataset; map the action_insurance intention to INS."""
+    """LLM SEM dataset; map the elicited insurance intention to INS.
+
+    Two column names carry that outcome across arms (config.INSURANCE_LLM_COLS): the committed arms
+    wrote action_insurance, the survey-faithful arm writes action_fi. Without this the newer frame
+    reaches the SEM with no INS at all, and fit_sem answers by returning an EMPTY DataFrame rather
+    than raising -- which downstream renders as all-paths-"n/a", indistinguishable from a genuine
+    non-identified fit."""
     df = pd.read_csv(path)
-    if INSURANCE not in df.columns and config.INSURANCE_LLM_COL in df.columns:
-        df[INSURANCE] = df[config.INSURANCE_LLM_COL]
+    if INSURANCE not in df.columns:
+        for col in config.INSURANCE_LLM_COLS:
+            # Presence is not enough: an all-NaN column of the preferred name would win the
+            # precedence and discard a populated one further down the list, and the rows would then
+            # be dropped by the fit's dropna rather than by an honest "no outcome column" -- which
+            # is the same indistinguishable-from-non-identified end state this mapping exists to
+            # prevent. Require at least one real value before accepting a name.
+            if col in df.columns and df[col].notna().any():
+                df[INSURANCE] = df[col]
+                break
     return df

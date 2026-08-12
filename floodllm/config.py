@@ -201,6 +201,12 @@ FE_FREQUENCY_COL = "Q17"         # survey Q14 -> FLOOD_FREQUENCY_LABELS
 # action_insurance intention. Both rendered as an observed variable "INS".
 INSURANCE_SURVEY_COL = "Q27"
 INSURANCE_LLM_COL    = "action_insurance"
+# The same outcome carries two column names across arms: the committed arms elicited it inside the
+# five-action willingness block ("action_insurance"), while the survey-faithful arm asks the
+# questionnaire's own insurance item and writes "action_fi". Resolved in this order, so an arm
+# carrying both keeps the committed meaning. Note only FI is a STRUCTURAL outcome -- HE/BP/RL are
+# collected for the distribution comparison and never enter the SEM.
+INSURANCE_LLM_COLS   = (INSURANCE_LLM_COL, "action_fi")
 
 # NOTE: the enrichment / permission ablation arms (Q18-Q20 columns) were removed
 # 2026-06-11 — the paper uses only the answer-blind baseline persona. The earlier
