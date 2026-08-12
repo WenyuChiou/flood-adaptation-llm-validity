@@ -25,7 +25,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
-from semopy import Model
+
+# semopy is imported INSIDE the fitting function, not here. Importing it at module level makes this
+# module unimportable at pytest COLLECTION time without breaking pytest's output capture for the
+# whole session (observed 2026-08-12: adding one test module that imported this file turned 145
+# passing tests into "1 failed, 134 passed, 23 errors", every error a
+# "ValueError: I/O operation on closed file" in an unrelated test). stats_providers.py and
+# reliability.py already defer it for the same reason; this module was the exception.
 
 warnings.filterwarnings("ignore")
 
@@ -55,6 +61,8 @@ class PurifyResult:
 
 def _std_loadings(df, items_by_con):
     """Fit the measurement model as specified and return {construct: {item: std loading}}."""
+    from semopy import Model
+
     desc = "\n".join(f"{c} =~ {' + '.join(v)}" for c, v in items_by_con.items() if len(v) >= 2)
     cols = [i for v in items_by_con.values() for i in v]
     sub = df[cols].apply(pd.to_numeric, errors="coerce").dropna()

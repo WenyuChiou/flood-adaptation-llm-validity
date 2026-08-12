@@ -125,12 +125,24 @@ def prepare_sem_dataset(aggregated, items_by_con=None):
     return df
 
 
-def extract_single_run(arm, run_id=1):
+def single_run_frame(arm, run_id=1):
+    """The single-run frame for an arm, IN MEMORY -- same rows extract_single_run would write.
+
+    Exists so a caller that only wants to read a run (per-run purification, per-run fits) does not
+    have to write into the arm's output directory to get it. That matters while an arm is still
+    being elicited: the writing form has to back up and restore the design-locked run-1 CSV, and
+    doing that against a directory a live run is appending to is a needless hazard."""
+    return extract_single_run(arm, run_id=run_id, write=False)
+
+
+def extract_single_run(arm, run_id=1, write=True):
     """Build the design-lock single-run itemwise CSV for an arm.
 
     This is the packaged version of ``src/build_singlerun_itemwise.py``. It is
     a pure function of the frozen checkpoint plus ``run_id`` and writes the
     arm's configured ``singlerun_csv``.
+
+    ``write=False`` returns the frame without touching disk (see single_run_frame).
     """
     full_instrument = False
     if arm in ARMS:
@@ -237,6 +249,9 @@ def extract_single_run(arm, run_id=1):
     )
     df = pd.DataFrame(rows)
     df = df[[col for col in ordered if col in df.columns]]
+
+    if not write:
+        return df
 
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
