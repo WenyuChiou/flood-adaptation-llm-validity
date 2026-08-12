@@ -63,6 +63,88 @@ INSURANCE_SURVEY_ITEM = (
 INSURANCE_SURVEY_SCALE = ("1 = Strongly Disagree, 2 = Disagree, 3 = Neutral, "
                           "4 = Agree, 5 = Strongly Agree")
 
+# ── FULL-INSTRUMENT ARM: item sets and the adaptation battery ─────────────
+# Used only by the per-source-CFA design (analysis/DESIGN_PER_SOURCE_CFA.md). CONSTRUCT_ITEMS above
+# is the human-CFA-purified 24 and stays as the record of what produced the committed data.
+#
+# The full instrument is 37 Likert items; the human CFA kept 24 at the stated threshold (loading
+# >= 0.40, Methods 3.3). Putting only those 24 to the model imposes the human factor structure by
+# construction, so a poor generated-side CFA cannot be attributed. Every one of the 37 already has
+# wording in ITEM_TEXT.
+CONSTRUCT_ITEMS_FULL = {
+    "SC": [f"Q21_{i}" for i in range(1, 7)],                    # social capital          (6)
+    "PA": [f"Q21_{i}" for i in range(7, 16)],                   # place attachment        (9)
+    "TP": [f"Q22_{i}" for i in range(1, 12)],                   # threat perception       (11)
+    "CP": ["Q24_1", "Q24_2", "Q25_1", "Q25_2",                  # coping perception       (8)
+           "Q25_4", "Q25_5", "Q25_7", "Q25_8"],
+    "SP": ["Q25_3", "Q25_6", "Q25_9"],                          # stakeholder perception  (3)
+}
+
+# The adaptation section BRANCHES on tenure and the branch is three-way. Verified row by row against
+# the human data with zero exceptions: HE and BP were answered by exactly the 557 homeowners, RL by
+# exactly the 354 renters, FI by all 937, and the 26 "resident" households got FI only. Written as
+# "if homeowner ... else ...", those 26 land in the renter branch and are asked a question their
+# human counterparts never saw. Keyed on TENURE_COLUMN (Q5): 1 renter, 2/3 homeowner, 4 resident.
+#
+# Wording is verbatim from the questionnaire (sem_paper_base/SCS_SM_Clean.docx, "Flood Adaptation
+# Action"); the "(Homeowners only)" / "(Tenants only)" routing markers are stripped because routing
+# is enforced by not issuing the prompt at all. All four use the same 5-point agreement scale.
+# Tenure coding is already defined once, further down (TENURE_COLUMN / TENURE_RENTER_VALUES /
+# TENURE_OWNER_VALUES). Reuse it rather than restating it: two independent copies of the same survey
+# coding in one file is how they end up disagreeing. Only the "resident" code (4) is new here --
+# the older block never needed it because it maps to a two-way OWNER/RENTER split.
+TENURE_RESIDENT_VALUES = (4,)
+
+ADAPTATION_ITEMS = {
+    "FI": (
+        "Imagine that the probability of a flood destroying your house and property is 1% next year. "
+        "The governments and private insurance companies provide flood insurance to cover your "
+        "economic loss in floods. Would you prefer to purchase flood insurance?"),
+    "HE": (
+        "Imagine that the probability of a flood that will seriously damage your house is 1% next "
+        "year. Your house is located in the flood-prone area. Would you choose to elevate your "
+        "house?"),
+    "BP": (
+        "Imagine that the probability of a flood causing extensive property loss is 1% next year. "
+        "The governments offer a buyout program to purchase properties (including houses and lands) "
+        "in flood-prone areas. Would you agree to participate in a buyout program?"),
+    "RL": (
+        "Imagine that the probability of a flood causing large property loss is 1% next year in your "
+        "current area. The government is offering a relocation plan for tenants, which includes "
+        "assistance for relocation covering increased rent for up to two years after relocation. "
+        "Would you agree to accept a relocation plan to avoid potential flood losses?"),
+}
+# survey column each generated item is compared against
+ADAPTATION_SURVEY_COL = {"FI": "Q27", "HE": "Q29", "BP": "Q31", "RL": "Q33"}
+# who is eligible: "all", "homeowner", or "renter"
+ADAPTATION_ELIGIBILITY = {"FI": "all", "HE": "homeowner", "BP": "homeowner", "RL": "renter"}
+
+
+def tenure_of(row):
+    """'homeowner' | 'renter' | 'resident' for one survey row, or None if Q5 is unusable.
+
+    Explicitly three-way. Returning None rather than defaulting keeps an unexpected code from being
+    silently routed into a branch."""
+    try:
+        v = int(float(row[TENURE_COLUMN]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if v in TENURE_OWNER_VALUES:
+        return "homeowner"
+    if v in TENURE_RENTER_VALUES:
+        return "renter"
+    if v in TENURE_RESIDENT_VALUES:
+        return "resident"
+    return None
+
+
+def adaptation_items_for(tenure):
+    """Adaptation items to issue to a household of this tenure, in questionnaire order."""
+    if tenure is None:
+        raise ValueError("unusable tenure: refusing to guess an adaptation branch")
+    return [k for k, elig in ADAPTATION_ELIGIBILITY.items()
+            if elig == "all" or elig == tenure]
+
 # ── GROUPING ─────────────────────────────────────────────────
 # Confirmed from the data: the column `Indicators_Satisfied` is exactly
 # 148 ones / 789 zeros -> MG n=148 / NMG n=789 (total 937) in this pipeline.

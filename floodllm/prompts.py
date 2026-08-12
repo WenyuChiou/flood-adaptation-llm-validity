@@ -93,6 +93,12 @@ def build_measurement_prompt(persona_prompt, items, variant="itemwise", construc
     """
     n = len(items)
     v = variant or "itemwise"
+    # Scale rendering. The committed arms label only the two endpoints; the surveyed households saw
+    # all five points as the matrix column headers, so the full-instrument arm spells them out to
+    # match what a respondent actually read. Endpoint-only stays the DEFAULT so the frozen arms
+    # reproduce byte-for-byte -- opt in with a variant containing "fullscale".
+    scale = (f"<integer 1-5; {config.INSURANCE_SURVEY_SCALE}>" if "fullscale" in v
+             else "<integer 1-5; 1=Strongly Disagree, 5=Strongly Agree>")
     if "itemwise" in v:
         gloss = config.DOMAIN_GLOSS.get(construct, "its situation")
         lines = "".join(f'\n{i}) "{t}"' for i, (_c, t) in enumerate(items, start=1))
@@ -110,7 +116,7 @@ def build_measurement_prompt(persona_prompt, items, variant="itemwise", construc
                 f"Answer AS this household, using your household's specific situation to inform "
                 f"your answers. For EACH statement, give your rating.\n\n"
                 f"Output ONE line per statement, EXACTLY this:\n"
-                f"ITEM <number> | score: <integer 1-5; 1=Strongly Disagree, 5=Strongly Agree>\n\n"
+                f"ITEM <number> | score: {scale}\n\n"
                 f"Statements:{lines}\n\n"
                 f"Output exactly {n} lines (ITEM 1 .. ITEM {n}) in order. Nothing else."
             ).strip()
@@ -123,7 +129,7 @@ def build_measurement_prompt(persona_prompt, items, variant="itemwise", construc
             f"NOT merely list your circumstances -- explain the inference. Then give your rating.\n\n"
             f"Output ONE line per statement, EXACTLY this (use no '|' character and do NOT write the word 'score' inside your reasoning):\n"
             f"ITEM <number> | think: <your one-sentence first-person reasoning> | score: "
-            f"<integer 1-5; 1=Strongly Disagree, 5=Strongly Agree>\n\n"
+            f"{scale}\n\n"
             f"Statements:{lines}\n\n"
             f"Output exactly {n} lines (ITEM 1 .. ITEM {n}) in order. Nothing else."
         ).strip()
@@ -135,6 +141,77 @@ def build_measurement_prompt(persona_prompt, items, variant="itemwise", construc
 # carried straight into the SEM (profile.fe_value); it is NOT elicited from the
 # agent. The old build_flood_experience_prompt was removed — re-eliciting a fact
 # we already gave the agent added noise without adding signal.
+
+
+def build_adaptation_prompt(persona_prompt, item):
+    """One adaptation question, verbatim from the survey, on the survey's agreement scale.
+
+    `item` is a key of config.ADAPTATION_ITEMS ('FI', 'HE', 'BP', 'RL'). Which items a household is
+    asked is decided by tenure BEFORE this is called (config.adaptation_items_for) -- this builder
+    deliberately does no routing, so a caller cannot accidentally obtain a prompt for an item the
+    household was never eligible for.
+
+    Single integer out, matching a single-item survey question. Contrast build_action_prompt, which
+    asks five invented intention statements at once on a willingness scale; that is what produced the
+    committed data and is kept for reproduction and for the instrument-parity contrast."""
+    try:
+        question = config.ADAPTATION_ITEMS[item]
+    except KeyError:
+        raise ValueError(
+            f"unknown adaptation item {item!r}; expected one of "
+            f"{sorted(config.ADAPTATION_ITEMS)}") from None
+    return f"""
+{persona_prompt}
+
+---
+
+{question}
+
+Scale: {config.INSURANCE_SURVEY_SCALE}
+
+Reply with ONLY one integer from 1 to 5. Output nothing else.
+
+""".strip()
+
+
+def parse_adaptation_response(text):
+    """Pull the single 1-5 rating out of an adaptation reply; None if it cannot be read UNAMBIGUOUSLY.
+
+    Deliberately strict. Every adaptation vignette contains the phrase "the probability ... is 1%
+    next year", so a reply that echoes any part of the question carries a stray "1". A permissive
+    first-digit search returns that 1 as the household's rating -- and because the echo is caused by
+    the prompt wording rather than by sampling noise, every retry reproduces it, so the caller's
+    retry loop never trips and parse_success stays True while the stored value is wrong. Silent
+    wrong data is far worse here than missing data: the caller retries and then flags the record.
+
+    Order of attempts, each unambiguous on its own terms:
+      1. the reply IS the number (what the prompt asks for)
+      2. an explicit key -- "score: 4" -- matching the itemwise contract used elsewhere
+      3. exactly one standalone 1-5 left after percentages are removed
+    Anything else returns None."""
+    import re
+    if not text:
+        return None
+    s = str(text).strip()
+
+    if re.fullmatch(r"[1-5]", s):                                  # 1. compliant reply
+        return int(s)
+
+    m = re.search(r"(?:score|rating|answer)\s*[:=]\s*([1-5])(?!\d)", s, re.I)
+    if m:                                                          # 2. keyed reply
+        return int(m.group(1))
+
+    # 3. Drop percentages ("1%", "1 %") so the vignette's own number cannot be mistaken for a
+    #    rating, then read every remaining integer. Any integer outside 1-5 means the reply is not
+    #    a clean rating ("10", "1995", "12 out of 5"), and more than one distinct in-range integer
+    #    is genuinely ambiguous ("between 2 and 4"). Both return None so the caller retries and,
+    #    failing that, flags the record rather than storing a guess.
+    cleaned = re.sub(r"\d+(?:\.\d+)?\s*%", " ", s)
+    ints = [int(x) for x in re.findall(r"\d+", cleaned)]
+    if not ints or any(v < 1 or v > 5 for v in ints):
+        return None
+    distinct = set(ints)
+    return ints[0] if len(distinct) == 1 else None
 
 
 def build_fi_prompt(persona_prompt, variant):

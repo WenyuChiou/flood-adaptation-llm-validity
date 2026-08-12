@@ -34,9 +34,25 @@ class AgentResponse:
 def call_llm(backend, prompt):
     return backend.complete(prompt)
 
-def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="itemwise"):
+def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="itemwise",
+                   items_by_con=None, adaptation_items=None):
+    """One household, one run.
+
+    Defaults reproduce the committed arms exactly: the human-purified 24-item set and the
+    five-action willingness prompt. The full-instrument arm passes the two optional arguments:
+
+      items_by_con     config.CONSTRUCT_ITEMS_FULL -- all 37 items, so the model is not handed the
+                       human's surviving items and its factor structure can be estimated from its
+                       own responses.
+      adaptation_items result of config.adaptation_items_for(tenure) -- the survey's own adaptation
+                       questions for THIS household's tenure branch, replacing the five-action
+                       prompt. Routing is decided by the caller; passing a list here is what makes
+                       a household's eligibility explicit in the call rather than inside a branch.
+
+    Both default to None, so no existing caller changes behaviour."""
     resp = AgentResponse(profile_id=profile.profile_id, run_id=run_id,
                          group=profile.group, fe_value=profile.fe_value)
+    items_by_con = items_by_con or config.CONSTRUCT_ITEMS
 
     # ── Stage 2: construct measurement ──────────────────────
     # FE is skipped — it is a factual antecedent (resp.fe_value), not elicited.
@@ -45,7 +61,7 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
         if construct == "FE":
             continue
 
-        columns = config.CONSTRUCT_ITEMS[construct]
+        columns = items_by_con[construct]
         items = [(c, config.ITEM_TEXT[c]) for c in columns]
         prompt = build_measurement_prompt(persona_prompt, items,
                                           variant=prompt_variant, construct=construct)
@@ -66,7 +82,32 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
             print(f"  [warn] parse failed: profile {profile.profile_id} "
                   f"run {run_id} construct {construct}")
 
-    # ── Stage 3: action elicitation ─────────────────────────
+    # ── Stage 3a: survey-faithful adaptation battery (full-instrument arm) ──
+    # One prompt per eligible item, worded as the questionnaire worded it, on the survey's agreement
+    # scale. Items the household was not eligible for are simply never issued, which is what keeps
+    # the generated side comparable to the human side household for household.
+    if adaptation_items is not None:
+        from floodllm.prompts import build_adaptation_prompt, parse_adaptation_response
+        for item in adaptation_items:
+            prompt = build_adaptation_prompt(persona_prompt, item)
+            retries, value = 0, None
+            while value is None and retries < config.MAX_RETRIES:
+                raw = call_llm(backend, prompt)
+                value = parse_adaptation_response(raw)
+                if value is None:
+                    retries += 1
+            resp.raw_output[f"ADAPT_{item}"] = raw
+            resp.retry_count += retries
+            if value is None:
+                resp.parse_success = False
+                print(f"  [warn] adaptation parse failed: profile {profile.profile_id} "
+                      f"run {run_id} item {item}")
+            else:
+                resp.action_ratings[item] = value
+                resp.action_reasons[item] = ""
+        return resp
+
+    # ── Stage 3: action elicitation (committed arms) ─────────
     action_prompt = build_action_prompt(persona_prompt, _want_reasons())
     actions = list(config.ACTIONS)
     retries, success = 0, False
