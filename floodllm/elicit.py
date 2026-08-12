@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -35,17 +36,80 @@ class AgentResponse:
                             # for. Aggregation needs it to tell "not asked" from "asked and lost":
                             # without it, a renter with no HE looks identical to a failed parse.
 
-def call_llm(backend, prompt, label=None):
-    """`label` names the prompt type (a construct, or an adaptation item) for the metering wrapper
-    in floodllm.runmeta, which is what lets the compute table attribute tokens to an 11-item block
+# Transport-level retry. A single transient server error used to abort the whole experiment: on
+# 2026-08-12 one Ollama HTTP 500, 96 households into a 10-run job, propagated out of run_experiment
+# and killed it. Nothing about that error was permanent -- the server was serving again seconds
+# later -- but a multi-day unattended run cannot depend on the server never hiccuping.
+#
+# This is deliberately NOT the same thing as the parse retries below. A parse retry means the model
+# answered and the answer was unusable; this means the call never completed. They are counted
+# separately so a run's record cannot confuse "the model kept giving me garbage" with "the server
+# was flaky", which call for different responses from whoever reads it.
+#
+# Where the count LANDS depends on the arm: the metered (full-instrument) arm carries it into
+# run_meta/ as coverage.transient_call_failures, but the committed arms run with meta=None and no
+# metadata writer, so for them the retry lines below are stdout only. Do not read the absence of a
+# recorded count for those arms as an absence of retries.
+LLM_CALL_ATTEMPTS = 10
+LLM_BACKOFF_S = (2, 4, 8, 16, 30, 60, 60, 60, 60)   # ~5 min of patience: survives a server restart
+
+
+def _is_retryable(err):
+    """Whether an LLMCallError is worth waiting on.
+
+    LLMCallError is a catch-all: the backends raise it for a dropped socket and for a rejected API
+    key alike. Retrying the second kind just burns five minutes to reach the same answer, and worse,
+    buries the real message (a bad key, a malformed request) under a wall of retry lines. A status
+    code in the 4xx range means the server understood us and said no -- except 408 (timeout) and 429
+    (rate limit), which are explicitly "try again". No status at all means the call never reached a
+    server, which is the transient case this retry exists for."""
+    cause = err.__cause__
+    code = getattr(cause, "code", None) or getattr(cause, "status_code", None)
+    if code is None:
+        return True
+    if code in (408, 429):
+        return True
+    return not 400 <= code < 500
+
+
+def call_llm(backend, prompt, label=None, attempts=None):
+    """One completion, retried through transient transport failures.
+
+    `label` names the prompt type (a construct, or an adaptation item) for the metering wrapper in
+    floodllm.runmeta, which is what lets the compute table attribute tokens to an 11-item block
     rather than reporting one undifferentiated total. Plain backends never read the attribute, so
-    the committed arms are unaffected."""
+    the committed arms are unaffected.
+
+    `attempts` overrides the retry budget; --probe passes 1, since a sanity check that spends five
+    minutes discovering the backend is misconfigured has stopped being a sanity check."""
+    attempts = LLM_CALL_ATTEMPTS if attempts is None else attempts
     if label is not None:
         backend._current_label = label
-    return backend.complete(prompt)
+    for attempt in range(1, attempts + 1):
+        try:
+            return backend.complete(prompt)
+        except LLMCallError as e:
+            fatal = attempt == attempts or not _is_retryable(e)
+            # Counted before the decision to abort, so the tally includes the failure that ended the
+            # run rather than stopping one short of it.
+            backend._transient_retries = getattr(backend, "_transient_retries", 0) + 1
+            if fatal:
+                # Give up loudly. Continuing would either invent data or silently shrink the sample.
+                # The checkpoint holds everything finished so far, so re-running the same command
+                # resumes rather than restarts.
+                why = (f"{attempt} consecutive failures" if attempt == attempts
+                       else "a failure the server will not reconsider (4xx)")
+                raise LLMCallError(
+                    f"{why} calling the model (last: {e}). The backend looks genuinely broken "
+                    f"rather than briefly unhappy; fix it and re-run the same command to resume "
+                    f"from the checkpoint.") from e
+            wait = LLM_BACKOFF_S[min(attempt - 1, len(LLM_BACKOFF_S) - 1)]
+            print(f"  [retry] LLM call failed ({e}); attempt {attempt}/{attempts}, "
+                  f"waiting {wait}s", flush=True)
+            time.sleep(wait)
 
 def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="itemwise",
-                   items_by_con=None, adaptation_items=None, tenure=None):
+                   items_by_con=None, adaptation_items=None, tenure=None, item_text=None):
     """One household, one run.
 
     Defaults reproduce the committed arms exactly: the human-purified 24-item set and the
@@ -63,6 +127,9 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
     resp = AgentResponse(profile_id=profile.profile_id, run_id=run_id,
                          group=profile.group, fe_value=profile.fe_value)
     items_by_con = items_by_con or config.CONSTRUCT_ITEMS
+    # Defaults to the published-SM wording, so the committed arms render byte-identically. The
+    # survey-faithful arm passes config.administered_item_text().
+    item_text = item_text or config.ITEM_TEXT
 
     # ── Stage 2: construct measurement ──────────────────────
     # FE is skipped — it is a factual antecedent (resp.fe_value), not elicited.
@@ -72,7 +139,7 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
             continue
 
         columns = items_by_con[construct]
-        items = [(c, config.ITEM_TEXT[c]) for c in columns]
+        items = [(c, item_text[c]) for c in columns]
         prompt = build_measurement_prompt(persona_prompt, items,
                                           variant=prompt_variant, construct=construct)
 
@@ -206,6 +273,9 @@ def run_experiment(survey_df, backend, cap, n_runs, seed=42,
                          for g in config.GROUPS}
 
     items_by_con = config.CONSTRUCT_ITEMS_FULL if full_instrument else None
+    # The survey-faithful arm asks what the survey asked; every other arm keeps the published-SM
+    # wording its frozen data was produced under.
+    item_text = config.administered_item_text() if full_instrument else None
 
     if full_instrument:
         # Refuse before the first call rather than mid-run: a household whose Q5 is unusable has no
@@ -248,7 +318,8 @@ def run_experiment(survey_df, backend, cap, n_runs, seed=42,
                                       prompt_variant=prompt_variant,
                                       items_by_con=items_by_con,
                                       adaptation_items=adaptation_items,
-                                      tenure=profile.tenure if full_instrument else None)
+                                      tenure=profile.tenure if full_instrument else None,
+                                      item_text=item_text)
                 all_responses.append(resp)
                 if checkpoint_path:
                     _append_checkpoint(checkpoint_path, resp)
@@ -291,13 +362,13 @@ def _probe(model, survey_df, args, num_predict):
     cols = config.CONSTRUCT_ITEMS[construct]
     items = [(c, config.ITEM_TEXT[c]) for c in cols]
     prompt = build_measurement_prompt(persona, items, variant=args.prompt_variant, construct=construct)
-    raw = call_llm(backend, prompt)
+    raw = call_llm(backend, prompt, attempts=1)   # fail fast: this is a sanity check
     ratings, reasons, ok = parse_rating_response(raw, cols)
     print(f"\n[probe] construct {construct}: parse_success={ok}")
     print(f"  ratings: {ratings}")
 
     # ... and the action block.
-    araw = call_llm(backend, build_action_prompt(persona, _want_reasons()))
+    araw = call_llm(backend, build_action_prompt(persona, _want_reasons()), attempts=1)
     try:
         parsed = json.loads(extract_json_block(araw))
         a = {k: (v.get('rating') if isinstance(v, dict) else v)

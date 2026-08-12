@@ -48,6 +48,18 @@ def load_checkpoint(path):
 
 def _append_checkpoint(path, resp):
     with open(path, "a", encoding="utf-8") as f:
+        # Repair a torn tail before appending. A process killed mid-write leaves a partial line with
+        # no newline; appending onto it fuses the fragment and the new record into one unparseable
+        # line, so load_checkpoint drops BOTH -- the interrupted profile-run and a perfectly good
+        # one that merely followed it. Costing a second record for a crash that only damaged one is
+        # avoidable, and over a multi-day resumable run this is a real path, not a theoretical one.
+        if f.tell():
+            with open(path, "rb") as probe:
+                probe.seek(-1, os.SEEK_END)
+                if probe.read(1) != b"\n":
+                    f.write("\n")
+                    print(f"  [warn] checkpoint ended mid-line (an earlier run was killed while "
+                          f"writing); closed it off so this record stays readable: {path}")
         f.write(json.dumps(asdict(resp), ensure_ascii=False) + "\n")
         f.flush()
 

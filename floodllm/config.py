@@ -277,6 +277,41 @@ ITEM_TEXT = {
               "elevation to help me better protect my property.",
 }
 
+# ── ADMINISTERED WORDING (survey-faithful arm only) ──────────
+# ITEM_TEXT above reproduces the published SM (sem_paper_base/SCS_SM_Clean.docx) exactly. That docx
+# is a retyped copy, and on seven items it does not match what respondents actually saw. The
+# authority is the Qualtrics export's label row (row 0 of SURVEY_CSV), which is the instrument as
+# fielded; these seven were recovered from it verbatim on 2026-08-12.
+#
+# Two are substantive and unrepairable after the fact, because they ask a DIFFERENT question:
+# Q25_5 and Q25_8 were administered as "cost-effective" (value for money) and appear above as
+# "affordable" (ability to pay). Both sit in CP, which feeds the CP->FI path, so a human-vs-AI CP
+# comparison built on the docx wording would be comparing answers to two different questions.
+# Q21_10/Q21_11 are transposed; the rest are minor ("houses" vs "my house", "by floods" vs "caused
+# by floods", a curly apostrophe).
+#
+# Applied ONLY to the survey-faithful arm, deliberately. The committed arms (think / nothink /
+# llama / mistral / sonnet) were elicited with the docx wording, and rewriting ITEM_TEXT in place
+# would mean the code no longer reproduces the prompts that produced their frozen data. Their
+# rendered-prompt corpus must stay byte-identical; tests/test_item_text_overrides.py holds that line.
+ITEM_TEXT_ADMINISTERED = {
+    "Q21_10": "I think that compared with other places, living in this community makes me feel "
+              "more satisfied.",
+    "Q21_11": "I feel more comfortable to stay in my community unless I need to go out for some "
+              "specific tasks.",
+    "Q22_8":  "I am concerned that flooding could disrupt my household’s ability to work and "
+              "maintain income.",
+    "Q25_4":  "Flood insurance can help me significantly minimize property losses by floods.",
+    "Q25_5":  "Flood insurance is cost-effective for my household.",
+    "Q25_7":  "Elevating houses can help me significantly minimize property losses by floods.",
+    "Q25_8":  "Elevating houses is cost-effective for my household.",
+}
+
+
+def administered_item_text():
+    """ITEM_TEXT with the seven administered-wording corrections applied."""
+    return {**ITEM_TEXT, **ITEM_TEXT_ADMINISTERED}
+
 # ── VALUE → NATURAL-LANGUAGE LABEL MAPS ──────────────────────
 # Coding schemes recovered from the survey doc + observed value domains.
 

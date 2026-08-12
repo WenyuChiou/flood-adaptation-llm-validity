@@ -204,7 +204,7 @@ class RunMetadata:
 
     def __init__(self, arm, backend, model, *, out_dir, prompt_variant, item_set,
                  items_by_con, adaptation_routing, n_runs, seed, thinking, num_predict,
-                 temperature, full_instrument, host=None):
+                 temperature, full_instrument, host=None, item_text=None):
         self.arm = arm
         self.backend = backend                  # the MeteredBackend
         self.model = model
@@ -220,6 +220,17 @@ class RunMetadata:
         self.temperature = temperature
         self.full_instrument = full_instrument
         self.host = host or getattr(getattr(backend, "inner", backend), "host", None)
+
+        # Hash the exact text of the items this arm asked, so the record identifies the wording even
+        # if config is later edited. Named separately from the hash so a reader sees the intent
+        # without decoding a digest.
+        item_text = item_text or config.ITEM_TEXT
+        self.item_text_source = ("administered (Qualtrics label row)"
+                                 if item_text != config.ITEM_TEXT
+                                 else "published SM (sem_paper_base/SCS_SM_Clean.docx)")
+        asked = "\n".join(f"{c}\t{item_text[c]}"
+                          for cs in items_by_con.values() for c in cs)
+        self.item_text_sha256 = hashlib.sha256(asked.encode("utf-8")).hexdigest()
 
         self.started_utc = _utc()
         self._t0 = time.time()
@@ -395,6 +406,10 @@ class RunMetadata:
             "protocol": {
                 "prompt_variant": self.prompt_variant,
                 "item_set": self.item_set,
+                # WHICH wording, not just which items. The published SM and the fielded instrument
+                # disagree on seven items, so "37 items" alone does not identify what was asked.
+                "item_text_source": self.item_text_source,
+                "item_text_sha256": self.item_text_sha256,
                 "n_items_per_construct": {c: len(v) for c, v in self.items_by_con.items()},
                 "adaptation_items": (list(config.ADAPTATION_ITEMS)
                                      if self.full_instrument else list(config.ACTIONS)),
@@ -414,6 +429,11 @@ class RunMetadata:
                 "n_parse_failures": len(failures),
                 "n_prompts_exhausted": n_exhausted,
                 "retries": self.retries.get(run_id, {"total": 0, "max": 0}),
+                # Transport-level, counted across the whole session rather than per run: a server
+                # hiccup is not attributable to the household that happened to be in flight. Kept
+                # separate from `retries` (unusable ANSWERS) because they mean different things --
+                # a high count here says the server was flaky, not that the model was.
+                "transient_call_failures": getattr(self.backend, "_transient_retries", 0),
                 "missing_by_item": self.missing_by_item.get(run_id, {}),
                 "ineligible_items": [v for v in self.ineligible if v["run_id"] == run_id],
             },

@@ -228,6 +228,7 @@ def main():
                 out_dir=run_dir, prompt_variant=args.prompt_variant,
                 item_set="CONSTRUCT_ITEMS_FULL", items_by_con=config.CONSTRUCT_ITEMS_FULL,
                 adaptation_routing="tenure", n_runs=n_runs, seed=args.seed,
+                item_text=config.administered_item_text(),
                 full_instrument=True, thinking=args.thinking, num_predict=num_predict,
                 temperature=args.temperature if args.temperature is not None
                 else config.TEMPERATURE)

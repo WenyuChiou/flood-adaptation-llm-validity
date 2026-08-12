@@ -109,6 +109,11 @@ ARMS = {
         "usage_json": "outputs/full37/usage_gemma_full37_itemwise_nothink_fullscale.json",
         "run_meta_dir": "outputs/full37/run_meta",
         "full_instrument": True,
+        # Item wording: the instrument AS FIELDED (Qualtrics label row), not the published SM's
+        # retyped copy, which differs on seven items -- two of them substantively (Q25_5 / Q25_8
+        # were administered as "cost-effective", the SM says "affordable"). See
+        # config.ITEM_TEXT_ADMINISTERED. Every other arm predates this correction.
+        "item_text": "administered",
         "frozen": False,
     },
 }

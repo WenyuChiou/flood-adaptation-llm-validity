@@ -87,7 +87,13 @@ class OllamaBackend:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.URLError as e:
+        except OSError as e:
+            # OSError, not urllib.error.URLError. URLError is itself an OSError subclass, so this is
+            # a strict widening -- but the failures a long local run actually hits do NOT arrive as
+            # URLError: a stuck generation surfaces as TimeoutError from resp.read(), and a model
+            # runner that dies mid-generation (CUDA OOM, VRAM eviction) as ConnectionResetError.
+            # Both were escaping the retry in call_llm and would have killed the run exactly as the
+            # 2026-08-12 HTTP 500 did, which is the failure this narrow clause was written for.
             raise LLMCallError(f"Ollama request failed: {e}") from e
         except json.JSONDecodeError as e:
             raise LLMCallError(f"Ollama returned non-JSON envelope: {e}") from e
