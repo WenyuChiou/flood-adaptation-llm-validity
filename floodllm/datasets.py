@@ -7,17 +7,18 @@ from . import config
 from .constructs import GROUP_PREDICTOR, INSURANCE, _used_item_columns
 from .paths import ARMS, ROOT
 
-def _all_item_columns():
+def _all_item_columns(items_by_con=None):
     """Ordered list of every item column that should appear in the dataset."""
+    items_by_con = items_by_con or config.CONSTRUCT_ITEMS
     cols = []
     for construct in config.CONSTRUCTS:
         if construct == "FE":
             cols.append("FE")
         else:
-            cols.extend(config.CONSTRUCT_ITEMS[construct])
+            cols.extend(items_by_con[construct])
     return cols
 
-def aggregate_responses(all_responses, n_runs):
+def aggregate_responses(all_responses, n_runs, items_by_con=None):
     """Run-averaged item/action ratings per profile, KEEPING any profile with
     >=1 valid (fully-parsed) run. We do NOT require all n_runs: requiring all
     would drop specific real respondents non-randomly (parse failures correlate
@@ -36,9 +37,13 @@ def aggregate_responses(all_responses, n_runs):
         attempted[(r.group, "flooded" if r.fe_value else "never-flooded")].add(
             r.profile_id)
 
+    # Which item set this arm used. Defaults to the human-purified 24 so the committed arms are
+    # unaffected; the full-instrument arm passes config.CONSTRUCT_ITEMS_FULL.
+    items_by_con = items_by_con or config.CONSTRUCT_ITEMS
+
     def _construct_ok(resp, construct):
         got = resp.ratings.get(construct, {})
-        return all(col in got for col in config.CONSTRUCT_ITEMS[construct])
+        return all(col in got for col in items_by_con[construct])
 
     aggregated, kept = [], defaultdict(set)
     for (group, pid), runs in runs_by_profile.items():
@@ -57,16 +62,37 @@ def aggregate_responses(all_responses, n_runs):
                 complete = False
                 break
             runs_used = max(runs_used, len(good))
-            for col in config.CONSTRUCT_ITEMS[construct]:
+            for col in items_by_con[construct]:
                 obs[col] = float(np.mean([r.ratings[construct][col] for r in good]))
         if not complete:
             continue
-        agood = [r for r in runs if all(a in r.action_ratings for a in config.ACTIONS)]
-        if not agood:
-            continue
-        for action in config.ACTIONS:
-            obs[f"action_{action}"] = float(
-                np.mean([r.action_ratings[action] for r in agood]))
+
+        # Adaptation. The survey-faithful arm records tenure, and which items a household was ASKED
+        # depends on it -- a renter has no HE not because parsing failed but because the survey
+        # never put it to them. Requiring the committed five-action set here would drop every
+        # profile of that arm. The legacy arms carry no tenure and keep the original behaviour.
+        tenure = getattr(runs[0], "tenure", None)
+        if tenure:
+            eligible = config.adaptation_items_for(tenure)
+            # Pooled PER ITEM across runs, matching the per-construct rule above: one item that
+            # failed to parse in a given run no longer discards that run's other items. The
+            # household is still dropped if any item it was ELIGIBLE for has no usable run at all,
+            # because a row missing an eligible answer cannot be compared like for like against
+            # the human household it stands for.
+            per_item = {item: [r.action_ratings[item] for r in runs if item in r.action_ratings]
+                        for item in eligible}
+            if any(not v for v in per_item.values()):
+                continue
+            obs["tenure"] = tenure
+            for item in eligible:
+                obs[f"action_{item.lower()}"] = float(np.mean(per_item[item]))
+        else:
+            agood = [r for r in runs if all(a in r.action_ratings for a in config.ACTIONS)]
+            if not agood:
+                continue
+            for action in config.ACTIONS:
+                obs[f"action_{action}"] = float(
+                    np.mean([r.action_ratings[action] for r in agood]))
         obs["n_runs_used"] = runs_used
         aggregated.append(obs)
         kept[cell].add(pid)
@@ -78,18 +104,19 @@ def aggregate_responses(all_responses, n_runs):
               f"{len(kept.get(cell, set()))}/{len(attempted[cell])}")
     return aggregated
 
-def prepare_sem_dataset(aggregated):
+def prepare_sem_dataset(aggregated, items_by_con=None):
     """Build the final per-profile DataFrame mirroring the survey structure."""
+    items_by_con = items_by_con or config.CONSTRUCT_ITEMS
     df = pd.DataFrame(aggregated)
     df[GROUP_PREDICTOR] = (df["group"] == "MG").astype(int)
 
     # Verify every expected item column is present.
-    for col in _all_item_columns():
+    for col in _all_item_columns(items_by_con):
         assert col in df.columns, f"Missing item column {col}"
 
     # Descriptive check: LLM mean/SD per construct per group.
     for construct in config.CONSTRUCTS:
-        cols = ["FE"] if construct == "FE" else config.CONSTRUCT_ITEMS[construct]
+        cols = ["FE"] if construct == "FE" else items_by_con[construct]
         for group in config.GROUPS:
             sub = df[df["group"] == group][cols]
             if len(sub):
@@ -105,11 +132,13 @@ def extract_single_run(arm, run_id=1):
     a pure function of the frozen checkpoint plus ``run_id`` and writes the
     arm's configured ``singlerun_csv``.
     """
+    full_instrument = False
     if arm in ARMS:
         cfg = ARMS[arm]
         checkpoint = ROOT / cfg["checkpoint"]
         out = ROOT / cfg["singlerun_csv"]
         tag = cfg.get("singlerun_tag", arm)
+        full_instrument = bool(cfg.get("full_instrument"))
     else:
         # Back-compat for the legacy script: allow a raw tag.
         tag = arm
@@ -126,11 +155,12 @@ def extract_single_run(arm, run_id=1):
     if not checkpoint.exists():
         raise FileNotFoundError(f"no checkpoint for arm={arm}: {checkpoint}")
 
+    items_by_con = config.CONSTRUCT_ITEMS_FULL if full_instrument else config.CONSTRUCT_ITEMS
     item_cols = [
         col
         for construct in config.CONSTRUCTS
         if construct != "FE"
-        for col in config.CONSTRUCT_ITEMS[construct]
+        for col in items_by_con[construct]
     ]
 
     rows, seen, n_run = [], set(), 0
@@ -161,17 +191,33 @@ def extract_single_run(arm, run_id=1):
                 if construct == "FE":
                     continue
                 got = ratings.get(construct, {})
-                for col in config.CONSTRUCT_ITEMS[construct]:
+                for col in items_by_con[construct]:
                     if col not in got:
                         ok = False
                         break
                     row[col] = float(got[col])
                 if not ok:
                     break
-            if not ok or not all(action in arat for action in config.ACTIONS):
+            if not ok:
                 continue
-            for action in config.ACTIONS:
-                row[f"action_{action}"] = float(arat[action])
+            if full_instrument:
+                # Eligibility is the survey's, not ours: a renter has no HE because the
+                # questionnaire never asked, so requiring all four items here would drop every
+                # renter. Missing an item the household WAS eligible for still drops the row.
+                tenure = r.get("tenure")
+                if not tenure:
+                    continue
+                eligible = config.adaptation_items_for(tenure)
+                if not all(item in arat for item in eligible):
+                    continue
+                row["tenure"] = tenure
+                for item in eligible:
+                    row[f"action_{item.lower()}"] = float(arat[item])
+            else:
+                if not all(action in arat for action in config.ACTIONS):
+                    continue
+                for action in config.ACTIONS:
+                    row[f"action_{action}"] = float(arat[action])
             row[GROUP_PREDICTOR] = 1 if r["group"] == "MG" else 0
             row["n_runs_used"] = 1
             rows.append(row)
@@ -180,10 +226,13 @@ def extract_single_run(arm, run_id=1):
     if not rows:
         raise ValueError(f"no fully-parsed records for run_id={run_id} in {checkpoint}")
 
+    action_cols = ([f"action_{item.lower()}" for item in config.ADAPTATION_ITEMS]
+                   if full_instrument else [f"action_{a}" for a in config.ACTIONS])
     ordered = (
         ["group", "profile_id", "FE"]
+        + (["tenure"] if full_instrument else [])
         + item_cols
-        + [f"action_{action}" for action in config.ACTIONS]
+        + action_cols
         + [GROUP_PREDICTOR, "n_runs_used"]
     )
     df = pd.DataFrame(rows)

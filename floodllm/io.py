@@ -22,6 +22,7 @@ def load_checkpoint(path):
     responses, done = [], set()
     if not path or not os.path.exists(path):
         return responses, done
+    skipped = 0
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -31,9 +32,17 @@ def load_checkpoint(path):
                 d = json.loads(line)
                 resp = AgentResponse(**d)
             except (json.JSONDecodeError, TypeError):
-                continue            # skip a half-written trailing line
+                skipped += 1        # a half-written trailing line, or an older record shape
+                continue
             responses.append(resp)
             done.add((resp.group, resp.profile_id, resp.run_id))
+    if skipped:
+        # Counted and announced. One unreadable trailing line after a kill is ordinary; a run of
+        # them means the file was written by a different record shape, and every such line is a
+        # profile-run that will now be silently ELICITED AGAIN -- paid for twice and, worse,
+        # appended a second time under the same key.
+        print(f"  [warn] {skipped} unreadable checkpoint line(s) in {path} were skipped; those "
+              f"profile-runs count as not done and will be re-elicited")
     return responses, done
 
 

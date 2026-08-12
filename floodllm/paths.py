@@ -95,4 +95,20 @@ ARMS = {
         "ablation": "no_flood",
         "frozen": False,
     },
+    # SURVEY-FAITHFUL arm (analysis/DESIGN_PER_SOURCE_CFA.md). Two things separate it from every
+    # arm above: the model answers all 37 construct items rather than the 24 the HUMAN CFA left
+    # standing, so its factor structure is estimated from its own responses instead of inherited;
+    # and the adaptation battery is the questionnaire's own, routed by tenure exactly as the survey
+    # routed it (everyone FI; homeowners also HE + BP; renters also RL). Its item columns and
+    # action columns therefore differ from the arms above, and it is read by its own analysis path.
+    "gemma_full37": {
+        "checkpoint": "outputs/full37/llm_checkpoint_gemma_full37_itemwise_nothink_fullscale.jsonl",
+        "runavg_csv": "outputs/full37/llm_sem_data_gemma_full37_itemwise_nothink_fullscale.csv",
+        "singlerun_csv": "outputs/full37/single_run/llm_sem_data_gemma_full37.csv",
+        "singlerun_tag": "gemmafull37",
+        "usage_json": "outputs/full37/usage_gemma_full37_itemwise_nothink_fullscale.json",
+        "run_meta_dir": "outputs/full37/run_meta",
+        "full_instrument": True,
+        "frozen": False,
+    },
 }

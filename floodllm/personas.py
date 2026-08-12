@@ -13,6 +13,12 @@ class Profile:
     source_row: int
     fe_value: int                # 0/1 survey flood-experience (SEM node; pass-through)
     persona_lines: list          # NaN-aware structural sentences (baseline persona body)
+    tenure: str = None           # 'homeowner' | 'renter' | 'resident' from Q5, or None if Q5 is
+                                 # unusable. Read-only pass-through: it never enters the persona
+                                 # text (housing is already a persona sentence), and it is used
+                                 # ONLY by the full-instrument arm to decide which adaptation
+                                 # questions this household is eligible for, exactly as the
+                                 # survey's own skip-logic did.
 
 def load_survey(path=config.SURVEY_CSV):
     """Load the survey CSV and drop the Qualtrics label row (row 0)."""
@@ -212,7 +218,8 @@ def build_profile(row, group, profile_id, ablation=None):
     if ablation == "no_persona":
         lines = []
     return Profile(group=group, profile_id=profile_id, source_row=int(row.name),
-                   fe_value=1 if flooded else 0, persona_lines=lines)
+                   fe_value=1 if flooded else 0, persona_lines=lines,
+                   tenure=config.tenure_of(row))
 
 def build_profiles(survey_df, group, cap=None, rng=None, ablation=None):
     """ONE persona per real respondent (1-to-1, no replacement). If `cap` is set

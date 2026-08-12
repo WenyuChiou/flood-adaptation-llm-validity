@@ -26,6 +26,7 @@ from floodllm.parsing import (
     extract_json_block,
     parse_rating_response,
 )
+from floodllm.runmeta import MeteredBackend, RunMetadata
 from floodllm.personas import (
     Profile,
     _PERSONA_SENTENCE_BUILDERS,
@@ -98,10 +99,24 @@ def main():
                     help="single sanity call: one construct + the action block "
                          "for one profile; print parsed JSON + usage, then exit")
     ap.add_argument("--prompt-variant", default="itemwise",
-                    choices=["itemwise", "itemwise_nothink"],
+                    choices=["itemwise", "itemwise_nothink",
+                             "itemwise_fullscale", "itemwise_nothink_fullscale"],
                     help="per-item elicitation arm: 'itemwise' = think-then-score (SI "
                          "contrast); 'itemwise_nothink' = score only (main text). "
+                         "A '_fullscale' suffix spells out all five scale labels the way the "
+                         "survey matrix headers did, instead of labelling only the endpoints; "
+                         "it is what the survey-faithful arm uses. "
                          "Appended to the output tag.")
+    ap.add_argument("--num-predict", type=int, default=None,
+                    help="override the per-call output-token cap (default: 160 in brief mode, "
+                         "256 in brief + --full-instrument, config.NUM_PREDICT otherwise)")
+    ap.add_argument("--full-instrument", action="store_true",
+                    help="survey-faithful arm (analysis/DESIGN_PER_SOURCE_CFA.md): ask all 37 "
+                         "construct items rather than the 24 the HUMAN CFA left standing, and "
+                         "replace the five-action willingness block with the questionnaire's own "
+                         "adaptation questions routed by tenure (everyone FI; homeowners also "
+                         "HE + BP; renters also RL). Writes per-run provenance under "
+                         "outputs/<tag>/run_meta/ per analysis/RUN_METADATA_SPEC.md.")
     ap.add_argument("--thinking", default="auto",
                     choices=["auto", "disabled", "enabled"],
                     help="Ollama thinking-mode: 'disabled' sets think=false at the "
@@ -124,6 +139,26 @@ def main():
         cap = None                       # --full: all respondents, 1-to-1
     n_runs = args.runs or (config.SMOKE_N_RUNS if smoke else config.N_RUNS)
     models = [args.model] if args.model else config.MODELS
+    if args.full_instrument:
+        # The arm's defining claim is that the model saw the survey's own wording, all five scale
+        # labels included. Left on the default 'itemwise', it would run for tens of hours under
+        # endpoint-only labels and produce a checkpoint that no longer matches what the paper says
+        # was asked -- a mismatch that surfaces only afterwards, if at all.
+        if "fullscale" not in args.prompt_variant:
+            ap.error(f"--full-instrument requires a '_fullscale' --prompt-variant (got "
+                     f"{args.prompt_variant!r}): the survey-faithful arm must show all five scale "
+                     f"labels, as the survey's matrix headers did. Use "
+                     f"--prompt-variant itemwise_nothink_fullscale.")
+        if args.probe:
+            ap.error("--probe does not implement the full-instrument path (it would probe the "
+                     "legacy 24-item block and the five-action prompt, telling you nothing about "
+                     "this arm). Run a small --mock elicitation instead.")
+    if args.tag and len(models) > 1:
+        # The tag is what names the checkpoint, so two models under one tag write the same file:
+        # the second would RESUME from the first's records and silently blend two models' answers
+        # into one arm. Refuse rather than produce that.
+        ap.error(f"--tag {args.tag!r} with {len(models)} models ({', '.join(models)}) would send "
+                 f"every model to the same checkpoint. Pass --model to pick one, or drop --tag.")
 
     global INCLUDE_REASONS, REASON_SAMPLE, _reason_rng
     _prompts.INCLUDE_REASONS = not args.brief
@@ -136,6 +171,13 @@ def main():
     # (full mode or sampling>0) keep the full budget so reason JSON closes.
     any_reasons = INCLUDE_REASONS or REASON_SAMPLE > 0
     num_predict = config.NUM_PREDICT if any_reasons else 160
+    if args.full_instrument and not any_reasons:
+        # The 24-item arms' largest block was 6 items; the full instrument's TP block is 11, and a
+        # cap that truncates mid-block loses the tail items silently (they come back as missing,
+        # not as an error). 256 clears 11 "ITEM n | score: N" lines with room to spare.
+        num_predict = max(num_predict, 256)
+    if args.num_predict is not None:
+        num_predict = args.num_predict
 
     os.makedirs(config.OUTPUT_DIR, exist_ok=True)
     survey_df = load_survey()
@@ -169,37 +211,67 @@ def main():
         backend = get_backend(model, use_mock=args.mock, num_predict=num_predict,
                               thinking=args.thinking, **_temp_kw)
 
-        checkpoint_path = os.path.join(config.OUTPUT_DIR, f"llm_checkpoint_{tag}.jsonl")
+        # The survey-faithful arm's item columns and action columns differ from every other arm's,
+        # so its outputs live in their own directory rather than mixing with them in outputs/.
+        run_dir = os.path.join(config.OUTPUT_DIR, "full37") if args.full_instrument \
+            else config.OUTPUT_DIR
+        os.makedirs(run_dir, exist_ok=True)
+
+        meta = None
+        if args.full_instrument:
+            backend = MeteredBackend(backend)
+            # The arm identity is the TAG, which already encodes the model. Hardcoding a name here
+            # would label a llama3 re-run "gemma_full37" in its own provenance file — the precise
+            # mislabelling this record exists to prevent.
+            meta = RunMetadata(
+                arm=tag, backend=backend, model=model,
+                out_dir=run_dir, prompt_variant=args.prompt_variant,
+                item_set="CONSTRUCT_ITEMS_FULL", items_by_con=config.CONSTRUCT_ITEMS_FULL,
+                adaptation_routing="tenure", n_runs=n_runs, seed=args.seed,
+                full_instrument=True, thinking=args.thinking, num_predict=num_predict,
+                temperature=args.temperature if args.temperature is not None
+                else config.TEMPERATURE)
+            if meta.dirty:
+                print("  [warn] working tree is dirty: the commit recorded in run_meta/ does not "
+                      "fully describe the code that is about to run")
+
+        checkpoint_path = os.path.join(run_dir, f"llm_checkpoint_{tag}.jsonl")
         _t0 = time.time()
         responses = run_experiment(survey_df, backend, cap, n_runs,
                                    args.seed, checkpoint_path=checkpoint_path,
                                    prompt_variant=args.prompt_variant,
-                                   overwrite=args.fresh)
+                                   overwrite=args.fresh,
+                                   full_instrument=args.full_instrument,
+                                   meta=meta)
+        if meta is not None:
+            meta.write()
         # Compute-cost capture (Methods): backend-summed Ollama tokens + wall clock.
         if hasattr(backend, "usage_summary"):
             usage = backend.usage_summary()
             usage.update({"tag": tag, "model": model, "n_runs": n_runs,
                           "wall_clock_s": round(time.time() - _t0, 1)})
-            usage_path = os.path.join(config.OUTPUT_DIR, f"usage_{tag}.json")
+            usage_path = os.path.join(run_dir, f"usage_{tag}.json")
             with open(usage_path, "w", encoding="utf-8") as _f:
                 json.dump(usage, _f, indent=2)
             print(f"[usage] {usage_path}: in={usage['input_tokens']} out={usage['output_tokens']} "
                   f"calls={usage['calls']} wall={usage['wall_clock_s']}s model={usage['model_total_s']}s")
-        aggregated = aggregate_responses(responses, n_runs)
+        items_by_con = config.CONSTRUCT_ITEMS_FULL if args.full_instrument else None
+        aggregated = aggregate_responses(responses, n_runs, items_by_con=items_by_con)
         if not aggregated:
             print(f"[error] no profiles survived parsing for model={model}; "
                   f"nothing to save. Inspect llm_raw_{tag}.json for raw output.")
-            raw_path = os.path.join(config.OUTPUT_DIR, f"llm_raw_{tag}.json")
+            raw_path = os.path.join(run_dir, f"llm_raw_{tag}.json")
             with open(raw_path, "w", encoding="utf-8") as f:
                 json.dump([asdict(r) for r in responses], f, indent=2,
                           ensure_ascii=False)
             continue
-        sem_df = prepare_sem_dataset(aggregated)
+        sem_df = prepare_sem_dataset(aggregated, items_by_con=items_by_con)
 
-        sem_dir = os.path.join(config.OUTPUT_DIR, "ai_sem_data")
+        sem_dir = run_dir if args.full_instrument \
+            else os.path.join(config.OUTPUT_DIR, "ai_sem_data")
         os.makedirs(sem_dir, exist_ok=True)
         csv_path = os.path.join(sem_dir, f"llm_sem_data_{tag}.csv")  # derived CSVs live under outputs/ai_sem_data/
-        raw_path = os.path.join(config.OUTPUT_DIR, f"llm_raw_{tag}.json")
+        raw_path = os.path.join(run_dir, f"llm_raw_{tag}.json")
         sem_df.to_csv(csv_path, index=False)
         with open(raw_path, "w", encoding="utf-8") as f:
             json.dump([asdict(r) for r in responses], f, indent=2, ensure_ascii=False)

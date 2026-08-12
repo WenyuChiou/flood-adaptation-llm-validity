@@ -480,6 +480,13 @@ class MockBackend:
                           "reason": "Mock reason based on household situation."}
             return json.dumps(out)
 
+        # Survey-faithful adaptation question: one item, one integer back. Matched BEFORE the
+        # itemwise branch because it carries neither "ITEM" nor "score:", and if it fell through to
+        # the legacy JSON branch the mock would return an object that the strict adaptation parser
+        # rejects — making a working pipeline look broken.
+        if "Reply with ONLY one integer from 1 to 5" in prompt:
+            return str(self._rating(base, "adapt"))
+
         # Itemwise construct measurement prompt: 'ITEM <n> | [think: ...] | score: R'
         # (the only measurement arm; think/nothink share this parser-visible format).
         if "ITEM" in prompt and "score:" in prompt:

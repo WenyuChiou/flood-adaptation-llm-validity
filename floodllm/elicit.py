@@ -30,12 +30,22 @@ class AgentResponse:
     raw_output: dict = field(default_factory=dict)     # {stage: raw text} (audit)
     parse_success: bool = True
     retry_count: int = 0
+    tenure: str = None      # 'homeowner' | 'renter' | 'resident'; set only by the full-instrument
+                            # arm, where it decides which adaptation items the household is eligible
+                            # for. Aggregation needs it to tell "not asked" from "asked and lost":
+                            # without it, a renter with no HE looks identical to a failed parse.
 
-def call_llm(backend, prompt):
+def call_llm(backend, prompt, label=None):
+    """`label` names the prompt type (a construct, or an adaptation item) for the metering wrapper
+    in floodllm.runmeta, which is what lets the compute table attribute tokens to an 11-item block
+    rather than reporting one undifferentiated total. Plain backends never read the attribute, so
+    the committed arms are unaffected."""
+    if label is not None:
+        backend._current_label = label
     return backend.complete(prompt)
 
 def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="itemwise",
-                   items_by_con=None, adaptation_items=None):
+                   items_by_con=None, adaptation_items=None, tenure=None):
     """One household, one run.
 
     Defaults reproduce the committed arms exactly: the human-purified 24-item set and the
@@ -69,7 +79,7 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
         retries, success = 0, False
         ratings, reasons = {}, {}
         while not success and retries < config.MAX_RETRIES:
-            raw = call_llm(backend, prompt)
+            raw = call_llm(backend, prompt, label=construct)
             ratings, reasons, success = parse_rating_response(raw, columns)
             if not success:
                 retries += 1
@@ -88,11 +98,19 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
     # the generated side comparable to the human side household for household.
     if adaptation_items is not None:
         from floodllm.prompts import build_adaptation_prompt, parse_adaptation_response
+        # Recorded so aggregation can tell "not eligible" from "asked and lost". The caller already
+        # computed tenure to derive adaptation_items; requiring it here keeps the two from drifting.
+        if tenure is None:
+            raise ValueError(
+                "adaptation_items given without tenure: the eligible set and the tenure that "
+                "produced it must travel together, or aggregation cannot distinguish a household "
+                "that was never asked from one whose answer failed to parse")
+        resp.tenure = tenure
         for item in adaptation_items:
             prompt = build_adaptation_prompt(persona_prompt, item)
             retries, value = 0, None
             while value is None and retries < config.MAX_RETRIES:
-                raw = call_llm(backend, prompt)
+                raw = call_llm(backend, prompt, label=item)
                 value = parse_adaptation_response(raw)
                 if value is None:
                     retries += 1
@@ -145,7 +163,16 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
 
 def run_experiment(survey_df, backend, cap, n_runs, seed=42,
                    checkpoint_path=None, prompt_variant="itemwise", overwrite=False,
-                   ablation=None):
+                   ablation=None, full_instrument=False, meta=None):
+    """`full_instrument=False` reproduces the committed arms exactly.
+
+    `full_instrument=True` is the survey-faithful arm: all 37 construct items (so the model's
+    factor structure is estimated from its own answers rather than inherited from the human
+    purification), and the adaptation battery routed by tenure the way the questionnaire routed it
+    — every household gets FI, homeowners additionally get HE and BP, renters additionally get RL.
+
+    `meta` is an optional RunMetadata collector (analysis/RUN_METADATA_SPEC.md); when given, the
+    routing counts and per-run coverage are recorded as the run proceeds."""
     # Frozen-arm protection, applied to BOTH resume and --fresh. Compare BASENAMES, not
     # absolute paths: paths.ARMS[*]['checkpoint'] resolves to the canonical data/ location,
     # while re-elicitation drivers (run_elicitation.py) still build an outputs/ literal, so
@@ -178,21 +205,61 @@ def run_experiment(survey_df, backend, cap, n_runs, seed=42,
     profiles_by_group = {g: build_profiles(survey_df, g, cap, rng, ablation=ablation)
                          for g in config.GROUPS}
 
+    items_by_con = config.CONSTRUCT_ITEMS_FULL if full_instrument else None
+
+    if full_instrument:
+        # Refuse before the first call rather than mid-run: a household whose Q5 is unusable has no
+        # defensible adaptation branch, and silently dropping or defaulting it would put the
+        # generated side out of alignment with the human side household for household.
+        bad = [(p.group, p.profile_id, p.source_row)
+               for profs in profiles_by_group.values() for p in profs if p.tenure is None]
+        if bad:
+            raise ValueError(
+                f"{len(bad)} profile(s) have an unusable {config.TENURE_COLUMN} and cannot be "
+                f"routed to an adaptation branch (first: group={bad[0][0]} "
+                f"profile_id={bad[0][1]} survey row={bad[0][2]}). The survey's own skip-logic "
+                f"decides this; guessing here would fabricate eligibility.")
+        counts = {}
+        for profs in profiles_by_group.values():
+            for p in profs:
+                counts[p.tenure] = counts.get(p.tenure, 0) + 1
+        n_items = sum(len(v) for v in config.CONSTRUCT_ITEMS_FULL.values())
+        print(f"  [full-instrument] {sum(counts.values())} profiles x {n_runs} runs | "
+              f"{n_items} construct items | tenure "
+              + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+        if meta is not None:
+            meta.set_routing(counts)
+
     for group in config.GROUPS:
         profs = profiles_by_group[group]
         print(f"  [{group}] {len(profs)} profiles x {n_runs} runs")
         for j, profile in enumerate(profs):
             persona_prompt = build_persona_prompt(profile)
+            adaptation_items = (config.adaptation_items_for(profile.tenure)
+                                if full_instrument else None)
             for run in range(1, n_runs + 1):
                 if (group, profile.profile_id, run) in done:
+                    if meta is not None:
+                        meta.skip_resumed(run, profile.tenure)
                     continue        # already done in a previous session
+                if meta is not None:
+                    meta.begin(run)
                 resp = elicit_one_run(backend, profile, persona_prompt, run,
-                                      prompt_variant=prompt_variant)
+                                      prompt_variant=prompt_variant,
+                                      items_by_con=items_by_con,
+                                      adaptation_items=adaptation_items,
+                                      tenure=profile.tenure if full_instrument else None)
                 all_responses.append(resp)
                 if checkpoint_path:
                     _append_checkpoint(checkpoint_path, resp)
+                if meta is not None:
+                    meta.record_response(resp)
             if (j + 1) % 25 == 0:
                 print(f"    [{group}: {j + 1}/{len(profs)} profiles]")
+                if meta is not None:
+                    # Flushed as the run proceeds: this arm takes tens of hours, and a record that
+                    # only exists after a clean exit is exactly the record a crash destroys.
+                    meta.write(verbose=False)
 
     return all_responses
 
