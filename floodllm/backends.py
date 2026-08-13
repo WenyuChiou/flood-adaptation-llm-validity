@@ -150,6 +150,7 @@ _PRICING = {
     "claude-opus-4-8":   (5.0, 25.0),
     "claude-opus-4-7":   (5.0, 25.0),
     "claude-opus-4-6":   (5.0, 25.0),
+    "claude-sonnet-5":   (2.0, 10.0),   # standard tier; batch = 50% off, cache read = 0.1x
     "claude-sonnet-4-6": (3.0, 15.0),
     "claude-haiku-4-5":  (1.0,  5.0),
 }
@@ -184,12 +185,18 @@ def _load_openai_key():
 
 def _supports_sampling(model: str) -> bool:
     """
-    Opus 4.7 / 4.8 removed temperature/top_p/top_k — sending them returns a
-    400. Every other current model (Sonnet 4.6, Haiku 4.5, Opus 4.6 and
-    earlier) still accepts temperature.
+    Some models removed temperature/top_p/top_k — sending them returns a 400 on EVERY call, so this
+    has to be right before a paid run starts, not discovered during one.
+
+    Known to reject them: Opus 4.7 / 4.8, and Sonnet 5 (confirmed 2026-08-13 by a live probe:
+    "`temperature` is deprecated for this model"). Sonnet 4.6, Haiku 4.5, Opus 4.6 and earlier
+    still accept it.
+
+    The list is empirical, not derivable — a new model id defaults to "sends temperature" and the
+    only way to know is to call it. That is why the probe exists.
     """
     m = model.lower()
-    return not ("opus-4-7" in m or "opus-4-8" in m)
+    return not ("opus-4-7" in m or "opus-4-8" in m or "sonnet-5" in m)
 
 
 class AnthropicBackend:
@@ -289,7 +296,7 @@ class AnthropicBackend:
         elif not AnthropicBackend._warned_no_temp:
             AnthropicBackend._warned_no_temp = True
             print(f"  [warn] model {self.model} ignores temperature "
-                  f"(sampling params removed on Opus 4.7/4.8). For "
+                  f"(sampling params removed on Opus 4.7/4.8 and Sonnet 5). For "
                   f"temperature-driven response variance, use e.g. "
                   f"claude-sonnet-4-6 or claude-haiku-4-5.")
 
