@@ -191,6 +191,23 @@ def _comp_cols(df, construct, items_by_con, default):
     return wanted
 
 
+def _with_ins(df):
+    """A single-run frame with the SEM's INS outcome resolved.
+
+    single_run_frame returns the raw columns; load_llm_dataset is what normally maps the elicited
+    insurance column onto INS. Reading runs in memory skipped that step, and the SEM then failed
+    with "Variables INS are missing from data". Same notna-aware precedence as load_llm_dataset, so
+    the two cannot disagree about which column is the outcome."""
+    if INSURANCE in df.columns:
+        return df
+    out = df.copy()
+    for col in config.INSURANCE_LLM_COLS:
+        if col in out.columns and out[col].notna().any():
+            out[INSURANCE] = out[col]
+            break
+    return out
+
+
 def _arm_item_set(arm, explicit):
     """Which item set THIS arm's construct scores are built from.
 
@@ -332,6 +349,11 @@ def compute_levels_spread(arm, ai_items=None, human_items=None):
 # runs as the central single-run value plus the [min, max] across runs as the range.
 RUNS_CHECKPOINT = {
     "nothink": "outputs/llm_checkpoint_fiwg12bD3x10_itemwise_nothink.jsonl",
+    # The survey-faithful arms hold every run in their own checkpoint, so the median-of-runs
+    # machinery reads the same file the elicitation writes -- read-only, and only runs that are
+    # already COMPLETE (min_n households) are used, so a run still in flight cannot contribute.
+    "gemma_full37": "outputs/full37/llm_checkpoint_gemma_full37_itemwise_nothink_fullscale.jsonl",
+    "sonnet_full37": "outputs/full37_sonnet/llm_checkpoint_sonnet_full37_itemwise_nothink_fullscale.jsonl",
     # cross-model arms: their primary checkpoint already holds all 10 runs (9370 records).
     # Registering them here makes compute_*_runs do the proper median-of-10 (NOT the run-averaged
     # aggregate, which shrinks household SD). Without these entries the arms silently fell back to
@@ -357,7 +379,7 @@ def _complete_runs(checkpoint, min_n):
     return sorted(r for r, n in counts.items() if r is not None and n >= min_n)
 
 
-def compute_levels_spread_runs(arm, min_n=937):
+def compute_levels_spread_runs(arm, min_n=937, ai_items=None):
     """Median-of-runs version of compute_levels_spread for the §4.2 TABLE (the violin figure
     keeps run 1). For each fully-complete run in the 10-run checkpoint, compute the per-construct
     single-run level and spread; report the MEDIAN across runs as the point estimate and the
@@ -368,10 +390,9 @@ def compute_levels_spread_runs(arm, min_n=937):
         df["ai_sd_min"], df["ai_sd_max"], df["n_runs"] = df["ai_sd"], df["ai_sd"], 1
         df["ai_median_min"], df["ai_median_max"] = df["ai_median"], df["ai_median"]
         return df
-    import shutil
-    from pathlib import Path
-    from floodllm.datasets import extract_single_run
+    from floodllm.datasets import single_run_frame
 
+    ai_items = _arm_item_set(arm, ai_items)
     cfg = ARMS[arm]
     ckpt = RUNS_CHECKPOINT[arm]
     tag = cfg["singlerun_tag"]
@@ -379,18 +400,14 @@ def compute_levels_spread_runs(arm, min_n=937):
     human_vals = {c: _levels_comp(human, c) for c in CONS}
     runs = _complete_runs(ckpt, min_n)
 
-    csv = ROOT / cfg["singlerun_csv"]
-    bak = str(csv) + ".runsbak"
     orig = cfg["checkpoint"]
-    shutil.copy(csv, bak)
     per = {c: {"sd": [], "median": [], "mean": [], "cohen_d": [], "sd_ratio": []} for c in CONS}
     try:
         cfg["checkpoint"] = ckpt
         for r in runs:
-            extract_single_run(arm, run_id=r)
-            ai = pd.read_csv(csv)
+            ai = single_run_frame(arm, run_id=r)
             for c in CONS:
-                av = _levels_comp(ai, c)
+                av = _levels_comp(ai, c, ai_items)
                 hv = human_vals[c]
                 per[c]["sd"].append(float(np.std(av, ddof=1)))
                 per[c]["median"].append(float(np.median(av)))
@@ -399,8 +416,6 @@ def compute_levels_spread_runs(arm, min_n=937):
                 per[c]["sd_ratio"].append(float(_std_ratio(av, hv)))
     finally:
         cfg["checkpoint"] = orig
-        shutil.copy(bak, csv)
-        Path(bak).unlink()
 
     rows = []
     for c in CONS:
@@ -574,7 +589,7 @@ def compute_structure_runs(arm, model="figure3", min_n=937, ai_items=None):
         return df
     import shutil
     from pathlib import Path
-    from floodllm.datasets import extract_single_run
+    from floodllm.datasets import single_run_frame
 
     spec = STRUCTURE_MODELS[model]
     cfg = ARMS[arm]
@@ -584,17 +599,14 @@ def compute_structure_runs(arm, model="figure3", min_n=937, ai_items=None):
     human_betas, human_pvals, human_n = fit_structure_betas(human, model)
     runs = _complete_runs(ckpt, min_n)
 
-    csv = ROOT / cfg["singlerun_csv"]
-    bak = str(csv) + ".runsbak"
     orig = cfg["checkpoint"]
-    shutil.copy(csv, bak)
     per = {p: {"beta": [], "p": []} for p in spec["paths"]}
     ai_n = None
     try:
         cfg["checkpoint"] = ckpt
         for r in runs:
-            extract_single_run(arm, run_id=r)
-            ab, ap, ai_n = fit_structure_betas(load_llm_dataset(csv), model, ai_items)
+            ab, ap, ai_n = fit_structure_betas(
+                _with_ins(single_run_frame(arm, run_id=r)), model, ai_items)
             for p in spec["paths"]:
                 b = ab.get(p)
                 if b is not None and b == b:   # drop NaN = non-estimable in this run
@@ -602,8 +614,6 @@ def compute_structure_runs(arm, model="figure3", min_n=937, ai_items=None):
                     per[p]["p"].append(float(ap[p]))
     finally:
         cfg["checkpoint"] = orig
-        shutil.copy(bak, csv)
-        Path(bak).unlink()
 
     rows = []
     for iv, dv in spec["paths"]:
@@ -756,7 +766,7 @@ def compute_equity_runs(arm, model="figure3", min_n=937, ai_items=None):
         return df
     import shutil
     from pathlib import Path
-    from floodllm.datasets import extract_single_run
+    from floodllm.datasets import single_run_frame
 
     spec = STRUCTURE_MODELS[model]
     cfg = ARMS[arm]
@@ -776,20 +786,17 @@ def compute_equity_runs(arm, model="figure3", min_n=937, ai_items=None):
     spread_per = {(g, c): [] for g in groups for c in CONS}
     struct_per = {(g, k): {"beta": [], "p": []} for g in groups for k, _l in spec["equity_paths"]}
     ai_n = {g: None for g in groups}
-    csv = ROOT / cfg["singlerun_csv"]
-    bak = str(csv) + ".runsbak"
     orig = cfg["checkpoint"]
-    shutil.copy(csv, bak)
     try:
         cfg["checkpoint"] = ckpt
         for r in runs:
-            extract_single_run(arm, run_id=r)
-            ai_spread = pd.read_csv(csv)
-            ai_sem = load_llm_dataset(csv)
+            ai_spread = single_run_frame(arm, run_id=r)
+            ai_sem = _with_ins(ai_spread)
             for g in groups:
                 ag = ai_spread[ai_spread["group"] == g]
                 for c in CONS:
-                    spread_per[(g, c)].append(_std_ratio(_equity_comp(ag, c), human_spread[(g, c)]))
+                    spread_per[(g, c)].append(
+                        _std_ratio(_equity_comp(ag, c, ai_items), human_spread[(g, c)]))
                 ab, n = fit_equity_betas(ai_sem, g, model, ai_items)
                 ai_n[g] = n
                 for k, _l in spec["equity_paths"]:
@@ -799,8 +806,6 @@ def compute_equity_runs(arm, model="figure3", min_n=937, ai_items=None):
                         struct_per[(g, k)]["p"].append(float(p))
     finally:
         cfg["checkpoint"] = orig
-        shutil.copy(bak, csv)
-        Path(bak).unlink()
 
     rows = []
     for g in groups:
