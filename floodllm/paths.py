@@ -116,4 +116,19 @@ ARMS = {
         "item_text": "administered",
         "frozen": False,
     },
+    # Frontier model on the SAME survey-faithful instrument: all 37 items, adaptation routed by
+    # tenure, administered wording. Paired with gemma_full37 so the two models answer an identical
+    # questionnaire and the cross-model comparison is instrument-controlled rather than confounded
+    # by the older 24-item block. Anthropic API -- real money; see the cost note before launching.
+    "sonnet_full37": {
+        "checkpoint": "outputs/full37_sonnet/llm_checkpoint_sonnet_full37_itemwise_nothink_fullscale.jsonl",
+        "runavg_csv": "outputs/full37_sonnet/llm_sem_data_sonnet_full37_itemwise_nothink_fullscale.csv",
+        "singlerun_csv": "outputs/full37_sonnet/single_run/llm_sem_data_sonnet_full37.csv",
+        "singlerun_tag": "sonnetfull37",
+        "usage_json": "outputs/full37_sonnet/usage_sonnet_full37_itemwise_nothink_fullscale.json",
+        "run_meta_dir": "outputs/full37_sonnet/run_meta",
+        "full_instrument": True,
+        "item_text": "administered",
+        "frozen": False,
+    },
 }

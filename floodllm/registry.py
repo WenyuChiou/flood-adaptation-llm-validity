@@ -66,6 +66,10 @@ REGISTRY = {
         display="gemma4:12b, full instrument, own retained items", arm="gemma_full37",
         out_root="outputs/full37", is_si=True, frozen=False,
         usage_json="outputs/full37/usage_gemma_full37_itemwise_nothink_fullscale.json"),
+    "sonnet_full37": ModelEntry(              # frontier model on the SAME full instrument
+        display="claude-sonnet, full instrument, own retained items", arm="sonnet_full37",
+        out_root="outputs/full37_sonnet", is_si=False, frozen=False,
+        usage_json="outputs/full37_sonnet/usage_sonnet_full37_itemwise_nothink_fullscale.json"),
 }
 
 

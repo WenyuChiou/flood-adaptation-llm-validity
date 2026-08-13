@@ -43,6 +43,7 @@ LEVEL_NAME_MAP = {
     # from the model's OWN retained set, not the human's -- the two sides of its violin are
     # not the same measurement, and the name is one of the few strings a reader actually sees.
     "gemmafull37": "gemma4:12b, full instrument, own items",
+    "sonnetfull37": "claude-sonnet, full instrument, own items",
 }
 EQUITY_NAME_MAP = {
     "fiwg12bD3nt": "gemma4:12b, score-only",
@@ -51,6 +52,7 @@ EQUITY_NAME_MAP = {
     "mistral7nt": "mistral:7b, score-only",
     "sonnet46nt": "claude-sonnet-4-6, score-only",
     "gemmafull37": "gemma4:12b, full instrument, own items",
+    "sonnetfull37": "claude-sonnet, full instrument, own items",
 }
 INCOH_THRESH = 0.60
 

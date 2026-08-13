@@ -130,6 +130,17 @@ _JSON_SYSTEM = (
     "markdown code fences, no commentary before or after."
 )
 
+# The survey-faithful arm does NOT ask for JSON. Its construct blocks want one
+# "ITEM <n> | score: <int>" line per item and its adaptation questions want a bare integer, so
+# _JSON_SYSTEM would contradict the user prompt on every call. A model that obeys the system
+# instruction returns an object, the strict parsers reject it, and every rejection costs a paid
+# retry -- so the format instruction has to match the arm.
+_FORMAT_SYSTEM = (
+    "You are simulating a household survey respondent. Follow the output format the user "
+    "specifies EXACTLY — no commentary, no explanation, no markdown code fences, and nothing "
+    "before or after the requested output."
+)
+
 # Separator that run_elicitation puts between the (reused) persona prefix and
 # the (per-call) instructions/items. Splitting here lets us cache the persona.
 _PERSONA_SEP = "\n\n---\n\n"
@@ -205,6 +216,7 @@ class AnthropicBackend:
     _warned_no_temp = False
 
     def __init__(self, model="claude-opus-4-8", temperature=config.TEMPERATURE,
+                 system_prompt=None,
                  num_predict=config.NUM_PREDICT, timeout=120, max_retries=4,
                  cache_persona=True):
         try:
@@ -225,6 +237,11 @@ class AnthropicBackend:
 
         self._anthropic = anthropic
         self.model = model
+        # Defaults to the JSON instruction the committed arms ran under, so they are unchanged.
+        # The survey-faithful arm passes _FORMAT_SYSTEM: its prompts ask for "ITEM n | score: N"
+        # lines and bare integers, and telling the model to emit JSON on top of that buys a
+        # rejected parse and a paid retry on every call.
+        self.system_prompt = _JSON_SYSTEM if system_prompt is None else system_prompt
         self.temperature = temperature
         self.max_tokens = num_predict            # Ollama's num_predict ~ max_tokens
         self.cache_persona = cache_persona
@@ -246,7 +263,7 @@ class AnthropicBackend:
         return None, prompt
 
     def _build_system(self, persona):
-        system = [{"type": "text", "text": _JSON_SYSTEM}]
+        system = [{"type": "text", "text": self.system_prompt}]
         if persona:
             # Cache breakpoint on the persona: caches the JSON instruction +
             # this profile's persona together for the profile's later calls.

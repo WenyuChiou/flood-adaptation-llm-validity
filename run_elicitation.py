@@ -16,6 +16,7 @@ import pandas as pd
 
 import config
 import floodllm.prompts as _prompts
+from floodllm import paths
 from floodllm.backends import LLMCallError, get_backend
 from floodllm.datasets import _all_item_columns, aggregate_responses, prepare_sem_dataset
 from floodllm.elicit import AgentResponse, call_llm, elicit_one_run, run_experiment, _print_usage, _probe
@@ -216,13 +217,27 @@ def main():
         print(f"\n=== model={model} ({_backend_label(model).lower()}) "
               f"prompt={args.prompt_variant} ===")
         _temp_kw = {} if args.temperature is None else {"temperature": args.temperature}
+        # The survey-faithful arm's prompts are line-format and bare-integer, not JSON. On the
+        # Anthropic path the default system instruction demands JSON, which contradicts them on
+        # every call and turns each obedient reply into a rejected parse plus a PAID retry.
+        _sys_kw = {}
+        if args.full_instrument and str(model).startswith("claude"):
+            from floodllm.backends import _FORMAT_SYSTEM
+            _sys_kw = {"system_prompt": _FORMAT_SYSTEM}
         backend = get_backend(model, use_mock=args.mock, num_predict=num_predict,
-                              thinking=args.thinking, **_temp_kw)
+                              thinking=args.thinking, **_temp_kw, **_sys_kw)
 
-        # The survey-faithful arm's item columns and action columns differ from every other arm's,
-        # so its outputs live in their own directory rather than mixing with them in outputs/.
-        run_dir = os.path.join(config.OUTPUT_DIR, "full37") if args.full_instrument \
-            else config.OUTPUT_DIR
+        # Where this arm's data lands. Taken from the REGISTRY when --tag names a registered arm,
+        # so the run writes exactly where the analysis will later look for it. The previous form
+        # hardcoded "full37" for every --full-instrument invocation, which sent a second
+        # full-instrument arm (sonnet) into the first one's directory -- next to a live checkpoint.
+        arm_cfg = paths.ARMS.get(args.tag) if args.tag else None
+        if arm_cfg:
+            run_dir = os.path.dirname(arm_cfg["checkpoint"]) or config.OUTPUT_DIR
+        elif args.full_instrument:
+            run_dir = os.path.join(config.OUTPUT_DIR, "full37")
+        else:
+            run_dir = config.OUTPUT_DIR
         os.makedirs(run_dir, exist_ok=True)
 
         meta = None
