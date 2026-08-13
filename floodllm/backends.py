@@ -183,6 +183,27 @@ def _load_openai_key():
     return _load_key(("OPENAI_API_KEY",), "OPENAI_KEY_FILE")
 
 
+# Models whose temperature is FIXED: they reject every value except this one. Verified by calling
+# (2026-08-13): claude-sonnet-5 accepts temperature=1 and rejects 0.7 and 0 with "`temperature` is
+# deprecated for this model"; top_p, top_k and seed are refused outright.
+#
+# The value is sent EXPLICITLY rather than omitted. Omitting it runs at a vendor default that never
+# appears in the request or the provenance record, which is precisely the "what temperature was
+# this actually run at?" question a reviewer asks and the run cannot answer. Sending it makes the
+# sampling regime a recorded fact, and makes a mismatch with the configured temperature loud
+# instead of silent.
+_FIXED_TEMPERATURE = {"sonnet-5": 1.0}
+
+
+def _fixed_temperature(model: str):
+    """The only temperature this model accepts, or None if it accepts a range."""
+    m = model.lower()
+    for key, value in _FIXED_TEMPERATURE.items():
+        if key in m:
+            return value
+    return None
+
+
 def _supports_sampling(model: str) -> bool:
     """
     Some models removed temperature/top_p/top_k — sending them returns a 400 on EVERY call, so this
@@ -291,7 +312,18 @@ class AnthropicBackend:
             "system": system,
             "messages": [{"role": "user", "content": user_text}],
         }
-        if _supports_sampling(self.model):
+        fixed = _fixed_temperature(self.model)
+        if fixed is not None:
+            # Fixed-temperature model: send its one legal value so the request records the sampling
+            # regime, and say so once if the configured temperature cannot be honoured.
+            kwargs["temperature"] = fixed
+            if abs(self.temperature - fixed) > 1e-9 and not AnthropicBackend._warned_no_temp:
+                AnthropicBackend._warned_no_temp = True
+                print(f"  [warn] {self.model} runs at a FIXED temperature of {fixed}; the "
+                      f"configured {self.temperature} cannot be applied and is NOT in effect. "
+                      f"Run-to-run variance is therefore not comparable with an arm run at "
+                      f"{self.temperature} -- state this in Methods.")
+        elif _supports_sampling(self.model):
             kwargs["temperature"] = self.temperature
         elif not AnthropicBackend._warned_no_temp:
             AnthropicBackend._warned_no_temp = True
