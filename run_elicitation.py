@@ -107,6 +107,14 @@ def main():
                          "survey matrix headers did, instead of labelling only the endpoints; "
                          "it is what the survey-faithful arm uses. "
                          "Appended to the output tag.")
+    ap.add_argument("--run-major", action="store_true",
+                    help="complete run 1 across ALL households before starting run 2, instead of "
+                         "finishing all runs for one household at a time. Same calls, different "
+                         "order. Use it for long jobs: a complete run is what purification, "
+                         "reliability and the violin figures need, and profile-major yields its "
+                         "first complete run only when the last household finishes. Also degrades "
+                         "better -- interrupted at 60%% this leaves complete runs rather than ten "
+                         "partial ones. Resume is unaffected (keyed on group/profile/run).")
     ap.add_argument("--num-predict", type=int, default=None,
                     help="override the per-call output-token cap (default: 160 in brief mode, "
                          "256 in brief + --full-instrument, config.NUM_PREDICT otherwise)")
@@ -243,7 +251,7 @@ def main():
                                    prompt_variant=args.prompt_variant,
                                    overwrite=args.fresh,
                                    full_instrument=args.full_instrument,
-                                   meta=meta)
+                                   meta=meta, run_major=args.run_major)
         if meta is not None:
             meta.write()
         # Compute-cost capture (Methods): backend-summed Ollama tokens + wall clock.

@@ -230,8 +230,32 @@ def elicit_one_run(backend, profile, persona_prompt, run_id, prompt_variant="ite
 
 def run_experiment(survey_df, backend, cap, n_runs, seed=42,
                    checkpoint_path=None, prompt_variant="itemwise", overwrite=False,
-                   ablation=None, full_instrument=False, meta=None):
+                   ablation=None, full_instrument=False, meta=None, run_major=False):
     """`full_instrument=False` reproduces the committed arms exactly.
+
+    `run_major` changes only the ORDER in which the same calls are issued. The default
+    (profile-major) finishes all `n_runs` for one household before moving on, which is what every
+    committed arm did. `run_major=True` instead completes run 1 across all households, then run 2.
+
+    Order matters here for two reasons, both about what an interrupted or in-progress job is worth:
+
+      * A COMPLETE RUN is the unit every downstream statistic needs. Purification, reliability, the
+        violin figures and the per-run SEM all want 937 households sharing one run_id. Profile-major
+        reaches its first complete run only when the LAST household finishes, so a 60-hour job
+        yields nothing analysable until the very end.
+      * It degrades gracefully. Killed at 60%, run-major leaves six complete, analysable runs;
+        profile-major leaves ten runs that are each 60% done -- that is, no complete run at all.
+
+    Resume is unaffected either way: the checkpoint is keyed on (group, profile_id, run), so
+    switching order mid-arm skips exactly the work already done and loses nothing.
+
+    One constraint on run_major. `prompts._want_reasons()` draws from a module-level RNG on every
+    action-prompt call whenever reasons are sampled rather than always-on (`--brief`), so reordering
+    the calls reorders that stream and changes WHICH calls capture a reason trace. It is inert for
+    both arms that exist today -- the full-instrument arm returns from Stage 3a before the action
+    prompt is ever built, and the committed arms run without `--brief` so the sampler is never
+    consulted -- but a future `--brief` run WITHOUT `--full-instrument` must not assume its reason
+    sampling matches a profile-major run of the same seed.
 
     `full_instrument=True` is the survey-faithful arm: all 37 construct items (so the model's
     factor structure is estimated from its own answers rather than inherited from the human
@@ -300,37 +324,53 @@ def run_experiment(survey_df, backend, cap, n_runs, seed=42,
         if meta is not None:
             meta.set_routing(counts)
 
-    for group in config.GROUPS:
-        profs = profiles_by_group[group]
-        print(f"  [{group}] {len(profs)} profiles x {n_runs} runs")
-        for j, profile in enumerate(profs):
-            persona_prompt = build_persona_prompt(profile)
-            adaptation_items = (config.adaptation_items_for(profile.tenure)
-                                if full_instrument else None)
-            for run in range(1, n_runs + 1):
-                if (group, profile.profile_id, run) in done:
-                    if meta is not None:
-                        meta.skip_resumed(run, profile.tenure)
-                    continue        # already done in a previous session
-                if meta is not None:
-                    meta.begin(run)
-                resp = elicit_one_run(backend, profile, persona_prompt, run,
-                                      prompt_variant=prompt_variant,
-                                      items_by_con=items_by_con,
-                                      adaptation_items=adaptation_items,
-                                      tenure=profile.tenure if full_instrument else None,
-                                      item_text=item_text)
-                all_responses.append(resp)
-                if checkpoint_path:
-                    _append_checkpoint(checkpoint_path, resp)
-                if meta is not None:
-                    meta.record_response(resp)
-            if (j + 1) % 25 == 0:
-                print(f"    [{group}: {j + 1}/{len(profs)} profiles]")
-                if meta is not None:
-                    # Flushed as the run proceeds: this arm takes tens of hours, and a record that
-                    # only exists after a clean exit is exactly the record a crash destroys.
-                    meta.write(verbose=False)
+    # One work item per household, in the original group-then-profile order.
+    work = [(group, profile, build_persona_prompt(profile),
+             config.adaptation_items_for(profile.tenure) if full_instrument else None)
+            for group in config.GROUPS for profile in profiles_by_group[group]]
+
+    if run_major:
+        # Run 1 for every household, then run 2, and so on. Order only -- the same calls are made.
+        schedule = [(run, w) for run in range(1, n_runs + 1) for w in work]
+        print(f"  [order] run-major: completing each run across all {len(work)} households "
+              f"before starting the next")
+    else:
+        schedule = [(run, w) for w in work for run in range(1, n_runs + 1)]
+        for group in config.GROUPS:
+            print(f"  [{group}] {len(profiles_by_group[group])} profiles x {n_runs} runs")
+
+    # Counts SKIPPED entries too, not just newly elicited ones. Counting only new work would let a
+    # resume grind through hundreds of already-done household-runs without ever flushing provenance,
+    # so a second interruption during that stretch would leave the run_meta records staler than the
+    # checkpoint they describe.
+    done_since_flush = 0
+    for run, (group, profile, persona_prompt, adaptation_items) in schedule:
+        done_since_flush += 1
+        if (group, profile.profile_id, run) in done:
+            if meta is not None:
+                meta.skip_resumed(run, profile.tenure)
+            continue                # already done in a previous session
+        if meta is not None:
+            meta.begin(run)
+        resp = elicit_one_run(backend, profile, persona_prompt, run,
+                              prompt_variant=prompt_variant,
+                              items_by_con=items_by_con,
+                              adaptation_items=adaptation_items,
+                              tenure=profile.tenure if full_instrument else None,
+                              item_text=item_text)
+        all_responses.append(resp)
+        if checkpoint_path:
+            _append_checkpoint(checkpoint_path, resp)
+        if meta is not None:
+            meta.record_response(resp)
+        if done_since_flush >= 250:
+            done_since_flush = 0
+            print(f"    [{len(all_responses)}/{len(work) * n_runs} elicited"
+                  f"{f' | run {run}' if run_major else ''}]", flush=True)
+            if meta is not None:
+                # Flushed as the run proceeds: this arm takes tens of hours, and a record that
+                # only exists after a clean exit is exactly the record a crash destroys.
+                meta.write(verbose=False)
 
     return all_responses
 
