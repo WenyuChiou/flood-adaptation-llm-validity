@@ -119,10 +119,37 @@ EQUITY_PATHS = STRUCTURE_MODELS["figure3"]["equity_paths"]
 EQUITY_NUM = {k: i + 1 for i, (k, _label) in enumerate(EQUITY_PATHS)}
 
 
-def _fit_columns(model, df):
+def model_spec(model, items_by_con=None):
+    """The model spec, with its MEASUREMENT half built from `items_by_con`.
+
+    `None` returns the module-level spec untouched, so every committed arm fits exactly the model it
+    always fitted. A per-source arm passes its own retained set, because otherwise the LLM's
+    structural paths are estimated THROUGH the human measurement model -- the same circularity the
+    per-source CFA removes, sitting in the layer that produces the reported path coefficients.
+
+    It is not cosmetic. On run 1 of the survey-faithful arm, swapping the measurement model moves
+    PA -> CP from -0.422 to +0.367 (a sign reversal) and flips two paths' significance; CP is also
+    the construct whose retained sets differ most between the two sources."""
+    if items_by_con is None:
+        return STRUCTURE_MODELS[model]
+    paths = STRUCTURE_MODELS[model]["paths"]
+    meas = "\n".join(f"{c} =~ {' + '.join(items_by_con[c])}" for c in CONS)
+    by_dv = {}
+    for iv, dv in paths:
+        by_dv.setdefault(dv, []).append(iv)
+    struct = "\n".join(f"{dv} ~ {' + '.join(by_dv[dv])}" for dv in _DV_ORDER if dv in by_dv)
+    base = STRUCTURE_MODELS[model]
+    # Copy the mutable members. A shallow {**base} would share the module-level lists and dict with
+    # every other arm AND the human side, so one in-place edit anywhere would corrupt them all.
+    return {"paths": list(base["paths"]), "pnum": dict(base["pnum"]),
+            "equity_paths": list(base["equity_paths"]), "desc": meas + "\n" + struct}
+
+
+def _fit_columns(model, df, items_by_con=None):
     """SEM fit columns for a model: all measurement items + FI, plus the observed FE column
     when the model has any FE path. Filtered to columns actually present in df."""
-    cols = sum(STRUCTURE_ITEMS.values(), []) + [FI]
+    cols = sum((STRUCTURE_ITEMS if items_by_con is None else items_by_con).values(),
+               []) + [FI]
     if any("FE" in (iv, dv) for iv, dv in STRUCTURE_MODELS[model]["paths"]):
         cols = cols + ["FE"]
     return [c for c in cols if c in df.columns]
@@ -405,7 +432,7 @@ def compute_levels_spread_runs(arm, min_n=937):
 NONID_BETA_MAX = 1.2   # |standardized beta| above this = SEM non-identified (collinearity/Heywood) -> non-estimable
 
 
-def fit_structure_betas(df, model="figure3"):
+def fit_structure_betas(df, model="figure3", items_by_con=None):
     """Fit a structural model (default = Figure3 9-path) and return standardized betas + p.
 
     A standardized path coefficient with |beta| > NONID_BETA_MAX is a non-identification
@@ -414,8 +441,8 @@ def fit_structure_betas(df, model="figure3"):
     """
     from semopy import Model
 
-    spec = STRUCTURE_MODELS[model]
-    fit_cols = _fit_columns(model, df)
+    spec = model_spec(model, items_by_con)
+    fit_cols = _fit_columns(model, df, items_by_con)
     sub = df.dropna(subset=fit_cols)
     fitted = Model(spec["desc"])
     fitted.fit(sub[fit_cols], options={"ftol": 1e-12, "maxiter": 20000})
@@ -441,14 +468,14 @@ _STRUCT_CI_CACHE = {}
 STRUCT_BOOT_N = 500   # bootstrap resamples for the structural-beta 95% CI (tables/sem_results)
 
 
-def _boot_structure_ci(df, model, n_boot, seed=7):
+def _boot_structure_ci(df, model, n_boot, seed=7, items_by_con=None):
     """Nonparametric bootstrap 95% CI per standardized structural beta.
 
     Resamples households with replacement and refits the SEM n_boot times; returns
     {(iv,dv): (lo, hi)} from the 2.5/97.5 percentiles. Operates on single-run input.
     """
-    spec = STRUCTURE_MODELS[model]
-    fit_cols = _fit_columns(model, df)
+    spec = model_spec(model, items_by_con)
+    fit_cols = _fit_columns(model, df, items_by_con)
     sub = df.dropna(subset=fit_cols)
     rng = np.random.RandomState(seed)
     n = len(sub)
@@ -456,7 +483,7 @@ def _boot_structure_ci(df, model, n_boot, seed=7):
     for _ in range(n_boot):
         bs = sub.iloc[rng.randint(0, n, n)]
         try:
-            betas, _, _ = fit_structure_betas(bs, model)
+            betas, _, _ = fit_structure_betas(bs, model, items_by_con)
         except Exception:  # noqa: BLE001 -- degenerate resample; skip it
             continue
         for p in spec["paths"]:
@@ -471,13 +498,19 @@ def _boot_structure_ci(df, model, n_boot, seed=7):
     return out
 
 
-def _cached_structure_ci(key, df, model, n_boot):
+def _cached_structure_ci(key, df, model, n_boot, items_by_con=None):
+    # The item set is PART of the key. Without it a per-source arm could read back a CI
+    # bootstrapped under a different measurement model -- and for a live arm the retained set
+    # is recomputed from whatever runs are complete, so it genuinely can change between calls
+    # in one process.
+    key = key + (None if items_by_con is None
+                 else tuple(sorted((c, tuple(v)) for c, v in items_by_con.items())),)
     if key not in _STRUCT_CI_CACHE:
-        _STRUCT_CI_CACHE[key] = _boot_structure_ci(df, model, n_boot)
+        _STRUCT_CI_CACHE[key] = _boot_structure_ci(df, model, n_boot, items_by_con=items_by_con)
     return _STRUCT_CI_CACHE[key]
 
 
-def compute_structure(arm, model="figure3", n_boot=0):
+def compute_structure(arm, model="figure3", n_boot=0, ai_items=None):
     """Human and AI standardized betas for a structural model (default Figure3 9-path).
 
     n_boot > 0 adds bootstrap 95% CI columns (human_lo/hi, ai_lo/hi); 0 (default, used by
@@ -487,11 +520,13 @@ def compute_structure(arm, model="figure3", n_boot=0):
     cfg = ARMS[arm]
     human = build_survey_dataset(grouping="mgnmg")
     ai = load_llm_dataset(cfg["singlerun_csv"])
+    ai_items = _arm_item_set(arm, ai_items)
     human_betas, human_pvals, human_n = fit_structure_betas(human, model)
-    ai_betas, ai_pvals, ai_n = fit_structure_betas(ai, model)
+    ai_betas, ai_pvals, ai_n = fit_structure_betas(ai, model, ai_items)
     if n_boot:
         human_ci = _cached_structure_ci(("h", model, n_boot), human, model, n_boot)
-        ai_ci = _cached_structure_ci(("a", arm, model, n_boot), ai, model, n_boot)
+        ai_ci = _cached_structure_ci(("a", arm, model, n_boot), ai, model, n_boot,
+                                     items_by_con=ai_items)
     else:
         human_ci = ai_ci = None
 
@@ -519,7 +554,7 @@ def compute_structure(arm, model="figure3", n_boot=0):
     return pd.DataFrame(rows)
 
 
-def compute_structure_runs(arm, model="figure3", min_n=937):
+def compute_structure_runs(arm, model="figure3", min_n=937, ai_items=None):
     """Median-of-runs structural betas (A1/B1) for the paper Table 3 and the §4.3 figures.
 
     The human baseline is fit once (fixed). The AI side is the MEDIAN across the N complete
@@ -543,6 +578,7 @@ def compute_structure_runs(arm, model="figure3", min_n=937):
     cfg = ARMS[arm]
     ckpt = RUNS_CHECKPOINT[arm]
     human = build_survey_dataset(grouping="mgnmg")
+    ai_items = _arm_item_set(arm, ai_items)
     human_betas, human_pvals, human_n = fit_structure_betas(human, model)
     runs = _complete_runs(ckpt, min_n)
 
@@ -556,7 +592,7 @@ def compute_structure_runs(arm, model="figure3", min_n=937):
         cfg["checkpoint"] = ckpt
         for r in runs:
             extract_single_run(arm, run_id=r)
-            ab, ap, ai_n = fit_structure_betas(load_llm_dataset(csv), model)
+            ab, ap, ai_n = fit_structure_betas(load_llm_dataset(csv), model, ai_items)
             for p in spec["paths"]:
                 b = ab.get(p)
                 if b is not None and b == b:   # drop NaN = non-estimable in this run
@@ -596,13 +632,13 @@ def compute_structure_runs(arm, model="figure3", min_n=937):
     return pd.DataFrame(rows)
 
 
-def fit_equity_betas(df, group, model="figure3"):
+def fit_equity_betas(df, group, model="figure3", items_by_con=None):
     """Fit the per-group structural model (default Figure3 9-path) for one stratum."""
     from semopy import Model
 
-    spec = STRUCTURE_MODELS[model]
+    spec = model_spec(model, items_by_con)
     sub = df if group == "POOLED" else df[df["group"] == group]
-    fit_cols = _fit_columns(model, df)
+    fit_cols = _fit_columns(model, df, items_by_con)
     sub = sub.dropna(subset=fit_cols)
     out = {}
     try:
@@ -680,7 +716,7 @@ def compute_equity(arm, model="figure3", ai_items=None, human_items=None):
     ai_n = {}
     for group in ["MG", "NMG"]:
         human_betas[group], human_n[group] = fit_equity_betas(human, group, model)
-        ai_betas[group], ai_n[group] = fit_equity_betas(ai_sem, group, model)
+        ai_betas[group], ai_n[group] = fit_equity_betas(ai_sem, group, model, ai_items)
         for key, label in spec["equity_paths"]:
             hb, hp = human_betas[group].get(key, (np.nan, 1))
             ab, ap = ai_betas[group].get(key, (np.nan, 1))
@@ -702,7 +738,7 @@ def compute_equity(arm, model="figure3", ai_items=None, human_items=None):
     return pd.DataFrame(rows)
 
 
-def compute_equity_runs(arm, model="figure3", min_n=937):
+def compute_equity_runs(arm, model="figure3", min_n=937, ai_items=None):
     """Median-of-runs within-group equity (A1/B1) for Table 4 + the §4.4 scatter/dumbbell.
 
     Per group x construct (spread) and group x path (structure), the AI side is the MEDIAN across
@@ -729,6 +765,7 @@ def compute_equity_runs(arm, model="figure3", min_n=937):
     human = build_survey_dataset(grouping="mgnmg")
     groups = ["MG", "NMG"]
     human_spread = {(g, c): _equity_comp(human[human["group"] == g], c) for g in groups for c in CONS}
+    ai_items = _arm_item_set(arm, ai_items)
     human_betas, human_n = {}, {}
     for g in groups:
         human_betas[g], human_n[g] = fit_equity_betas(human, g, model)
@@ -751,7 +788,7 @@ def compute_equity_runs(arm, model="figure3", min_n=937):
                 ag = ai_spread[ai_spread["group"] == g]
                 for c in CONS:
                     spread_per[(g, c)].append(_std_ratio(_equity_comp(ag, c), human_spread[(g, c)]))
-                ab, n = fit_equity_betas(ai_sem, g, model)
+                ab, n = fit_equity_betas(ai_sem, g, model, ai_items)
                 ai_n[g] = n
                 for k, _l in spec["equity_paths"]:
                     b, p = ab.get(k, (np.nan, 1))

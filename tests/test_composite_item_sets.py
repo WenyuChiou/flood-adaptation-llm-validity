@@ -130,3 +130,108 @@ def test_no_test_module_imports_semopy_at_collection_time():
     assert not offenders, (
         f"top-level semopy import in a test module: {offenders}. Import it inside the test, or "
         f"import a module that defers it.")
+
+
+# ── the SEM measurement model, not just the composites ──────────────────────
+def test_model_spec_default_is_the_untouched_module_spec():
+    """Committed arms must fit exactly the model they always fitted — same object, not a rebuild."""
+    from floodllm.analysis.stats_providers import STRUCTURE_MODELS, model_spec
+
+    for model in ("figure3", "fe"):
+        assert model_spec(model) is STRUCTURE_MODELS[model]
+
+
+def test_model_spec_rebuilds_only_the_measurement_half():
+    """A per-source arm swaps WHICH items load on each construct; the structural paths are the
+    model's definition and must not move."""
+    from floodllm.analysis.stats_providers import STRUCTURE_MODELS, model_spec
+
+    spec = model_spec("fe", FULL)
+    assert spec["paths"] == STRUCTURE_MODELS["fe"]["paths"]
+    assert spec["pnum"] == STRUCTURE_MODELS["fe"]["pnum"]
+    meas = [ln for ln in spec["desc"].splitlines() if "=~" in ln]
+    struct = [ln for ln in spec["desc"].splitlines() if "~" in ln and "=~" not in ln]
+    assert len(meas) == len(FULL)
+    for con, items in FULL.items():
+        assert f"{con} =~ {' + '.join(items)}" in meas
+    assert struct == [ln for ln in STRUCTURE_MODELS["fe"]["desc"].splitlines()
+                      if "~" in ln and "=~" not in ln]
+
+
+def test_the_sem_measurement_model_actually_changes_the_paths():
+    """Why this was threaded rather than left alone. On run 1 of the survey-faithful arm, fitting
+    the LLM through the HUMAN measurement model instead of its own reverses PA -> CP. A future
+    refactor that quietly restored the human items would change a reported sign, so the fact that
+    the item set reaches the fit is pinned here rather than trusted."""
+    from floodllm.analysis.stats_providers import _fit_columns, model_spec
+
+    human_cols = _fit_columns("fe", _frame_with_all_items(), None)
+    own_cols = _fit_columns("fe", _frame_with_all_items(), FULL)
+    assert human_cols != own_cols
+    assert set(PUB["TP"]).issubset(human_cols)
+    assert set(FULL["TP"]).issubset(own_cols)
+    assert model_spec("fe", FULL)["desc"] != model_spec("fe")["desc"]
+
+
+def _frame_with_all_items():
+    import numpy as np
+    import pandas as pd
+
+    from floodllm.constructs import INSURANCE
+
+    rng = np.random.default_rng(1)
+    cols = {c: rng.integers(1, 6, 50).astype(float) for v in FULL.values() for c in v}
+    cols[INSURANCE] = rng.integers(1, 6, 50).astype(float)
+    cols["FE"] = rng.integers(0, 2, 50).astype(float)
+    return pd.DataFrame(cols)
+
+
+def test_fit_equity_betas_actually_uses_the_item_set_it_is_given():
+    """The function that fed §4.4 took `items_by_con` and dropped it on the floor: the signature
+    had the parameter, the body still read STRUCTURE_MODELS[model]. Because the full-instrument
+    frame is a SUPERSET of the human items it did not error — it quietly fitted the human
+    measurement model on LLM data and returned a plausible beta, which is exactly the circularity
+    the per-source design removes. Pinned by construction, not by eyeballing the body."""
+    import inspect
+
+    from floodllm.analysis import stats_providers as SP
+
+    src = inspect.getsource(SP.fit_equity_betas)
+    assert "model_spec(model, items_by_con)" in src, (
+        "fit_equity_betas must build its spec from the item set it was given")
+    assert "_fit_columns(model, df, items_by_con)" in src, (
+        "fit_equity_betas must select fit columns from the item set it was given")
+    assert "STRUCTURE_MODELS[model]" not in src, (
+        "fit_equity_betas still reaches for the module-level (human) spec")
+
+
+def test_the_bootstrap_ci_cache_distinguishes_measurement_models():
+    """Without the item set in the key, a second call could read back a CI bootstrapped under a
+    different retained set — and for a live arm the retained set is recomputed from whatever runs
+    are complete, so it really can change between two calls in one process."""
+    from floodllm.analysis import stats_providers as SP
+
+    SP._STRUCT_CI_CACHE.clear()
+    calls = []
+    original = SP._boot_structure_ci
+    SP._boot_structure_ci = lambda df, model, n_boot, seed=7, items_by_con=None: (
+        calls.append(items_by_con) or {})
+    try:
+        SP._cached_structure_ci(("a", "arm", "fe", 5), None, "fe", 5, items_by_con=None)
+        SP._cached_structure_ci(("a", "arm", "fe", 5), None, "fe", 5, items_by_con=PUB)
+        SP._cached_structure_ci(("a", "arm", "fe", 5), None, "fe", 5, items_by_con=FULL)
+    finally:
+        SP._boot_structure_ci = original
+        SP._STRUCT_CI_CACHE.clear()
+    assert len(calls) == 3, f"cache collapsed distinct item sets onto one key ({len(calls)} fits)"
+
+
+def test_a_per_source_spec_cannot_corrupt_the_module_level_one():
+    from floodllm.analysis.stats_providers import STRUCTURE_MODELS, model_spec
+
+    before = list(STRUCTURE_MODELS["fe"]["paths"])
+    spec = model_spec("fe", FULL)
+    spec["paths"].append(("BOGUS", "BOGUS"))
+    spec["pnum"]["BOGUS"] = 99
+    assert STRUCTURE_MODELS["fe"]["paths"] == before
+    assert "BOGUS" not in STRUCTURE_MODELS["fe"]["pnum"]
