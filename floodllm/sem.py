@@ -24,7 +24,14 @@ import os
 
 import numpy as np
 import pandas as pd
-from semopy import Model
+
+# semopy is imported inside fit_sem, not here. A module-level semopy import makes this module --
+# and everything that imports it, which includes analysis.stats_providers and therefore most of the
+# figure and table code -- unimportable at pytest COLLECTION time without breaking output capture
+# for the whole session: one test module importing this chain turned 156 passing tests into
+# "1 failed, 145 passed, 67 errors", every error an unrelated test dying on
+# "ValueError: I/O operation on closed file". stats_providers.py, reliability.py and purify.py
+# already defer it for the same reason. Model is used at exactly one site below.
 
 from floodllm import config
 from floodllm.constructs import (
@@ -218,6 +225,8 @@ def fit_sem(df, label, groups=None):
     POOLED fit is always added first and uses GROUP_PREDICTOR (the H1-H3
     dummy) regardless of grouping.
     """
+    from semopy import Model
+
     if groups is None:
         groups = config.GROUPS
     item_cols = _used_item_columns() + ["FE", INSURANCE]

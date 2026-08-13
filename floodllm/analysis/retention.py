@@ -198,6 +198,26 @@ def retention_table(arm, min_n=937, items_by_con=None, survey_df=None):
     return table, per_run
 
 
+def retained_items(arm, run_id=None, min_n=937):
+    """The item set an arm's OWN measurement model keeps: {construct: [items]}.
+
+    `run_id` returns that run's retained set. The default returns the STRICT-MAJORITY set across all
+    complete runs, which is what a figure should use: the paper reports one retained set per source,
+    and a figure built from a single run's set would show items the reported table says were dropped.
+    An item kept in exactly half the runs is not retained -- see retention_table."""
+    per_run, runs = generated_purification(arm, min_n=min_n)
+    if run_id is not None:
+        return {c: list(v) for c, v in per_run[run_id].retained.items()}
+    out = {}
+    for con in per_run[runs[0]].retained:
+        items = []
+        for item in config.CONSTRUCT_ITEMS_FULL.get(con, per_run[runs[0]].retained[con]):
+            if sum(1 for r in runs if item in per_run[r].retained.get(con, [])) > len(runs) / 2:
+                items.append(item)
+        out[con] = items
+    return out
+
+
 def retention_summary(table):
     """Per-construct counts, the shape a Methods paragraph or an SI table needs."""
     g = table.groupby("construct", sort=False)

@@ -13,7 +13,7 @@ import pandas as pd
 from floodllm import config
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
 from floodllm.paths import ARMS, ROOT
-from floodllm.reliability import alpha_for_construct
+from floodllm.reliability import ITEMS as reliability_ITEMS, alpha_for_construct
 from floodllm.sem import INSURANCE
 
 
@@ -135,13 +135,55 @@ def _boot_ratio(num_vals, den_vals, fn, nboot=2000, seed=0, lo=2.5, hi=97.5):
     return np.nanpercentile(out, [lo, hi])
 
 
-def _levels_comp(df, construct):
-    items = [i for i in config.CONSTRUCT_ITEMS[construct] if i in df.columns]
+def _comp_cols(df, construct, items_by_con, default):
+    """Columns to average for one construct.
+
+    `items_by_con=None` keeps the historical behaviour exactly: the human-purified set, silently
+    intersected with whatever columns the frame has. That leniency is why a full-instrument frame
+    (37 item columns) used to yield a perfectly plausible violin computed on the HUMAN 24 -- TP
+    quietly dropped 5 of its 11 items -- which is the circularity the per-source design removes.
+
+    When a caller names the set explicitly it is treated as a contract, not a suggestion: a missing
+    column is an error, because silently averaging a subset of the items someone asked for produces
+    a number that looks right and answers a different question."""
+    if items_by_con is None:
+        return [i for i in default[construct] if i in df.columns]
+    wanted = list(items_by_con[construct])
+    missing = [i for i in wanted if i not in df.columns]
+    if missing:
+        raise KeyError(
+            f"{construct}: composite was asked for {len(wanted)} items but the frame is missing "
+            f"{missing}. Averaging the remainder would silently report a different construct.")
+    return wanted
+
+
+def _arm_item_set(arm, explicit):
+    """Which item set THIS arm's construct scores are built from.
+
+    Resolved by arm, not left to each caller. The strictness in _comp_cols only fires for a caller
+    who passes a set; it cannot catch one who forgets, and every existing call site
+    (figures, tables, paper builders) calls compute_levels_spread(arm) with no item set at all. So
+    for a full-instrument arm the set is looked up here, and `compute_levels_spread("gemma_full37")`
+    written the ordinary way gets the model's own retained items rather than silently averaging the
+    human's indices out of a 37-column frame.
+
+    Committed arms return None and keep the published set, byte-identically."""
+    if explicit is not None:
+        return explicit
+    if not ARMS[arm].get("full_instrument"):
+        return None
+    from floodllm.analysis.retention import retained_items      # deferred: imports semopy
+
+    return retained_items(arm)
+
+
+def _levels_comp(df, construct, items_by_con=None):
+    items = _comp_cols(df, construct, items_by_con, config.CONSTRUCT_ITEMS)
     return df[items].mean(axis=1).dropna().values
 
 
-def _equity_comp(df, construct):
-    items = [i for i in STRUCTURE_ITEMS[construct] if i in df.columns]
+def _equity_comp(df, construct, items_by_con=None):
+    items = _comp_cols(df, construct, items_by_con, STRUCTURE_ITEMS)
     return df[items].apply(pd.to_numeric, errors="coerce").mean(axis=1).dropna().values
 
 
@@ -154,18 +196,31 @@ def _std_ratio(ai_values, human_values):
     return np.std(ai_values, ddof=1) / np.std(human_values, ddof=1)
 
 
-def compute_levels_spread(arm):
-    """Return construct-level human/AI level and spread statistics."""
+def compute_levels_spread(arm, ai_items=None, human_items=None):
+    """Return construct-level human/AI level and spread statistics.
+
+    `ai_items` / `human_items` name the item set each SOURCE's construct score is built from. Both
+    default to None = the published human set, which is what every committed arm reports and must
+    keep reporting.
+
+    The survey-faithful arm passes its own purified set as `ai_items`, so the two sides' scores come
+    from DIFFERENT items by design (the per-source measurement model). The item lists actually used
+    are returned on every row, because a level or spread comparison between composites built from
+    different items is not a like-for-like measurement and nothing downstream should have to
+    re-derive that to say so."""
     cfg = ARMS[arm]
     tag = cfg["singlerun_tag"]
+    ai_items = _arm_item_set(arm, ai_items)
     human = build_survey_dataset(grouping="mgnmg")
     ai = pd.read_csv(cfg["singlerun_csv"])
-    incoherent = {c for c in CONS if alpha_for_construct(ai, c) < INCOH_THRESH}
+    alpha_items = reliability_ITEMS if ai_items is None else ai_items
+    incoherent = {c for c in CONS
+                  if alpha_for_construct(ai, c, items_by_con=alpha_items) < INCOH_THRESH}
 
     rows = []
     for construct in CONS:
-        human_values = _levels_comp(human, construct)
-        ai_values = _levels_comp(ai, construct)
+        human_values = _levels_comp(human, construct, human_items)
+        ai_values = _levels_comp(ai, construct, ai_items)
         lo, hi = _boot_ratio(ai_values, human_values, lambda x: np.std(x, ddof=1))
         rows.append({
             "construct": construct,
@@ -176,6 +231,13 @@ def compute_levels_spread(arm):
             "ai_n": len(ai),
             "human_values": human_values,
             "ai_values": ai_values,
+            # The item sets the two composites were actually built from. Equal for every committed
+            # arm; different by design for the survey-faithful one, and a caption that does not say
+            # so would present two different measurements as one comparison.
+            "human_items": list((config.CONSTRUCT_ITEMS if human_items is None
+                                 else human_items)[construct]),
+            "ai_items": list((config.CONSTRUCT_ITEMS if ai_items is None
+                              else ai_items)[construct]),
             "human_mean": np.mean(human_values),
             "human_sd": np.std(human_values, ddof=1),
             "human_median": np.median(human_values),
@@ -521,12 +583,17 @@ def fit_equity_betas(df, group, model="figure3"):
     return out, len(sub)
 
 
-def compute_equity(arm, model="figure3"):
-    """Return within-group spread (model-independent) and per-group structure rows (default Figure3)."""
+def compute_equity(arm, model="figure3", ai_items=None, human_items=None):
+    """Return within-group spread (model-independent) and per-group structure rows (default Figure3).
+
+    `ai_items` / `human_items` name each source's item set for the WITHIN-GROUP SPREAD rows, the
+    same way compute_levels_spread does; both default to the published human set. The structure
+    rows are SEM output and are unaffected -- the measurement model there is the SEM's own."""
     spec = STRUCTURE_MODELS[model]
     equity_num = {k: i + 1 for i, (k, _label) in enumerate(spec["equity_paths"])}
     cfg = ARMS[arm]
     tag = cfg["singlerun_tag"]
+    ai_items = _arm_item_set(arm, ai_items)
     human = build_survey_dataset(grouping="mgnmg")
     ai_spread = pd.read_csv(cfg["singlerun_csv"])
     ai_sem = load_llm_dataset(cfg["singlerun_csv"])
@@ -537,8 +604,8 @@ def compute_equity(arm, model="figure3"):
         human_group = human[human["group"] == group]
         ai_group = ai_spread[ai_spread["group"] == group]
         for construct in CONS:
-            human_values = _equity_comp(human_group, construct)
-            ai_values = _equity_comp(ai_group, construct)
+            human_values = _equity_comp(human_group, construct, human_items)
+            ai_values = _equity_comp(ai_group, construct, ai_items)
             lo, hi = _boot_ratio(ai_values, human_values, lambda x: np.std(x, ddof=1))
             rows.append({
                 "section": "spread",
@@ -551,6 +618,13 @@ def compute_equity(arm, model="figure3"):
                 "ai_n": len(ai_group),
                 "human_values": human_values,
                 "ai_values": ai_values,
+                # NOTE: only the spread rows carry these; the structure rows below do not, so
+                # this column mixes lists with NaN. Project to an explicit column list before
+                # writing this frame to CSV (sem_export does).
+                "human_items": list((STRUCTURE_ITEMS if human_items is None
+                                     else human_items)[construct]),
+                "ai_items": list((STRUCTURE_ITEMS if ai_items is None
+                                  else ai_items)[construct]),
                 "sd_ratio": _std_ratio(ai_values, human_values),
                 "sd_ratio_ci_low": lo,
                 "sd_ratio_ci_high": hi,
