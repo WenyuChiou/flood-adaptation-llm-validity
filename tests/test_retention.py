@@ -181,3 +181,63 @@ def test_single_run_frame_does_not_write_anything(synthetic_arm, tmp_path):
     df = single_run_frame(arm, run_id=1)
     assert len(df) == n
     assert {p.name for p in tmp_path.iterdir()} == before, "single_run_frame touched disk"
+
+
+# ── the two-indicator floor ─────────────────────────────────────────────────
+def test_the_floor_is_two_indicators_not_three():
+    """Three is the standalone-CFA convention; inside this five-factor model two indicators are
+    identified. At three the rule could not be applied to SP at all — it is asked with exactly
+    three items, so the floor froze it and KEPT an item at lambda 0.207, making SP the one
+    construct exempt from the manuscript's own lambda >= 0.40 criterion."""
+    from floodllm.analysis.purify import MIN_ITEMS
+
+    assert MIN_ITEMS == 2
+
+
+def test_a_construct_asked_with_three_items_can_still_drop_one(synthetic_arm):
+    """SP is the case this floor exists for. Planted weak item in a 3-item construct must be
+    dropped, and the construct must NOT come back flagged non-identifiable."""
+    import json
+
+    import numpy as np
+
+    from floodllm.analysis.purify import purify
+
+    rng = np.random.default_rng(5)
+    n = 300
+    weak = {"SP": "Q25_3"}
+    cols = {}
+    for con, items in FULL.items():
+        lat = rng.normal(size=n)
+        for it in items:
+            load = 0.15 if weak.get(con) == it else rng.uniform(0.6, 0.85)
+            v = lat * load + rng.normal(0, np.sqrt(max(1 - load ** 2, .05)), n)
+            cols[it] = np.clip(np.rint(v * 1.1 + 3), 1, 5)
+    result = purify(pd.DataFrame(cols), FULL)
+
+    assert "Q25_3" not in result.retained["SP"], "the weak 3-item-construct item was not dropped"
+    assert len(result.retained["SP"]) == 2
+    assert "SP" not in result.non_identifiable, (
+        "a two-indicator construct must not be reported non-identifiable inside the full model")
+
+
+def test_a_construct_cannot_be_driven_below_two(synthetic_arm):
+    """The floor still holds: a construct whose items are ALL weak stops at two and is flagged,
+    rather than being emptied or padded back up."""
+    import numpy as np
+
+    from floodllm.analysis.purify import purify
+
+    rng = np.random.default_rng(6)
+    n = 300
+    cols = {}
+    for con, items in FULL.items():
+        lat = rng.normal(size=n)
+        for it in items:
+            load = 0.10 if con == "SP" else rng.uniform(0.6, 0.85)
+            v = lat * load + rng.normal(0, np.sqrt(max(1 - load ** 2, .05)), n)
+            cols[it] = np.clip(np.rint(v * 1.1 + 3), 1, 5)
+    result = purify(pd.DataFrame(cols), FULL)
+
+    assert len(result.retained["SP"]) == 2, "the floor did not hold"
+    assert "SP" in result.non_identifiable, "a floor-locked failing construct must be flagged"

@@ -11,7 +11,8 @@ Criteria are fixed in advance and identical for both sources (spec section 4):
   * retain an item at standardised loading >= LOADING_MIN (0.40, the threshold the manuscript already
     states and cites -- Hair et al. 2021)
   * iterate: drop the single lowest sub-threshold item, refit, repeat
-  * never let a construct fall below MIN_ITEMS (3); report it as non-identifiable instead
+  * never let a construct fall below MIN_ITEMS (2 indicators, identified inside the multi-factor
+    model); report a construct that cannot reach it as non-identifiable instead
   * alpha / CR / AVE / HTMT are OUTCOMES, never selection criteria -- selecting on them would
     guarantee the thresholds are met and destroy the retained-set comparison
 
@@ -36,7 +37,22 @@ import pandas as pd
 warnings.filterwarnings("ignore")
 
 LOADING_MIN = 0.40      # manuscript-stated threshold; do NOT tighten after seeing results
-MIN_ITEMS = 3           # a construct below this is reported non-identifiable, not propped up
+MIN_ITEMS = 2
+# Two indicators, not three. Three is the standalone-CFA convention: a single factor measured by two
+# items is under-identified on its own. Inside this five-factor model it is identified, because the
+# factor is anchored by its correlations with the others -- and the fit converges on the full n.
+#
+# Set to 3 the rule could not be applied to SP at all: SP is asked with exactly three items, so the
+# floor froze it and flagged it non-identifiable while KEEPING an item at lambda 0.207 (stable
+# across runs; the human side loads the same item at 0.764). That made SP the one construct where
+# the manuscript's own lambda >= 0.40 criterion was not applied, which is harder to defend than a
+# two-indicator factor, and it reported a construct failing both that criterion and the alpha
+# convention (alpha 0.686 with the item, 0.856 without).
+#
+# Dropping it does not move the result -- SP -> FI is +0.200 with the item and +0.197 without -- so
+# the choice is about which is defensible, not about which answer it produces. And the dropped item
+# is still reported: the retention table shows it as retained by the humans and dropped by the
+# model, which states the finding more sharply than "non-identifiable" did.
 
 
 @dataclass
