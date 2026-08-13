@@ -23,7 +23,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from semopy import Model, calc_stats
+# semopy is imported inside the functions that fit, not here. A module-level semopy import
+# makes this module unimportable while pytest capture is active -- it breaks capture for the
+# whole session and every later test dies on "ValueError: I/O operation on closed file".
+# purify.py, sem.py, stats_providers.py and reliability.py already defer it for this reason.
 
 from floodllm import reliability as R
 from floodllm.datasets import extract_single_run, load_llm_dataset
@@ -44,6 +47,7 @@ def _fit_indices(desc, cols, df):
 
     Mirrors paper.build_si_tables._fit but returns floats (or None) instead of formatted strings,
     so the values can be aggregated across runs."""
+    from semopy import Model, calc_stats
     try:
         sub = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
         m = Model(desc)

@@ -58,6 +58,14 @@ REGISTRY = {
         display="gemma4:12b, profile without flood cues", arm="gemma_noflood_nothink",
         out_root="outputs/ablations/gemma_noflood", is_si=True, frozen=False,
         usage_json="outputs/ablations/gemma_noflood/usage_gemma_noflood_itemwise_nothink.json"),
+    # Survey-faithful arm: all 37 items, adaptation routed by tenure, and its OWN purified
+    # measurement model rather than the human's surviving items. Its outputs stay under
+    # outputs/full37/ so they never mix with the frozen gemma4-12b tree, whose figures are built
+    # from a different instrument and are not comparable item for item.
+    "gemma_full37": ModelEntry(
+        display="gemma4:12b, full instrument, own retained items", arm="gemma_full37",
+        out_root="outputs/full37", is_si=True, frozen=False,
+        usage_json="outputs/full37/usage_gemma_full37_itemwise_nothink_fullscale.json"),
 }
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 
 from floodllm import registry
-from floodllm.analysis.stats_providers import compute_levels_spread_runs
+from floodllm.analysis.stats_providers import compute_levels_spread_runs, per_source_note
 from floodllm.paths import ROOT
 
 
@@ -27,6 +27,9 @@ def render(arm="nothink"):
     print(f"Table: construct level (Median) + spread (SD), human (n={human_n}) vs LLM. "
           f"LLM = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged); human is fixed.",
           file=out)
+    # Empty for every arm whose two sides share an item set; non-empty only for a per-source
+    # arm, where the medians and SD ratios below are composites of DIFFERENT items.
+    print(per_source_note(stats, prefix=""), end="", file=out)
     print("%-28s %-26s %-26s %s" % ("", "----------- Median -----------",
                                     "------------- SD -------------", "SD ratio"), file=out)
     print("%-28s %-7s %-18s %-7s %-18s %s"

@@ -6,7 +6,10 @@ import os
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
-from semopy import Model, calc_stats
+# semopy is imported inside the functions that fit, not here. A module-level semopy import
+# makes this module unimportable while pytest capture is active -- it breaks capture for the
+# whole session and every later test dies on "ValueError: I/O operation on closed file".
+# purify.py, sem.py, stats_providers.py and reliability.py already defer it for this reason.
 
 from floodllm import config
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
@@ -15,6 +18,7 @@ from floodllm.sem import LATENTS, build_measurement_desc
 
 
 def _fit(df):
+    from semopy import Model, calc_stats
     m = Model(build_measurement_desc())
     m.fit(df)
     return m
@@ -43,6 +47,7 @@ def _loadings(model):
 
 
 def _fitstats(model):
+    from semopy import Model, calc_stats
     try:
         s = calc_stats(model)
         return {k: float(s[k].values[0]) for k in ("CFI", "RMSEA", "TLI") if k in s.columns}

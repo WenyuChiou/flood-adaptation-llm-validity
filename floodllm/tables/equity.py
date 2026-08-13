@@ -29,7 +29,7 @@ import pandas as pd
 from scipy.stats import ttest_ind
 
 from floodllm import registry
-from floodllm.analysis.stats_providers import MODEL_DISPLAY, compute_equity, compute_equity_runs
+from floodllm.analysis.stats_providers import per_source_note, MODEL_DISPLAY, compute_equity, compute_equity_runs
 from floodllm.paths import ROOT
 
 
@@ -151,6 +151,9 @@ def render(arm="nothink", model="figure3"):   # figure3 = table-registry / back-
     print(f"TABLE A (sec 4.4 within-group SPREAD): SD ratio LLM/human per construct; "
           f"LLM = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged).", file=out)
     print("ratio < ~0.9 = LLM compresses within-group household-to-household variation.", file=out)
+    # Non-empty only for a per-source arm: the ratios below then compare composites built from
+    # DIFFERENT items on the two sides, which is a design choice, not a like-for-like result.
+    print(per_source_note(spread, prefix=""), end="", file=out)
     print("%-28s %-24s %-24s" % ("", "------ MG (n=148) ------", "----- NMG (n=789) -----"), file=out)
     print("%-28s %-24s %-24s" % ("construct", "SD ratio [run range]", "SD ratio [run range]"), file=out)
     by_gc = {(r.group, r.construct): r for r in spread.itertuples(index=False)}

@@ -39,6 +39,10 @@ LEVEL_NAME_MAP = {
     "llama31nt": "llama3.1:8b, score-only",
     "mistral7nt": "mistral:7b, score-only",
     "sonnet46nt": "claude-sonnet-4-6, score-only",
+    # Survey-faithful arm. The label says "own items" because its construct scores are built
+    # from the model's OWN retained set, not the human's -- the two sides of its violin are
+    # not the same measurement, and the name is one of the few strings a reader actually sees.
+    "gemmafull37": "gemma4:12b, full instrument, own items",
 }
 EQUITY_NAME_MAP = {
     "fiwg12bD3nt": "gemma4:12b, score-only",
@@ -46,6 +50,7 @@ EQUITY_NAME_MAP = {
     "llama31nt": "llama3.1:8b, score-only",
     "mistral7nt": "mistral:7b, score-only",
     "sonnet46nt": "claude-sonnet-4-6, score-only",
+    "gemmafull37": "gemma4:12b, full instrument, own items",
 }
 INCOH_THRESH = 0.60
 
@@ -175,6 +180,45 @@ def _arm_item_set(arm, explicit):
     from floodllm.analysis.retention import retained_items      # deferred: imports semopy
 
     return retained_items(arm)
+
+
+def per_source_items(stats):
+    """(is_asymmetric, {construct: (human_items, ai_items)}) for a levels/equity stats frame.
+
+    Every reader-facing surface that puts the two sources side by side -- the §4.2 violin, the §4.4
+    by-group violin, the level/spread tables, the docx -- needs the same answer to one question: are
+    these two composites built from the same items? Two half-violins drawn against one axis read as
+    one measurement unless something says otherwise, and a level or SD-ratio difference between
+    composites of different items is a design choice rather than a like-for-like result.
+
+    Compared as SETS. The composite is an unordered mean, so order is not part of the measurement,
+    and retained_items builds its lists in full-instrument order -- ordering alone must never be
+    reported as an asymmetry.
+
+    Returns (False, {}) for a frame that predates the item columns, so older callers still work."""
+    if "human_items" not in getattr(stats, "columns", ()):
+        return False, {}
+    items = {row.construct: (list(row.human_items), list(row.ai_items))
+             for row in stats.itertuples(index=False)}
+    return any(set(h) != set(a) for h, a in items.values()), items
+
+
+def per_source_note(stats, prefix="  "):
+    """One-paragraph disclosure for a text table, or "" when the two sides share their items."""
+    asym, items = per_source_items(stats)
+    if not asym:
+        return ""
+    lines = [f"{prefix}NOTE: the two sources are scored on DIFFERENT items -- each keeps its own "
+             f"retained set (per-source CFA), so the",
+             f"{prefix}medians, SDs and SD ratios below compare composites of different items. "
+             f"Item counts are human|LLM."]
+    for con, (h, a) in items.items():
+        only_h = [i for i in h if i not in a]
+        only_a = [i for i in a if i not in h]
+        if only_h or only_a:
+            lines.append(f"{prefix}  {con} ({len(h)}|{len(a)}): human-only {only_h or '-'}, "
+                         f"LLM-only {only_a or '-'}")
+    return "\n".join(lines) + "\n"
 
 
 def _levels_comp(df, construct, items_by_con=None):

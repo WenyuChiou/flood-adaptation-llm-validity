@@ -11,7 +11,10 @@ Run:  python src/sc_in_sem_check.py
 import sys
 import numpy as np
 import pandas as pd
-from semopy import Model
+# semopy is imported inside the functions that fit, not here. A module-level semopy import
+# makes this module unimportable while pytest capture is active -- it breaks capture for the
+# whole session and every later test dies on "ValueError: I/O operation on closed file".
+# purify.py, sem.py, stats_providers.py and reliability.py already defer it for this reason.
 from floodllm import config
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
 from floodllm.paths import ARMS
@@ -49,6 +52,7 @@ CP ~ PA
 
 
 def diagnose(desc, df, items):
+    from semopy import Model
     sub = df.dropna(subset=[c for c in items if c in df.columns])
     try:
         m = Model(desc)

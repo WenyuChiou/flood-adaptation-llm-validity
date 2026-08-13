@@ -20,6 +20,7 @@ from floodllm.analysis.stats_providers import (
     INCOH_THRESH,
     LEVEL_NAME_MAP,
     compute_levels_spread,
+    per_source_note,
 )
 from floodllm import registry
 from floodllm.figures import style as F
@@ -67,6 +68,8 @@ def main(arm="nothink", model="figure3"):
     ax.set_xticklabels(["SC", "PA", "TP", "CP", "SP"])
     ax.set_ylim(1, 5); ax.set_ylabel("Construct score per household (1–5)")
     ax.set_xlim(-0.7, len(CONS) - 0.3)
+    # Figure STYLE is fixed across the suite -- the per-source item-set asymmetry is disclosed in
+    # the companion table below and in the caption, never by altering the plot.
     F.legend_above(ax, handles=[
         Patch(fc="#CFCFCF", ec=F.HUMAN["color"], label="Human"),
         Patch(fc="white", ec=F.LLM["color"], ls="--", label="LLM-generated household")], ncol=2)
@@ -78,6 +81,7 @@ def main(arm="nothink", model="figure3"):
     # quick checks alongside the figure. The PAPER Table 2 is built by `compute_levels_spread_runs`
     # (median across 10 runs, bracket = [min,max] run range) in floodllm/tables/levels.py + to_docx.
     print(f"\nTable: levels + spread, human vs LLM ({name}); n={int(stats['human_n'].iloc[0])} / {int(stats['ai_n'].iloc[0])}")
+    print(per_source_note(stats), end="")
     print("construct               human median(SD)   LLM median(SD)   Cohen_d   SD ratio [95% CI]   coheres")
     for row in stats.itertuples(index=False):
         print("%-10s  %.2f (%.2f)        %.2f (%.2f)      %+.2f     %.2f [%.2f, %.2f]    %s"
