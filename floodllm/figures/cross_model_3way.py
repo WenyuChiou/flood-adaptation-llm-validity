@@ -31,7 +31,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 from scipy.stats import ttest_ind
 
-from floodllm import paths
+from floodllm import config, paths
 from floodllm.datasets import build_survey_dataset
 from floodllm.analysis.stats_providers import (
     CONS, FI, ARMS,
@@ -48,6 +48,30 @@ OUT = ROOT / "outputs" / "gemma_vs_sonnet" / "figures"
 PAPER = ROOT / "paper" / "main" / "figures"
 SM = ROOT / "paper" / "SM" / "figures"
 GEMMA, SONNET = "nothink", "sonnet46_nothink"
+
+
+def _fi_colname(df):
+    """Name of the elicited insurance column for this arm.
+
+    Presence is not enough -- an all-NaN column of the preferred name would win and discard a
+    populated one further down the list, and hv() would then silently skip that half-violin with
+    only a warning: a wrong figure rather than an error. Same rule datasets.load_llm_dataset
+    applies, so the figure and the SEM cannot disagree about which column is the outcome."""
+    for col in config.INSURANCE_LLM_COLS:
+        if col in df.columns and df[col].notna().any():
+            return col
+    raise KeyError(
+        f"no usable insurance column; have "
+        f"{sorted(c for c in df.columns if c.startswith('action_'))}")
+
+
+def _fi_col(df):
+    """The elicited insurance column, whatever this arm called it.
+
+    Arms disagree: the committed ones wrote action_insurance, the survey-faithful one asks the
+    questionnaire's own item and writes action_fi. Hardcoding either name makes this module
+    KeyError on the other arm."""
+    return np.asarray(df[_fi_colname(df)], float)
 
 # (fill, edge) per source
 CH = ("#C9C9C9", "#444")     # human anchor
@@ -101,28 +125,38 @@ def _star(ai, h):
     return "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else None
 
 
-def _save(fig, stem, dest=PAPER):
+def _save(fig, stem, dest=None):
+    """dest=None -> the manuscript figure set, written via the shared OUT directory.
+
+    An explicit dest redirects BOTH writes. OUT is not scratch space: paper/sync_assets.sh treats
+    outputs/gemma_vs_sonnet/figures/ as the single source of truth for Fig 7-10 and copies from it
+    into paper/main/figures/ on every run. Writing a preview there while redirecting only the copy
+    would leave the next unrelated sync to push that preview into the manuscript — protecting the
+    direct write and not the shared intermediate is not protection."""
+    out = OUT if dest is None else dest
+    dest = PAPER if dest is None else dest
     # PNG only (no vector PDF) -- per author preference for the paper figure set.
-    OUT.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     dest.mkdir(parents=True, exist_ok=True)
-    fig.savefig(OUT / f"{stem}.png", dpi=200, bbox_inches="tight")
-    shutil.copy(OUT / f"{stem}.png", dest / f"{stem}.png")
+    fig.savefig(out / f"{stem}.png", dpi=200, bbox_inches="tight")
+    if out != dest:
+        shutil.copy(out / f"{stem}.png", dest / f"{stem}.png")
 
 
-def fig_spread():
+def fig_spread(gemma=GEMMA, sonnet=SONNET, dest=None):
     """Fig 7: pooled distributions, Human vs gemma vs sonnet, FI panel set apart."""
-    g = compute_levels_spread(GEMMA); s = compute_levels_spread(SONNET)
+    g = compute_levels_spread(gemma); s = compute_levels_spread(sonnet)
     gd = {r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in g.itertuples()}
     sd_ = {r.construct: np.asarray(r.ai_values, float) for r in s.itertuples()}
     hum = build_survey_dataset(grouping="mgnmg")
-    aig = pd.read_csv(ARMS[GEMMA]["singlerun_csv"]); ais = pd.read_csv(ARMS[SONNET]["singlerun_csv"])
+    aig = pd.read_csv(ARMS[gemma]["singlerun_csv"]); ais = pd.read_csv(ARMS[sonnet]["singlerun_csv"])
     panels = list(CONS) + [FI]; xpos = []
     fig, ax = plt.subplots(figsize=(11, 4.8))
     for i, c in enumerate(panels):
         x = i + (FI_GAP_SPREAD if c == FI else 0.0); xpos.append(x)
         if c == FI:
             h = np.asarray(hum["INS"], float)
-            gg = np.asarray(aig["action_insurance"], float); ss = np.asarray(ais["action_insurance"], float)
+            gg = _fi_col(aig); ss = _fi_col(ais)
         else:
             h, gg = gd[c]; ss = sd_[c]
         hv(ax, h, x, "L", CH[0], CH[1], 0.85, 0.17)
@@ -140,17 +174,17 @@ def fig_spread():
     ax.spines[["top", "right"]].set_visible(False)
     fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.06))
     fig.tight_layout(rect=[0, 0, 1, 0.97])
-    _save(fig, "fig_levels_spread_3way"); plt.close(fig)
+    _save(fig, "fig_levels_spread_3way", dest); plt.close(fig)
 
 
-def fig_bygroup():
+def fig_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
     """Fig 10: MG vs NMG by-group distributions + FI, AI-vs-human significance stars."""
     def bg(arm):
         eq = compute_equity(arm, "fe"); sp = eq[eq.section == "spread"]
         return {(r.construct, r.group): (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in sp.itertuples()}
-    G = bg(GEMMA); S = bg(SONNET)
+    G = bg(gemma); S = bg(sonnet)
     hum = build_survey_dataset(grouping="mgnmg")
-    aig = pd.read_csv(ARMS[GEMMA]["singlerun_csv"]); ais = pd.read_csv(ARMS[SONNET]["singlerun_csv"])
+    aig = pd.read_csv(ARMS[gemma]["singlerun_csv"]); ais = pd.read_csv(ARMS[sonnet]["singlerun_csv"])
 
     def fi(df, grp, col):
         d = df[df["group"] == grp]; return np.asarray(d[col], float)
@@ -164,7 +198,9 @@ def fig_bygroup():
         for i, c in enumerate(panels):
             x = i * X + (FI_GAP_BYGROUP if c == FI else 0.0); xs.append(x)
             if c == FI:
-                h = fi(hum, grp, "INS"); ga = fi(aig, grp, "action_insurance"); sa = fi(ais, grp, "action_insurance")
+                h = fi(hum, grp, "INS")
+                gcol = _fi_colname(aig); scol = _fi_colname(ais)
+                ga = fi(aig, grp, gcol); sa = fi(ais, grp, scol)
             else:
                 h, ga = G[(c, grp)]; _, sa = S[(c, grp)]
             hv(ax, h, x, "L", CH[0], CH[1], 0.9, 0.18)
@@ -186,10 +222,10 @@ def fig_bygroup():
     axes[0].set_ylabel("Score per household (1–5)", fontsize=FS_VIOLIN["label"])
     fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.03))
     fig.tight_layout(rect=[0, 0, 1, 0.96])
-    _save(fig, "fig_levels_bygroup_3way"); plt.close(fig)
+    _save(fig, "fig_levels_bygroup_3way", dest); plt.close(fig)
 
 
-def fig_structure():
+def fig_structure(gemma=GEMMA, sonnet=SONNET, dest=None):
     """Fig 8: path-coefficient concordance, Human beta (x) vs LLM beta (y)."""
     lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
 
@@ -216,8 +252,8 @@ def fig_structure():
         return shapes
 
     fig, axes = plt.subplots(1, 2, figsize=(210 * F.MM, 120 * F.MM))
-    shapes = panel(axes[0], compute_structure_runs(GEMMA, "fe"), "gemma4:12b")
-    shapes |= panel(axes[1], compute_structure_runs(SONNET, "fe"), "claude-sonnet-4-6")
+    shapes = panel(axes[0], compute_structure_runs(gemma, "fe"), "gemma4:12b")
+    shapes |= panel(axes[1], compute_structure_runs(sonnet, "fe"), "claude-sonnet-4-6")
     for j, ax in enumerate(axes):
         ax.text(-0.02, 1.04, f"({chr(97 + j)})", transform=ax.transAxes, fontsize=FS_STRUCT["panel"],
                 fontweight="bold", va="bottom", ha="left")
@@ -229,10 +265,10 @@ def fig_structure():
            for f, l in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"), ("none", "both n.s.")]]
     fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS_STRUCT["legend"], frameon=False, bbox_to_anchor=(0.5, -0.06))
     fig.tight_layout(rect=[0, 0.04, 1, 1])
-    _save(fig, "fig_structure_2panel"); plt.close(fig)
+    _save(fig, "fig_structure_2panel", dest); plt.close(fig)
 
 
-def fig_structure_bygroup():
+def fig_structure_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
     """Main-text figure (Fig 9, paired with the pooled-structure Fig 8): by-group (MG vs NMG)
     path-coefficient concordance, Human beta (x) vs LLM beta (y), one row per model. MG (n~148) is
     power-limited: non-estimable paths are dropped (blank) and the MG structure is read with that
@@ -270,7 +306,7 @@ def fig_structure_bygroup():
     # figure contradict Table S9 on 3 paths' significance verdict.) Path betas are per-run scalars,
     # so a median across independently fitted runs does NOT shrink within-run dispersion -- unlike
     # the LEVELS figures (Fig 7/10/11), which must stay single-run or they would fake compression.
-    eqg = compute_equity_runs(GEMMA, "fe"); eqs = compute_equity_runs(SONNET, "fe")
+    eqg = compute_equity_runs(gemma, "fe"); eqs = compute_equity_runs(sonnet, "fe")
 
     def st(eq, grp):
         return eq[(eq.section == "structure") & (eq.group == grp)]
@@ -297,14 +333,14 @@ def fig_structure_bygroup():
            for f, l in [("full", "both sig"), ("left", "human only"), ("right", "LLM only"), ("none", "both n.s.")]]
     fig.legend(handles=sh + co + fil, loc="lower center", ncol=6, fontsize=FS_STRUCT_BG["legend"], frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.tight_layout(rect=[0, 0.05, 1, 1])
-    _save(fig, "fig_structure_bygroup", dest=PAPER); plt.close(fig)
+    _save(fig, "fig_structure_bygroup", dest); plt.close(fig)
 
 
-def main():
-    fig_spread()
-    fig_structure()
-    fig_bygroup()
-    fig_structure_bygroup()
+def main(gemma=GEMMA, sonnet=SONNET, dest=None):
+    fig_spread(gemma, sonnet, dest)
+    fig_structure(gemma, sonnet, dest)
+    fig_bygroup(gemma, sonnet, dest)
+    fig_structure_bygroup(gemma, sonnet, dest)
     print("rebuilt Fig 7/8/10 (paper/main) + Fig 9 fig_structure_bygroup (paper/main + SM); source: outputs/gemma_vs_sonnet/figures")
 
 
