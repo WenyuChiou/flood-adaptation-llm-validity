@@ -109,6 +109,11 @@ ARMS = {
         "usage_json": "outputs/full37/usage_gemma_full37_itemwise_nothink_fullscale.json",
         "run_meta_dir": "outputs/full37/run_meta",
         "full_instrument": True,
+        # The arm carries what DEFINES the run, so `elicit --arm <name>` needs no extra flags and
+        # two arms differing only in model are genuinely comparable.
+        "prompt_variant": "itemwise_nothink_fullscale",
+        "run_major": True,
+        "num_predict": 256,
         # Item wording: the instrument AS FIELDED (Qualtrics label row), not the published SM's
         # retyped copy, which differs on seven items -- two of them substantively (Q25_5 / Q25_8
         # were administered as "cost-effective", the SM says "affordable"). See
@@ -127,7 +132,13 @@ ARMS = {
         "singlerun_tag": "sonnetfull37",
         "usage_json": "outputs/full37_sonnet/usage_sonnet_full37_itemwise_nothink_fullscale.json",
         "run_meta_dir": "outputs/full37_sonnet/run_meta",
+        # Identical to gemma_full37 below the model: same instrument, same wording, same prompt
+        # variant, same ordering, same output cap. The two arms differ ONLY in model and paths, so
+        # any difference in their results is the model rather than the questionnaire.
         "full_instrument": True,
+        "prompt_variant": "itemwise_nothink_fullscale",
+        "run_major": True,
+        "num_predict": 256,
         "item_text": "administered",
         "frozen": False,
     },

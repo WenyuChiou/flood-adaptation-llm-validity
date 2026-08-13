@@ -121,7 +121,7 @@ def _build_dataset(arm, run_id=1):
     aggregated = aggregate_responses(responses, n_runs)
     if not aggregated:
         raise CliError(f"no complete profiles survived aggregation for arm {arm}")
-    sem_df = prepare_sem_dataset(aggregated)
+    sem_df = prepare_sem_dataset(aggregated, items_by_con=items_by_con)
     # Extract the single-run CSV FIRST: it raises early on a bad checkpoint, so we
     # never overwrite the run-averaged build artifact before the single-run extraction
     # succeeds, keeping the two derived files in sync. Analysis reads single-run only;
@@ -236,7 +236,41 @@ def cmd_elicit(args):
     # CSV parser sees nothing and every construct fails. think=False forces direct scores. AnthropicBackend
     # ignores `thinking` (sonnet never gets extended thinking anyway).
     thinking = "disabled" if "nothink" in args.arm else "auto"
-    backend = get_backend(model, use_mock=args.mock, thinking=thinking)
+    # Everything that DEFINES the run comes from the arm, not from flags at the call site, so
+    # `elicit --arm X` is reproducible and two arms differing only in model are comparable.
+    full_instrument = bool(cfg.get("full_instrument"))
+    # A brand-new arm has no directory yet, and _append_checkpoint does not create one: without
+    # this the first record write fails -- AFTER the first household has already been elicited
+    # and, on a paid backend, already been billed.
+    _abs_path(cfg["checkpoint"]).parent.mkdir(parents=True, exist_ok=True)
+    bk = {"thinking": thinking}
+    if cfg.get("num_predict"):
+        bk["num_predict"] = cfg["num_predict"]
+    if full_instrument and str(model).startswith("claude"):
+        # The survey-faithful prompts are line-format and bare-integer, not JSON; the default
+        # system instruction would contradict them on every call and buy a PAID retry.
+        from .backends import _FORMAT_SYSTEM
+        bk["system_prompt"] = _FORMAT_SYSTEM
+    backend = get_backend(model, use_mock=args.mock, **bk)
+
+    # Per-run provenance (analysis/RUN_METADATA_SPEC.md): tokens, model time and wall clock per
+    # run, plus the routing coverage. It matters more here than on the local arms -- a paid API
+    # run whose cost is only known as one lump sum at the end cannot be stopped early on a bad
+    # trend, and cannot be reported per run afterwards.
+    meta = None
+    if full_instrument:
+        from .runmeta import MeteredBackend, RunMetadata
+        backend = MeteredBackend(backend)
+        meta = RunMetadata(
+            arm=args.arm, backend=backend, model=model,
+            out_dir=str(_abs_path(cfg["checkpoint"]).parent),
+            prompt_variant=prompt_variant, item_set="CONSTRUCT_ITEMS_FULL",
+            items_by_con=config.CONSTRUCT_ITEMS_FULL, adaptation_routing="tenure",
+            n_runs=runs, seed=args.seed,
+            item_text=config.administered_item_text(),
+            full_instrument=True, thinking=thinking,
+            num_predict=cfg.get("num_predict", config.NUM_PREDICT),
+            temperature=config.TEMPERATURE)
     responses = run_experiment(
         survey,
         backend,
@@ -247,11 +281,17 @@ def cmd_elicit(args):
         prompt_variant=prompt_variant,
         overwrite=not args.resume,
         ablation=cfg.get("ablation"),   # None=main arm; "no_persona"/"no_flood"=Discussion ablations
+        full_instrument=full_instrument,
+        run_major=bool(cfg.get("run_major")),
+        meta=meta,
     )
-    aggregated = aggregate_responses(responses, runs)
+    if meta is not None:
+        meta.write()
+    items_by_con = config.CONSTRUCT_ITEMS_FULL if full_instrument else None
+    aggregated = aggregate_responses(responses, runs, items_by_con=items_by_con)
     if not aggregated:
         raise CliError(f"no profiles survived parsing for arm {args.arm}")
-    sem_df = prepare_sem_dataset(aggregated)
+    sem_df = prepare_sem_dataset(aggregated, items_by_con=items_by_con)
     out = _abs_path(cfg["runavg_csv"])
     out.parent.mkdir(parents=True, exist_ok=True)
     sem_df.to_csv(out, index=False)
