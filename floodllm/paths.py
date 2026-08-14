@@ -13,12 +13,16 @@ def _input(primary, fallback):
 
 
 # RUN policy -- TWO tracks, split by what the statistic is (supersedes the 2026-06-12
-# single-run-everywhere note):
+# single-run-everywhere note). SI tables are named by KEY below, never by number:
+# paper/si_numbering.py owns the numbering, so reordering the supplement cannot strand a
+# stale "Table Sn" in this comment.
 #   (a) DISTRIBUTIONAL statistics (reliability, levels, spread, and every violin/level
-#       figure: Fig 7 / 10 / 11, Table S7) read `singlerun_csv` = RUN 1 and must stay that
+#       figure: Fig 7 / 10 / 11, plus the SI construct-distribution table -- si_numbering key
+#       "distribution_LLM") read `singlerun_csv` = RUN 1 and must stay that
 #       way. Collapsing runs per household shrinks the household-to-household SD, which
 #       would FAKE the compression finding, and it inflates reliability.
-#   (b) PATH-COEFFICIENT statistics (pooled + by-group SEM betas: Fig 8 / 9, Tables S8 / S9)
+#   (b) PATH-COEFFICIENT statistics (pooled + by-group SEM betas: Fig 8 / 9, si_numbering keys
+#       "structure" / "structure_bygroup")
 #       use the MEDIAN across the 10 runs (compute_structure_runs / compute_equity_runs).
 #       Each run is fitted independently and the median is taken per path, so within-run
 #       dispersion is preserved; the bracket reports the min-max across runs.

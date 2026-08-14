@@ -1,12 +1,14 @@
 """Carry the survey instrument + operationalization tables over from the prior SEM manuscript's
-supplementary material into THIS paper's SI (Tables S12-S15), appended after S11.
+supplementary material into THIS paper's SI: the survey_instrument, item_coding_scheme,
+poverty_thresholds and marginalization_indicators tables that open the supplement. Their numbers
+live in paper/si_numbering.py and are never written down here.
 
 The prior SM (sem_paper_base/SCS_SM_Clean.docx) held the survey questionnaire, the item coding
 scheme, and the marginalization-group operationalization -- none of which were in the recomputed
-S1-S11 set. These are INSTRUMENT / DEFINITION tables (static), so each is reproduced by
+results set. These are INSTRUMENT / DEFINITION tables (static), so each is reproduced by
 deep-copying the source <w:tbl> XML and restyling to the Elsevier/PiDS look: caption above,
 Times New Roman, no vertical rules, "Notes:" footnote. Unlike the strict 3-line RESULTS tables
-(S1-S11, built by build_table_docx.py), these dense instrument/reference tables deliberately keep
+(built by build_table_docx.py), these dense instrument/reference tables deliberately keep
 horizontal rules BETWEEN rows for readability (an 86-row codebook, Likert matrices); only the
 vertical rules are stripped. One non-verbatim touch, re-baked so it renders identically to the
 source: the coding scheme's "Part I..IX" section-header numbering is a list definition (numId)
@@ -14,18 +16,19 @@ that a bare <w:tbl> copy does not carry, so those prefixes are re-inserted as li
 
     PYTHONPATH=. python -m paper.build_instrument_tables
 
-  S12  Survey instrument            the questionnaire administered to respondents, by section
-                                    (bundles the prior SM's 10 question-group matrices)
-  S13  Item list and coding scheme  variable names / codes / question mapping / scale / source
-  S14  Federal poverty thresholds   2024 U.S. poverty guidelines used to flag the poverty indicator
-  S15  Marginalization indicators   the 3 indicators + count distribution defining MG vs NMG
+  survey_instrument           the questionnaire administered to respondents, by section
+                              (bundles the prior SM's 10 question-group matrices)
+  item_coding_scheme          variable names / codes / question mapping / scale / source
+  poverty_thresholds          2024 U.S. poverty guidelines used to flag the poverty indicator
+  marginalization_indicators  the 3 indicators + count distribution defining MG vs NMG
 
-S12-S14 are static (instrument / external reference) -> faithful verbatim reproduction. S15 is
-data-dependent AND its exact poverty rule is NOT recoverable from the current pipeline (only the
-final Indicators_Satisfied flag is stored; a best-effort re-derivation matches it for 935/937
-households, MG 150 vs the stored 148). Re-deriving would contradict the MG grouping used
-everywhere, so S15 is reproduced from the prior study (base n=936) with a note stating THIS
-paper's canonical split is n=937 / MG 148 / NMG 789 (= the recomputed Table S11).
+The first three are static (instrument / external reference) -> faithful verbatim reproduction.
+marginalization_indicators is data-dependent AND its exact poverty rule is NOT recoverable from the
+current pipeline (only the final Indicators_Satisfied flag is stored; a best-effort re-derivation
+matches it for 935/937 households, MG 150 vs the stored 148). Re-deriving would contradict the MG
+grouping used everywhere, so it is reproduced from the prior study (base n=936) with a note stating
+THIS paper's canonical split is n=937 / MG 148 / NMG 789 (= the recomputed sample-characteristics
+table).
 """
 import warnings
 from copy import deepcopy
@@ -36,11 +39,11 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, Inches
 
 from floodllm.paths import ROOT
+from paper.si_numbering import OUT, docx, label
 
 warnings.filterwarnings("ignore")
 
 SRC = ROOT / "sem_paper_base" / "SCS_SM_Clean.docx"
-OUTT = ROOT / "paper" / "SM" / "tables"
 
 # CT_TblPrBase child order (ECMA-376 17.4.60): tblBorders must precede shd/tblLayout/tblCellMar/
 # tblLook, so a naive append after those is schema-invalid and order-sensitive renderers may drop it.
@@ -181,9 +184,9 @@ def _new_doc():
     return doc
 
 
-def _caption(doc, label, text):
+def _caption(doc, label_text, text):
     p = doc.add_paragraph()
-    r = p.add_run(f"{label}. "); r.bold = True; r.font.size = Pt(9)
+    r = p.add_run(f"{label_text}. "); r.bold = True; r.font.size = Pt(9)
     p.add_run(text).font.size = Pt(9)
     return p
 
@@ -211,69 +214,73 @@ def _subhead(doc, text):
 def build():
     src = Document(str(SRC))
     q, coding, poverty, indic = _source_tables(src)
-    OUTT.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     written = []
 
-    # ---- S12 Survey instrument (bundle the 10 question-group matrices) ----------
+    # ---- survey_instrument (bundle the 10 question-group matrices) ---------------
     doc = _new_doc()
-    _caption(doc, "Table S12", "Survey instrument. The questionnaire administered to respondents, "
+    _caption(doc, label("survey_instrument"),
+             "Survey instrument. The questionnaire administered to respondents, "
              "reproduced by section from the prior SEM study; response scales are shown as presented.")
     prev_title = ""
     for i, (title, tbl) in enumerate(q):
         if title:
-            label = title; prev_title = title
+            sec_title = title; prev_title = title
         elif prev_title:                       # e.g. the Q20 attention check has no header of its own
-            label = f"{prev_title} (cont.)"
+            sec_title = f"{prev_title} (cont.)"
         else:
-            label = f"Section {i + 1}"
-        sub = _subhead(doc, label)
+            sec_title = f"Section {i + 1}"
+        sub = _subhead(doc, sec_title)
         _append_table(doc, tbl, sub)
         doc.add_paragraph()   # spacer between question-group tables
     _notes(doc, "Reproduced verbatim from the prior SEM manuscript's supplementary material. "
                 "Item wording and response options are unchanged; blank response cells are the "
                 "scale points offered to respondents.")
-    p = OUTT / "Table_S12_survey_instrument.docx"; doc.save(p); written.append(p.name)
+    p = docx("survey_instrument"); doc.save(p); written.append(p)
 
-    # ---- S13 Item list and coding scheme ----------------------------------------
+    # ---- item_coding_scheme -----------------------------------------------------
     doc = _new_doc()
-    cap = _caption(doc, "Table S13", "Item list and coding scheme. Variable names, short codes, "
+    cap = _caption(doc, label("item_coding_scheme"),
+                   "Item list and coding scheme. Variable names, short codes, "
                    "the corresponding questionnaire item, response scale/type, and source.")
     coding_el = _append_table(doc, coding, cap)
     nsec = _bake_section_numbers(coding_el)   # restore the 'Part I..N.' section-header prefixes
     assert nsec == 9, f"expected 9 coding-scheme section headers, baked {nsec}"
     _notes(doc, "Reproduced verbatim from the prior SEM manuscript's supplementary material "
                 "(item list and coding scheme). MCQ = multiple-choice question.")
-    p = OUTT / "Table_S13_item_coding_scheme.docx"; doc.save(p); written.append(p.name)
+    p = docx("item_coding_scheme"); doc.save(p); written.append(p)
 
-    # ---- S14 Federal poverty thresholds (static external reference) --------------
+    # ---- poverty_thresholds (static external reference) --------------------------
     doc = _new_doc()
-    cap = _caption(doc, "Table S14", "Federal poverty thresholds by household size. U.S. federal "
+    cap = _caption(doc, label("poverty_thresholds"),
+                   "Federal poverty thresholds by household size. U.S. federal "
                    "poverty guidelines (annual income) at 100-400% of the poverty level, used to "
                    "flag the poverty indicator in the marginalization index.")
     _append_table(doc, poverty, cap)
     _notes(doc, "U.S. Department of Health and Human Services poverty guidelines (a fixed external "
                 "reference). The poverty indicator flags households below 150% of the guideline for "
                 "their household size.")
-    p = OUTT / "Table_S14_poverty_thresholds.docx"; doc.save(p); written.append(p.name)
+    p = docx("poverty_thresholds"); doc.save(p); written.append(p)
 
-    # ---- S15 Marginalization indicators + distribution (provenance note) ---------
+    # ---- marginalization_indicators + distribution (provenance note) -------------
     doc = _new_doc()
-    cap = _caption(doc, "Table S15", "Marginalization indicators and their distribution in the "
+    cap = _caption(doc, label("marginalization_indicators"),
+                   "Marginalization indicators and their distribution in the "
                    "sample. The three binary indicators and the count-of-indicators distribution "
                    "that operationalize the marginalized (MG) vs non-marginalized (NMG) split.")
     _append_table(doc, indic, cap)
     _notes(doc, "Operationalization reproduced from the prior SEM study (base sample n=936; MG "
                 "satisfies >=2 of 3 indicators). THIS paper's analysis sample is n=937 (MG 148 / "
                 "NMG 789) -- the one-respondent difference is the same update carried by the "
-                "recomputed sample-characteristics table (Table S11). The exact income-to-threshold "
-                "rule for the poverty indicator is not reproduced in the current pipeline (only the "
-                "final group flag is stored), so the per-indicator counts are shown as reported by "
-                "the prior study.")
-    p = OUTT / "Table_S15_marginalization_indicators.docx"; doc.save(p); written.append(p.name)
+                f"recomputed sample-characteristics table ({label('sample_characteristics')}). The "
+                "exact income-to-threshold rule for the poverty indicator is not reproduced in the "
+                "current pipeline (only the final group flag is stored), so the per-indicator "
+                "counts are shown as reported by the prior study.")
+    p = docx("marginalization_indicators"); doc.save(p); written.append(p)
 
     print("WROTE:")
-    for n in written:
-        print(f"  {OUTT / n}")
+    for path in written:
+        print(f"  {path}")
 
 
 if __name__ == "__main__":

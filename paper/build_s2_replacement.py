@@ -1,20 +1,32 @@
-"""Drop-in replacement for the SUBMITTED supplementary Table S2 (sample characteristics).
+"""DECOMMISSIONED 2026-08-14 -- this builder refuses to run. Kept as the record of a dead erratum.
 
-The submitted SI reports every variable against NMG = 788, the stale count carried over from the
-prior SEM manuscript. The current dataset is n = 937 -> MG = 148 / NMG = 789. This script rebuilds
-that table with the corrected counts while KEEPING the submitted table's own variable names,
-category labels, row order and column order, so the result can replace the existing table wholesale
-without any relabelling.
+WHAT IT WAS. A drop-in re-render of the PREVIOUS submission's supplementary sample-characteristics
+table. That table reported every variable against NMG = 788, a count carried over stale from the
+prior SEM manuscript; the current dataset is n = 937 -> MG = 148 / NMG = 789. This script rebuilt
+it with the corrected counts while KEEPING the submitted table's own variable names, category
+labels and row order, so an editor could swap one table for the other without relabelling. It also
+corrected a caption shift in that table's "Generation of Family" block, where the right counts sat
+against labels displaced by one row. Row alignment was verified on the invariant that MG is
+unchanged between the two versions (148 either way).
 
-    PYTHONPATH=. python -m paper.build_s2_replacement
+WHY IT IS RETIRED. The supplement was renumbered and rebuilt on 2026-08-14 for a different venue,
+so there is no submitted table left to patch: the sample characteristics are recomputed from the
+live survey instead of aligned against the old export. Two builders emitting a sample-
+characteristics DOCX into paper/SM/tables/ would put two files there that claim the same content
+under different numbers, one of them still carrying the previous submission's caption -- which is
+exactly the silent failure the single numbering source exists to prevent.
 
-Safety: MG is unchanged between the two versions (148 either way), so every MG count in the
-submitted table must equal the recomputed MG count. The script asserts that row by row; a mismatch
-means the row alignment is wrong and it refuses to emit a table rather than silently writing
-numbers into the wrong rows.
+REPLACED BY paper/build_demographics_table.py, the single canonical sample-characteristics table
+(key "sample_characteristics" in paper/si_numbering.py, which owns its number and filename).
 
-Writes  paper/SM/tables/Table_S2_REPLACEMENT_sample_characteristics.docx  (+ a .csv audit trail
-listing every changed cell).
+NUMBERING. Every "Table S..." string below belongs to the PREVIOUS SUBMISSION's supplement, which
+ran S1-S14. That is a different universe from the current supplement defined in
+paper/si_numbering.py: these are historical references, NOT current SI numbers. Do not read them as
+pointing at today's tables and do not migrate them to si_numbering keys.
+
+STALE ARTIFACTS. The files this builder used to write (Table_S2_REPLACEMENT_sample_characteristics
+.docx and its two _data CSVs) are not part of the current SI set; si_numbering.expected_filenames()
+lists what does belong there.
 """
 import csv
 import warnings
@@ -25,8 +37,23 @@ from floodllm import config as C
 from floodllm.personas import load_survey
 from floodllm.paths import ROOT
 from paper.build_si_tables import _render_two_level
+from paper.si_numbering import label
 
 warnings.filterwarnings("ignore")
+
+
+def _refuse():
+    """Fail loudly instead of writing a second sample-characteristics table into the SI set."""
+    raise RuntimeError(
+        "Refusing to run paper/build_s2_replacement.py: DECOMMISSIONED 2026-08-14. It re-rendered "
+        "the PREVIOUS submission's sample-characteristics table as an erratum, and that supplement "
+        "(S1-S14) has been superseded. The canonical sample-characteristics table for this "
+        f"manuscript is {label('sample_characteristics')}, built by "
+        "`PYTHONPATH=. python -m paper.build_demographics_table`. Running this script would add a "
+        "second, differently numbered sample-characteristics table to paper/SM/tables/. The code "
+        "below is kept only as the record of the erratum; recover it from git history if the "
+        "previous submission ever has to be patched again."
+    )
 
 OUTT = ROOT / "paper" / "SM" / "tables"
 SUBMITTED = ROOT / "paper" / "SM" / "_submitted" / "S2_submitted.tsv"
@@ -89,6 +116,7 @@ def _counts(raw, mg_mask, nm_mask, col, labels, top_code=None):
 
 
 def build():
+    _refuse()   # DECOMMISSIONED -- everything below is dead code kept for the record
     raw = load_survey().reset_index(drop=True)
     mg = raw["_group"] == "MG"
     nm = raw["_group"] == "NMG"
@@ -243,4 +271,4 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    _refuse()

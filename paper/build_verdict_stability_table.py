@@ -9,20 +9,20 @@ told apart from one that does not.
 
     PYTHONPATH=. python -m paper.build_verdict_stability_table
 
-Writes paper/SM/tables/Table_SW_verdict_stability.docx (+ CSV). SI number provisional.
+Writes one PiDS-formatted table (+ CSV) to paper/SM/tables/. Its SI number, caption label and
+filename are not written here: they come from paper/si_numbering.py under the key
+"verdict_stability", so reordering the supplement is an edit to that file alone.
 """
 import csv
 import warnings
 
 from floodllm.analysis.run_stability import compute_verdict_stability_runs
-from floodllm.paths import ROOT
 from paper.build_si_tables import _render_two_level
+from paper.si_numbering import csv as si_csv, docx as si_docx, label
 
 warnings.filterwarnings("ignore")
 
-OUTT = ROOT / "paper" / "SM" / "tables"
-STEM = "Table_SW_verdict_stability"
-LABEL = "Table SW"
+KEY = "verdict_stability"
 ARMS_SHOWN = [("nothink", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
 # plain-language rendering of the internal verdict vocabulary
 WORD = {"match": "same direction", "reversal": "opposite direction",
@@ -48,8 +48,8 @@ def build():
                 unstable.append(f"P{int(r.path_num)} ({r.path}) for {lab}: {r.tally}")
         rows.append(row)
 
-    (OUTT / "_data").mkdir(parents=True, exist_ok=True)
-    with open(OUTT / "_data" / f"{STEM}.csv", "w", newline="", encoding="utf-8") as f:
+    si_csv(KEY).parent.mkdir(parents=True, exist_ok=True)
+    with open(si_csv(KEY), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["Path", "Relationship", "Human beta"] +
                    [f"{lab} {k}" for _, lab in ARMS_SHOWN for k in ("comparison", "runs agreeing")])
@@ -70,13 +70,13 @@ def build():
     if unstable:
         note += (" Not unanimous: " + "; ".join(unstable) +
                  ". Paths that do not agree across all runs are not interpreted as established.")
-    name = _render_two_level(
-        rows, OUTT / f"{STEM}.docx", LABEL, caption, note,
+    _render_two_level(
+        rows, si_docx(KEY), label(KEY), caption, note,
         ["Path", "Relationship", "Human β"],
         [(lab, ["comparison", f"runs agreeing"]) for _, lab in ARMS_SHOWN])
 
-    print(f"\nWROTE {OUTT / name}")
-    print(f"WROTE {OUTT / '_data' / (STEM + '.csv')}")
+    print(f"\nWROTE {si_docx(KEY)}  ({label(KEY)})")
+    print(f"WROTE {si_csv(KEY)}")
     tot = sum(int(res[a].unanimous.sum()) for a, _ in ARMS_SHOWN)
     print(f"\nunanimous across all {n_runs} runs: {tot} of {len(base)*len(ARMS_SHOWN)} path-model cells")
     if unstable:

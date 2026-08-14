@@ -7,8 +7,10 @@ apart from one that happens to hold in the run that was shown.
 
     PYTHONPATH=. python -m paper.build_run_measurement_fit
 
-Writes two PiDS-formatted tables (+ CSVs) to paper/SM/tables/. SI numbers are provisional; they
-extend the submitted supplement's reliability table (S9) and fit table (S11).
+Writes two PiDS-formatted tables (+ CSVs) to paper/SM/tables/. Their SI numbers, caption labels and
+filenames are not written here: they come from paper/si_numbering.py under the keys
+"reliability_runs" and "modelfit_runs", so reordering the supplement is an edit to that file alone.
+SI_CROSSWALK there records where each of these two stood under the earlier numbering schemes.
 """
 import csv
 import warnings
@@ -17,12 +19,13 @@ import numpy as np
 
 from floodllm.analysis.run_stability import compute_measurement_fit_runs
 from floodllm.analysis.stats_providers import CONS
-from floodllm.paths import ROOT
 from paper.build_si_tables import _render_two_level
+from paper.si_numbering import csv as si_csv, docx as si_docx, label
 
 warnings.filterwarnings("ignore")
 
-OUTT = ROOT / "paper" / "SM" / "tables"
+KEY_RELIABILITY = "reliability_runs"
+KEY_MODELFIT = "modelfit_runs"
 ARMS_SHOWN = [("nothink", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
 NAMES = {"SC": "social capital (SC)", "PA": "place attachment (PA)",
          "TP": "threat perception (TP)", "CP": "coping perception (CP)",
@@ -53,13 +56,13 @@ def build():
                     _rng(m.ave, m.ave_min, m.ave_max)]
         rows.append(row)
     n_runs = int(res[ARMS_SHOWN[0][0]][0]["n_runs"].iloc[0])
-    (OUTT / "_data").mkdir(parents=True, exist_ok=True)
-    with open(OUTT / "_data" / "Table_SY_reliability_runs.csv", "w", newline="", encoding="utf-8") as f:
+    si_csv(KEY_RELIABILITY).parent.mkdir(parents=True, exist_ok=True)
+    with open(si_csv(KEY_RELIABILITY), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["variable"] + [f"{lab} {k}" for _, lab in ARMS_SHOWN for k in ("alpha", "CR", "AVE")])
         w.writerows(rows)
     _render_two_level(
-        rows, OUTT / "Table_SY_reliability_runs.docx", "Table SY",
+        rows, si_docx(KEY_RELIABILITY), label(KEY_RELIABILITY),
         f"Reliability and convergent validity of the LLM-generated responses across all "
         f"{n_runs} independent generation runs. Each cell reports the median across runs and, in "
         f"brackets, the smallest and largest value obtained in any single run.",
@@ -82,7 +85,7 @@ def build():
                           _rng(r.RMSEA, r.RMSEA_min, r.RMSEA_max, 2)])
             if r.n_failed:
                 notes.append(f"{lab} {r.model} {r.group}: {r.n_failed} of {r.n_runs} runs did not converge")
-    with open(OUTT / "_data" / "Table_SZ_modelfit_runs.csv", "w", newline="", encoding="utf-8") as f:
+    with open(si_csv(KEY_MODELFIT), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["LLM", "Model", "Group", "chi2/df", "CFI", "TLI", "RMSEA"])
         w.writerows(frows)
@@ -90,7 +93,7 @@ def build():
             "did converge, and the marginalized group is small (n = 148), so its fit indices should "
             "be read as indicative rather than as a stable estimate.") if notes else ""
     _render_two_level(
-        frows, OUTT / "Table_SZ_modelfit_runs.docx", "Table SZ",
+        frows, si_docx(KEY_MODELFIT), label(KEY_MODELFIT),
         f"Measurement (CFA) and structural (SEM) model fit for the LLM-generated responses across "
         f"all {n_runs} independent generation runs, overall and by group. Each cell reports the "
         f"median across runs and, in brackets, the smallest and largest value obtained in any "
@@ -99,8 +102,8 @@ def build():
         "its own 937 households; runs were not combined before fitting." + conv,
         ["LLM", "Model", "Group"], [("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
 
-    print(f"\nWROTE {OUTT / 'Table_SY_reliability_runs.docx'}")
-    print(f"WROTE {OUTT / 'Table_SZ_modelfit_runs.docx'}")
+    print(f"\nWROTE {si_docx(KEY_RELIABILITY)}  ({label(KEY_RELIABILITY)})")
+    print(f"WROTE {si_docx(KEY_MODELFIT)}  ({label(KEY_MODELFIT)})")
     if notes:
         print("\nCONVERGENCE WARNINGS (carried into the table footnote):")
         for n in notes:

@@ -79,8 +79,9 @@ def make_table(csv_path, out_path, label, caption, footnote, header_override=Non
     doc.save(out_path)
     return out_path.name
 
-# This module is the renderer only. The paper carries NO main-text tables; every table is
-# an SI table (S1-S9) computed + rendered by paper/build_si_tables.py, which imports make_table.
+# This module is the renderer only. The paper carries NO main-text tables; every table it renders
+# is an SI table. Which tables, and their numbers, are owned by paper/si_numbering.py -- naming a
+# range here is how it goes stale, and it had: the range said S1-S9 long after the set had grown.
 if __name__ == "__main__":
     print("make_table is the renderer. Build the SI table set with:")
     print("  PYTHONPATH=. python -m paper.build_si_tables")

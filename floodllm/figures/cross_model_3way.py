@@ -274,7 +274,8 @@ def fig_structure_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
     power-limited: non-estimable paths are dropped (blank) and the MG structure is read with that
     caveat, not as a robust tested between-group structural claim (between-group chi-square stays moot).
     Same visual grammar as Fig 8 (shape = predictor, colour = appraisal outcome, fill = sig pattern).
-    LLM betas are the MEDIAN across the 10 runs, matching Fig 8 and Table S9."""
+    LLM betas are the MEDIAN across the 10 runs, matching Fig 8 and the by-group structural SI
+    table (si_numbering key "structure_bygroup"; paper/si_numbering.py owns its number)."""
     lim = (-0.80, 1.0); MS = 7.0; lo, hi = lim; f0 = (0 - lo) / (hi - lo)
 
     def panel(ax, rows, title):
@@ -302,10 +303,11 @@ def fig_structure_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
         return shapes
 
     # median across the 10 runs -- same estimator as the pooled Fig 8 (compute_structure_runs) and
-    # as Table S9, which reports these very betas. (Was compute_equity = run 1, which made this
-    # figure contradict Table S9 on 3 paths' significance verdict.) Path betas are per-run scalars,
-    # so a median across independently fitted runs does NOT shrink within-run dispersion -- unlike
-    # the LEVELS figures (Fig 7/10/11), which must stay single-run or they would fake compression.
+    # as the "structure_bygroup" SI table, which reports these very betas. (Was compute_equity =
+    # run 1, which made this figure contradict that table on 3 paths' significance verdict.) Path
+    # betas are per-run scalars, so a median across independently fitted runs does NOT shrink
+    # within-run dispersion -- unlike the LEVELS figures (Fig 7/10/11), which must stay single-run
+    # or they would fake compression.
     eqg = compute_equity_runs(gemma, "fe"); eqs = compute_equity_runs(sonnet, "fe")
 
     def st(eq, grp):

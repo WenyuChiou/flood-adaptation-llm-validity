@@ -179,13 +179,19 @@ def _run_tables(name, arm):
 
 def _save_usage(cfg, backend, model, resume=False, wall_s=None):
     """Persist cumulative token + time usage to the arm's usage_json (a drift-proof source for a
-    cross-model compute table, mirroring the gemma Table S2 source). `wall_s` = this process's
+    cross-model compute table; it is read by floodllm/tables/to_docx.py::add_compute_table, and it
+    is the recorded source the compute figures in the SI model-configuration and elicitation-
+    protocol table -- si_numbering key "config" -- were transcribed from, though that table does
+    not read this file programmatically). `wall_s` = this process's
     wall-clock seconds (the compute table's "elapsed time"; the backend only meters the model's own
     eval/total time). The in-memory backend counter resets each process, so a run split across
     several --resume invocations ACCUMULATES onto the prior JSON; a fresh (non-resume) run overwrites.
     Caveat: only gracefully-finished segments are recorded (a hard-killed process never reaches this
     dump) -- for exact totals across hard kills, derive per-run cost from the checkpoint call count,
-    as Table S2 does for the 7-of-10 case."""
+    as the "config" table does for the 7-of-10 case.
+
+    SI tables are named by KEY here, never by number: paper/si_numbering.py owns the numbering, so
+    reordering the supplement cannot leave a stale "Table Sn" behind in this docstring."""
     import json
     path = cfg.get("usage_json")
     if not path or not hasattr(backend, "usage_summary"):

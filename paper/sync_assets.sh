@@ -31,8 +31,13 @@ done
 c figures_source/Prompt_design.png $P/SM/figures/                   # prompt design schematic
 
 echo "== SM tables =="
-echo "  SI tables S1-S9 are computed + rendered by their own builder (self-writes CSV+DOCX):"
-echo "    PYTHONPATH=. python -m paper.build_si_tables"
+# Not copied: every SI table is computed + rendered straight into paper/SM/tables/ by its own
+# builder (self-writes CSV+DOCX), so there is no source to sync from. No number is written here --
+# paper/si_numbering.py owns the SI order and each builder asks for its filename by key.
+echo "  SI tables are self-written by their builders; run the roster in paper/README.md:"
+echo "    build_instrument_tables / build_demographics_table / build_prompts_table /"
+echo "    build_si_tables / build_run_measurement_fit / build_runrange_table /"
+echo "    build_verdict_stability_table   (PYTHONPATH=. python -m paper.<module>)"
 
 echo "== SM text =="
 c outputs/sonnet-4-6/COMPUTE.md $P/SM/text/   # compute accounting (Sonnet)

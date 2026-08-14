@@ -1,4 +1,5 @@
-"""Build the SI table set (S1-S10, S16) for the PiDS paper: compute -> CSV -> Elsevier DOCX.
+"""Build the config, measurement, fit, distribution, structure and retention SI tables:
+compute -> CSV -> Elsevier DOCX.
 
 Reproducible source for the measurement / fit / discriminant-validity / distribution /
 structure supplementary tables (previously built by ad-hoc scripts). Run:
@@ -7,19 +8,28 @@ structure supplementary tables (previously built by ad-hoc scripts). Run:
 
 Writes CSVs to paper/SM/tables/_data/ and DOCX to paper/SM/tables/.
 
-  S1 human measurement   item loadings + item mean/SD + construct alpha/CR/AVE (CFA-purified)
-  S2 human model fit     CFA + SEM x overall/MG/NMG
-  S3 human HTMT          discriminant-validity matrix
-  S4 LLM measurement     construct alpha/CR/AVE, gemma | sonnet
-  S5 LLM model fit       CFA + SEM x overall/MG/NMG, gemma & sonnet
-  S6 LLM HTMT            pairwise, gemma | sonnet
-  S7 LLM distribution    construct + FI median/SD, gemma | sonnet (LLM only)
-  S8 structure pooled    standardized path betas P1-P12, human | gemma | sonnet
-  S9 structure by-group  path betas by MG/NMG, human | gemma | sonnet
-  S10 config             model configuration + elicitation protocol
-  S16 retention          per-source item retention, human vs gemma (the per-source CFA exhibit)
+The eleven tables built here, in the reading order they are presented in. Their NUMBERS are
+deliberately absent: a number is a position in ORDER in paper/si_numbering.py, which is the one
+place the supplement's order is defined. A roster repeated here with the numbers written in would
+be stale the first time that order changed, and it would be stale silently -- old and new numbers
+overlap almost completely, so a wrong one still points at a real table.
 
-Main text carries NO tables; every table lives here.
+  config              model configuration + elicitation protocol
+  measurement_human   item loadings + item mean/SD + construct alpha/CR/AVE (CFA-purified)
+  modelfit_human      CFA + SEM x overall/MG/NMG
+  htmt_human          discriminant-validity matrix
+  retention           per-source item retention, human vs gemma (the per-source CFA exhibit)
+  measurement_LLM     construct alpha/CR/AVE, gemma | sonnet
+  modelfit_LLM        CFA + SEM x overall/MG/NMG, gemma & sonnet
+  htmt_LLM            pairwise, gemma | sonnet
+  distribution_LLM    construct + FI median/SD, gemma | sonnet (LLM only)
+  structure           standardized path betas P1-P12, human | gemma | sonnet
+  structure_bygroup   path betas by MG/NMG, human | gemma | sonnet
+
+The remaining SI tables (instrument, sample, and the across-run robustness set) are built by their
+own modules; si_numbering.ORDER lists the whole supplement.
+
+Main text carries NO tables; every table lives in the supplement.
 
 gemma = the survey-faithful "gemma_full37" arm: every item as fielded, tenure-routed, and scored
 on the set its OWN CFA retains. sonnet = "sonnet46_nothink", elicited earlier on the 24 human-
@@ -53,6 +63,8 @@ from floodllm.analysis.stats_providers import (
 )
 from floodllm.paths import ROOT
 from paper.build_table_docx import make_table, _edge
+# The SI numbering lives in ONE place. Ask for a label or a filename by KEY, never by number.
+from paper.si_numbering import OUT, TITLE, docx, expected_filenames, label, number
 
 warnings.filterwarnings("ignore")
 
@@ -61,9 +73,9 @@ CONS, ITEMS, FULL = R.CONS, R.ITEMS, R.FULL
 # ASKED is what was actually fielded and what an LLM arm can be asked; conflating the two
 # reports the elicitation as covering 86 items when it covers 37.
 ASKED = config.CONSTRUCT_ITEMS_FULL
-DATA = ROOT / "outputs" / "cross_model_si"          # existing pipeline CSVs (S8/S9 sources)
-OUTD = ROOT / "paper" / "SM" / "tables" / "_data"
-OUTT = ROOT / "paper" / "SM" / "tables"
+# existing pipeline CSVs backing the structure / structure_bygroup tables
+DATA = ROOT / "outputs" / "cross_model_si"
+OUTD = ROOT / "paper" / "SM" / "tables" / "_data"   # CSV side; the DOCX side is si_numbering.OUT
 GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
 RUNS_REQUIRED = 10
 
@@ -94,11 +106,14 @@ def _require_complete(arm):
     """Refuse to build a full-instrument arm's tables before every run has landed.
 
     The retained set is a strict majority across COMPLETE runs, so deriving it from a partially
-    elicited arm gives a set the finished arm does not reproduce -- and every number in S4-S7 and
-    S16 would silently inherit it while looking entirely plausible.
+    elicited arm gives a set the finished arm does not reproduce -- and every number in the LLM
+    measurement, model-fit, HTMT and distribution tables, and in the retention table, would
+    silently inherit it while looking entirely plausible.
 
-    S16 calls this directly rather than relying on _arm_items: it goes to retention_table, not to
-    retained_items, so it would otherwise be the one table that could be built from a partial arm."""
+    retention() calls this directly rather than relying on _arm_items: it goes to retention_table,
+    not to retained_items, so it would otherwise be the one table buildable from a partial arm.
+
+    (Tables are named by key here, not by number -- see paper/si_numbering.py.)"""
     from floodllm.analysis.stats_providers import _complete_runs
 
     if not ARMS.get(arm, {}).get("full_instrument"):
@@ -173,8 +188,8 @@ def _cfa(df, items=None):
     return m, sub, cols, loading
 
 
-# ---------------- human measurement (S1/S2/S3) ----------------
-def s1_measurement_human():
+# ---------------- human measurement, fit and HTMT ----------------
+def measurement_human():
     df = load_survey()
     m, sub, cols, loading = _cfa(df)
     met, _ = R.metrics(df)
@@ -187,13 +202,13 @@ def s1_measurement_human():
                          f"{sub[it].mean():.2f}", f"{sub[it].std(ddof=1):.2f}",
                          f"{a:.3f}" if k == 0 else "", f"{cr:.3f}" if k == 0 else "", f"{ave:.3f}" if k == 0 else ""])
     _write("SI_measurement_human", ["Construct", "Survey item", "Loading", "Mean", "SD", "alpha", "CR", "AVE"], rows)
-    _render_two_level(rows, OUTT / "Table_S1_measurement_human.docx", "Table S1",
+    _render_two_level(rows, docx("measurement_human"), label("measurement_human"),
                       "Measurement model of the surveyed constructs: standardized factor loadings, item mean and SD, and construct reliability (n = 937).",
                       "Loadings from confirmatory factor analysis after removing low-loading items; alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted. Coping perception AVE (0.40) is below the 0.50 convergent-validity threshold; its coefficients are read with that caveat.",
                       left_cols=["Construct", "Survey item"], top_groups=[("Item statistics", ["Loading", "Mean", "SD"]), ("Construct reliability", ["α", "CR", "AVE"])])
 
 
-def s2_modelfit_human():
+def modelfit_human():
     hs = build_survey_dataset(grouping="mgnmg")
     mdesc = "\n".join(f"{c} =~ {' + '.join([i for i in ITEMS[c] if i in hs.columns])}" for c in CONS)
     icols = [i for c in CONS for i in ITEMS[c] if i in hs.columns]
@@ -205,7 +220,7 @@ def s2_modelfit_human():
             r = _fit(desc, cols, d)
             rows.append([mlab, f"{glab} (n={len(d[cols].apply(pd.to_numeric, errors='coerce').dropna())})"] + r)
     _write("SI_modelfit_human", ["Model", "Group", "chi2/df", "CFI", "TLI", "RMSEA"], rows)
-    _render_two_level(rows, OUTT / "Table_S2_modelfit_human.docx", "Table S2",
+    _render_two_level(rows, docx("modelfit_human"), label("modelfit_human"),
                       "Model fit of the measurement and structural models, overall and by group (surveyed households).",
                       "CFA = measurement model, SEM = structural (12-path) model; MG = marginalized, NMG = non-marginalized. Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08. MG chi-square/df is lower because chi-square scales with sample size.",
                       left_cols=["Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
@@ -222,16 +237,16 @@ def _htmt_matrix_rows(df):
     return rows
 
 
-def s3_htmt_human():
+def htmt_human():
     rows = _htmt_matrix_rows(load_survey())
     _write("SI_htmt_human", [""] + CONS, rows)
-    _render_two_level(rows, OUTT / "Table_S3_htmt_human.docx", "Table S3",
+    _render_two_level(rows, docx("htmt_human"), label("htmt_human"),
                       "Discriminant validity of the surveyed constructs: heterotrait-monotrait (HTMT) ratios (n = 937).",
                       "HTMT below 0.85 indicates discriminant validity; the maximum is 0.76 (social capital with place attachment). Diagonal = 1.",
                       left_cols=[""], top_groups=[("HTMT ratios", CONS)])
 
 
-# ---------------- LLM measurement (S4/S5/S6) ----------------
+# ---------------- LLM measurement, fit and HTMT ----------------
 def _llm_dfs():
     return {"gemma": load_llm_dataset(ARMS[GEMMA]["singlerun_csv"]),
             "sonnet": load_llm_dataset(ARMS[SONNET]["singlerun_csv"])}
@@ -248,15 +263,16 @@ def _items_note():
     set its own CFA retains, sonnet answered the human-purified 24 and is scored on those."""
     it = _llm_items()
     part = []
-    for key, label in (("gemma", "gemma4:12b"), ("sonnet", "claude-sonnet-4-6")):
+    # NB: the loop variable is `name`, not `label` -- `label` is si_numbering.label() here.
+    for key, name in (("gemma", "gemma4:12b"), ("sonnet", "claude-sonnet-4-6")):
         if it[key] is None:
-            part.append(f"{label} was elicited on the {sum(len(v) for v in ITEMS.values())} "
+            part.append(f"{name} was elicited on the {sum(len(v) for v in ITEMS.values())} "
                         f"human-retained items and is scored on those")
         else:
             n = sum(len(v) for v in it[key].values())
             full = sum(len(v) for v in ASKED.values())
-            part.append(f"{label} was elicited on all {full} fielded items and is scored on the "
-                        f"{n} its own CFA retains (Table S16)")
+            part.append(f"{name} was elicited on all {full} fielded items and is scored on the "
+                        f"{n} its own CFA retains ({label('retention')})")
     return "Item sets differ by design: " + "; ".join(part) + "."
 
 
@@ -264,24 +280,25 @@ def _items_note():
 # specific numbers ("coping AVE 0.43 the exception", "maximum 0.62"), which were true of the
 # 24-item arm and silently false the moment the arm's own retained set changed the fit. A footnote
 # that contradicts the table above it is the kind of error a reviewer finds and an author does not.
-def _validity_note(met, label):
+#  (`name`, not `label`: `label` is si_numbering.label() at module scope and must not be shadowed.)
+def _validity_note(met, name):
     bad = [c for c in CONS if met[c][0] < 0.60 or met[c][1] < 0.60 or met[c][2] < 0.50]
     if not bad:
-        return f"{label} meets every threshold on all {len(CONS)} constructs"
+        return f"{name} meets every threshold on all {len(CONS)} constructs"
     detail = "; ".join(f"{c} (α {met[c][0]:.2f}, CR {met[c][1]:.2f}, AVE {met[c][2]:.2f})" for c in bad)
-    return (f"{label} misses a threshold on {len(bad)} of {len(CONS)} construct"
+    return (f"{name} misses a threshold on {len(bad)} of {len(CONS)} construct"
             f"{'s' if len(bad) > 1 else ''}: {detail}")
 
 
-def _htmt_note(h, label):
+def _htmt_note(h, name):
     # max() over values containing NaN returns whatever the iteration order puts first, and
     # `nan < 0.85` is False, so an unfiltered NaN would print "fails (maximum nan)" in a
     # published footnote. Drop non-finite pairs and say so rather than assert a verdict.
     finite = {k: v for k, v in h.items() if v == v and abs(v) != float("inf")}
     if not finite:
-        return f"{label} could not be evaluated (no HTMT ratio was estimable)"
+        return f"{name} could not be evaluated (no HTMT ratio was estimable)"
     (a, b), v = max(finite.items(), key=lambda kv: kv[1])
-    note = f"{label} {'holds' if v < 0.85 else 'fails'} (maximum {v:.2f}, {a} with {b})"
+    note = f"{name} {'holds' if v < 0.85 else 'fails'} (maximum {v:.2f}, {a} with {b})"
     return note if len(finite) == len(h) else f"{note}; {len(h) - len(finite)} pair(s) not estimable"
 
 
@@ -297,7 +314,7 @@ def _fit_note(rows, name):
     return f"{name} overall: " + "; ".join(parts)
 
 
-def s4_measurement_llm(dfs):
+def measurement_llm(dfs):
     it = _llm_items()
     met = {k: R.metrics(d, items_by_con=it[k] or ITEMS)[0] for k, d in dfs.items()}
     rows = []
@@ -305,7 +322,7 @@ def s4_measurement_llm(dfs):
         g, s = met["gemma"][c], met["sonnet"][c]
         rows.append([c, f"{g[0]:.3f}", f"{g[1]:.3f}", f"{g[2]:.3f}", f"{s[0]:.3f}", f"{s[1]:.3f}", f"{s[2]:.3f}"])
     _write("SI_measurement_LLM", ["Construct", "gemma alpha", "gemma CR", "gemma AVE", "sonnet alpha", "sonnet CR", "sonnet AVE"], rows)
-    _render_two_level(rows, OUTT / "Table_S4_measurement_LLM.docx", "Table S4",
+    _render_two_level(rows, docx("measurement_LLM"), label("measurement_LLM"),
                       "Measurement reliability and convergent validity of the LLM-generated constructs (construct level).",
                       "alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted; thresholds alpha/CR >= 0.60, AVE >= 0.50. "
                       + _validity_note(met["gemma"], "gemma4:12b") + ". "
@@ -314,7 +331,7 @@ def s4_measurement_llm(dfs):
                       left_cols=["Construct"], top_groups=[("gemma4:12b", ["α", "CR", "AVE"]), ("claude-sonnet-4-6", ["α", "CR", "AVE"])])
 
 
-def s5_modelfit_llm(dfs):
+def modelfit_llm(dfs):
     it = _llm_items()
     rows = []
     name = {"gemma": "gemma4:12b", "sonnet": "claude-sonnet-4-6"}
@@ -331,22 +348,22 @@ def s5_modelfit_llm(dfs):
             for glab, sub in [("Overall", d), ("MG", d[d.group == "MG"]), ("NMG", d[d.group == "NMG"])]:
                 rows.append([name[k], mlab, glab] + _fit(desc, cols, sub))
     _write("SI_modelfit_LLM", ["LLM", "Model", "Group", "chi2/df", "CFI", "TLI", "RMSEA"], rows)
-    _render_two_level(rows, OUTT / "Table_S5_modelfit_LLM.docx", "Table S5",
+    _render_two_level(rows, docx("modelfit_LLM"), label("modelfit_LLM"),
                       "Model fit of the LLM-generated measurement and structural models, overall and by group.",
                       "CFA = measurement model, SEM = structural model; MG = marginalized, NMG = non-marginalized. "
-                      "Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08; the surveyed reference is CFI 0.93, RMSEA 0.06 (Table S2). "
+                      f"Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08; the surveyed reference is CFI 0.93, RMSEA 0.06 ({label('modelfit_human')}). "
                       + _fit_note(rows, "gemma4:12b") + ". " + _fit_note(rows, "claude-sonnet-4-6") + ". "
                       + _items_note() + SON_NOTE,
                       left_cols=["LLM", "Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
 
 
-def s6_htmt_llm(dfs):
+def htmt_llm(dfs):
     it = _llm_items()
     hg = R.htmt(dfs["gemma"], items_by_con=it["gemma"] or ITEMS)
     hs = R.htmt(dfs["sonnet"], items_by_con=it["sonnet"] or ITEMS)
     rows = [[f"{a}-{b}", f"{hg[(a, b)]:.2f}", f"{hs[(a, b)]:.2f}"] for a, b in itertools.combinations(CONS, 2)]
     _write("SI_htmt_LLM", ["Pair", "gemma", "sonnet"], rows)
-    _render_two_level(rows, OUTT / "Table_S6_htmt_LLM.docx", "Table S6",
+    _render_two_level(rows, docx("htmt_LLM"), label("htmt_LLM"),
                       "Discriminant validity of the LLM-generated constructs: heterotrait-monotrait (HTMT) ratios.",
                       "HTMT below 0.85 indicates discriminant validity. "
                       + _htmt_note(hg, "gemma4:12b") + "; " + _htmt_note(hs, "claude-sonnet-4-6") + ". "
@@ -354,8 +371,8 @@ def s6_htmt_llm(dfs):
                       left_cols=["Construct pair"], top_groups=[("HTMT ratio", ["gemma4:12b", "claude-sonnet-4-6"])])
 
 
-# ---------------- LLM distribution (S7) ----------------
-def s7_distribution_llm():
+# ---------------- LLM distribution ----------------
+def distribution_llm():
     def per_model(arm):
         ls = compute_levels_spread(arm)
         med = {r.construct: (r.ai_median, r.ai_sd) for r in ls.itertuples(index=False)}
@@ -373,14 +390,14 @@ def s7_distribution_llm():
         gm, gs = g[c]; sm, ss = s[c]
         rows.append(["FI" if c == FI else c, f"{gm:.2f}", f"{gs:.2f}", f"{sm:.2f}", f"{ss:.2f}"])
     _write("SI_distribution_LLM", ["Construct", "gemma median", "gemma SD", "sonnet median", "sonnet SD"], rows)
-    _render_two_level(rows, OUTT / "Table_S7_distribution_LLM.docx", "Table S7",
+    _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Construct-level distribution of the LLM-generated households: median and SD (including flood-insurance intention, FI).",
                       "median and SD of each household's construct composite for the LLM-generated households. The surveyed reference distribution is shown in Fig. 6." + SON_NOTE,
                       left_cols=["Construct"], top_groups=[("gemma4:12b", ["median", "SD"]), ("claude-sonnet-4-6", ["median", "SD"])])
 
 
-# ---------------- structure (S8/S9) ----------------
-def s8_structure_pooled():
+# ---------------- structural paths, pooled and by group ----------------
+def structure_pooled():
     paths = STRUCTURE_MODELS["fe"]["paths"]
     df = pd.read_csv(ROOT / "outputs" / "gemma_vs_sonnet" / "tables" / "T4.3_structure.csv").sort_values("path_num")
     rows = []
@@ -388,17 +405,21 @@ def s8_structure_pooled():
         iv, dv = paths[int(r.path_num) - 1]   # index by path_num, not positional zip (resilient to reorder)
         rows.append([f"P{int(r.path_num)}", f"{iv} → {dv}", _cell(r.human_beta, r.human_p), _cell(r.gemma_beta, r.gemma_p), _cell(r.sonnet_beta, r.sonnet_p)])
     _write("SI_structure", ["Path", "Relation", "Human", "gemma", "sonnet"], rows)
-    _render_two_level(rows, OUTT / "Table_S8_structure.docx", "Table S8",
+    _render_two_level(rows, docx("structure"), label("structure"),
                       "Standardized structural path coefficients, surveyed versus LLM-generated households (pooled 12-path model).",
                       "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human n = 937. Read by sign and existence; the human and LLM scales are not directly comparable." + SON_NOTE,
                       left_cols=["Path", "Relation"], top_groups=[("Standardized path coefficient (β)", ["Human", "gemma4:12b", "claude-sonnet-4-6"])])
 
 
-def _render_two_level(rows, out_path, label, caption, footnote, left_cols, top_groups):
+def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols, top_groups):
     """Elsevier 3-line DOCX with a TWO-LEVEL column header: row 0 = group names
     (each spanning its sub-columns, with a straddle rule), row 1 = sub-labels.
     left_cols are vertically merged across both header rows. top_groups =
-    [(name, [sub, sub]), ...]. rows = data rows aligned to left_cols + flattened subs."""
+    [(name, [sub, sub]), ...]. rows = data rows aligned to left_cols + flattened subs.
+
+    table_label is the rendered caption label, e.g. si_numbering.label("config"). It is a
+    positional argument (other builders import this function and pass it positionally); it is NOT
+    named `label` so that si_numbering.label stays reachable inside this module."""
     from docx import Document
     from docx.shared import Pt, Inches
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -412,7 +433,7 @@ def _render_two_level(rows, out_path, label, caption, footnote, left_cols, top_g
         setattr(sec, m, Inches(1))
     doc.styles["Normal"].font.name = "Times New Roman"; doc.styles["Normal"].font.size = Pt(9)
     cap = doc.add_paragraph()
-    r = cap.add_run(f"{label}. "); r.bold = True; r.font.size = Pt(9)
+    r = cap.add_run(f"{table_label}. "); r.bold = True; r.font.size = Pt(9)
     cap.add_run(caption).font.size = Pt(9)
 
     t = doc.add_table(rows=2 + len(rows), cols=ncols); t.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -462,7 +483,7 @@ def _render_two_level(rows, out_path, label, caption, footnote, left_cols, top_g
     return out_path.name
 
 
-def s9_structure_bygroup():
+def structure_bygroup():
     paths = {i + 1: (iv, dv) for i, (iv, dv) in enumerate(STRUCTURE_MODELS["fe"]["paths"])}
     df = pd.read_csv(DATA / "T4.4C_structure_bygroup_4model.csv")
     idx = {(r.group, int(r.path_num)): r for r in df.itertuples(index=False)}
@@ -480,14 +501,16 @@ def s9_structure_bygroup():
                      cell(pn, "MG", "sonnet"), cell(pn, "NMG", "sonnet")])
     _write("SI_structure_bygroup", ["Path", "Relation", "Human_MG", "Human_NMG",
                                     "gemma_MG", "gemma_NMG", "sonnet_MG", "sonnet_NMG"], rows)
-    _render_two_level(rows, OUTT / "Table_S9_structure_bygroup.docx", "Table S9",
+    _render_two_level(rows, docx("structure_bygroup"), label("structure_bygroup"),
                       "Standardized structural path coefficients by group (marginalized MG vs non-marginalized NMG), surveyed versus LLM-generated households.",
                       "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05; n.e. = non-estimable. Read by sign and existence. MG (n = 148) is power-limited, so its coefficients are indicative only." + SON_NOTE,
                       left_cols=["Path", "Relation"],
                       top_groups=[("Human", ["MG", "NMG"]), ("gemma4:12b", ["MG", "NMG"]), ("claude-sonnet-4-6", ["MG", "NMG"])])
 
 
-def s10_config():
+# ---------------- model configuration ----------------
+# `config_table`, not `config`: `config` is the imported floodllm.config module.
+def config_table():
     n_full = sum(len(v) for v in ASKED.values())
     n_pub = sum(len(v) for v in ITEMS.values())
     rows = [
@@ -498,7 +521,7 @@ def s10_config():
     ]
     _write("SI_config", ["Model", "Backend", "Temperature", "Max new tokens", "Thinking",
                          "Items asked", "Calls per record", "Runs", "Records"], rows)
-    _render_two_level(rows, OUTT / "Table_S10_config.docx", "Table S10",
+    _render_two_level(rows, docx("config"), label("config"),
                       "Model configuration and elicitation protocol for the LLM-generated households.",
                       f"Elicitation is profile-only and item-by-item (Fig 4): 6 calls per record "
                       f"(5 construct blocks + 1 flood-insurance action), each returning 1-5 ratings "
@@ -509,7 +532,7 @@ def s10_config():
                       f"Items asked differ by arm. gemma4:12b, the main model, was asked all "
                       f"{n_full} items in the wording administered to the surveyed households, so "
                       f"its responses can be purified on their own and compared with the human "
-                      f"retained set (Table S16); the protection-action items are tenure-routed "
+                      f"retained set ({label('retention')}); the protection-action items are tenure-routed "
                       f"exactly as the survey routed them, so a renter is never asked about "
                       f"structural elevation. The remaining models were elicited earlier on the "
                       f"{n_pub} human-retained items and have not been re-run, so they are read "
@@ -523,8 +546,8 @@ def s10_config():
                                   ("Protocol", ["Items asked", "Calls per record", "Runs", "Records"])])
 
 
-# ---------------- retained-set comparison (S16) ----------------
-def s16_retention():
+# ---------------- retained-set comparison ----------------
+def retention():
     """Item-by-item: what the human measurement model keeps, and what the model's own keeps.
 
     This is the exhibit the per-source design exists to produce. Every other LLM-side table reports
@@ -553,14 +576,14 @@ def s16_retention():
     m_only = int((table.verdict == "model only").sum())
     neither = int((table.verdict == "neither").sum())
     unstable = int(((table.gen_kept_runs > 0) & (table.gen_kept_runs < n_runs)).sum())
-    _render_two_level(rows, OUTT / "Table_S16_retention.docx", "Table S16",
+    _render_two_level(rows, docx("retention"), label("retention"),
                       f"Per-source item retention: which of the {len(table)} fielded items each measurement "
                       "model keeps (surveyed households vs. gemma4:12b).",
                       f"Each source is purified on its OWN responses under identical, "
                       f"pre-specified criteria (standardized loading >= 0.40, iteratively dropping "
                       f"the lowest sub-threshold item, no construct below two indicators); alpha, "
                       f"CR, AVE and HTMT are outcomes and were never used to select items. The "
-                      f"human column is the published measurement model (Table S1) and is not "
+                      f"human column is the published measurement model ({label('measurement_human')}) and is not "
                       f"re-derived. The LLM column reports the median standardized loading across "
                       f"{n_runs} independent runs and how many of them retained the item; an item "
                       f"counts as retained by the LLM only under a strict majority, so an item "
@@ -579,21 +602,81 @@ def s16_retention():
                                   ("Comparison", ["Agreement"])])
 
 
+def _warn_stale():
+    """Name every DOCX in the output directory that the current numbering does not account for.
+
+    Renumbering RENAMES files, and a rebuild cannot remove what it no longer writes: it drops each
+    table under its new name beside the copy an earlier build left under the old one, and the stale
+    copy still has its old number baked into its own caption. The directory then holds two files
+    that each claim to be the same table under a different number, and whichever one gets pasted
+    into the supplement looks entirely plausible.
+
+    Nothing is deleted here -- which file to remove is the author's call, and a stray may equally
+    be a hand-made exhibit that simply is not in ORDER. Absent files are NOT reported: this module
+    builds eleven of the tables and the rest have their own builders, so "missing" is normal.
+
+    It scans the backing CSVs as well as the DOCX. The CSVs were the half that got missed: five
+    builders used to mint NUMBERED csv basenames, so a reorder stranded numbered CSVs in _data/
+    that no table claimed."""
+    expected = expected_filenames()
+    # skip Word's ~$ lock files -- flagging one just because a table is open would be noise
+    found = list(OUT.glob("*.docx")) + list((OUT / "_data").glob("*.csv"))
+    stray = sorted(f.name for f in found
+                   if not f.name.startswith("~$") and f.name not in expected)
+    if not stray:
+        return
+    bar = "!" * 79
+    print(f"\n{bar}")
+    print(f"!! STALE ARTIFACTS: {len(stray)} file(s) in {OUT}")
+    print("!! do not match any table in the current numbering (paper/si_numbering.py):")
+    for n in stray:
+        print(f"!!     {n}")
+    print("!! Each still carries its OLD number in its own caption, so the directory now offers")
+    print("!! two files for the same table under two numbers. Nothing was deleted -- check each")
+    print("!! one and remove it by hand, or add it to ORDER if it belongs in the supplement.")
+    print(bar)
+
+
+def _build_all():
+    built = []
+
+    def done(key):
+        built.append(key)
+        print(f"  {number(key):<4} {TITLE[key]}")
+
+    # Build order follows the reading order in si_numbering.ORDER.
+    config_table();       done("config")
+    measurement_human();  done("measurement_human")
+    modelfit_human();     done("modelfit_human")
+    htmt_human();         done("htmt_human")
+    retention();          done("retention")
+    dfs = _llm_dfs()      # loaded late: the tables above do not need the LLM arms
+    measurement_llm(dfs); done("measurement_LLM")
+    modelfit_llm(dfs);    done("modelfit_LLM")
+    htmt_llm(dfs);        done("htmt_LLM")
+    distribution_llm();   done("distribution_LLM")
+    structure_pooled();   done("structure")
+    structure_bygroup();  done("structure_bygroup")
+    return built
+
+
 def main():
-    s10_config(); print("  S10 config")
-    s1_measurement_human(); print("  S1 measurement (human)")
-    s2_modelfit_human(); print("  S2 model fit (human)")
-    s3_htmt_human(); print("  S3 HTMT (human)")
-    dfs = _llm_dfs()
-    s4_measurement_llm(dfs); print("  S4 measurement (LLM)")
-    s5_modelfit_llm(dfs); print("  S5 model fit (LLM)")
-    s6_htmt_llm(dfs); print("  S6 HTMT (LLM)")
-    s7_distribution_llm(); print("  S7 distribution (LLM)")
-    s8_structure_pooled(); print("  S8 structure (pooled)")
-    s9_structure_bygroup(); print("  S9 structure (by-group)")
-    s16_retention(); print("  S16 retained-set comparison")
-    print("SI tables S1-S10, S16 -> paper/SM/tables/")
+    """Build, then ALWAYS report stale artifacts.
+
+    The stale scan sits in a finally: deliberately. It used to be the last statement of the build,
+    which made it unreachable in exactly the situation it exists for -- a renumber is what leaves
+    stale files behind, and the very next build is the one most likely to abort partway, because
+    the LLM tables refuse until the arm completes. A guard that only runs on the happy path is not
+    a guard. `--check-stale` runs it alone, needing no data at all."""
+    try:
+        built = _build_all()
+        print(f"{len(built)} SI tables -> {OUT}")
+    finally:
+        _warn_stale()
 
 
 if __name__ == "__main__":
-    main()
+    if "--check-stale" in _sys.argv:
+        _warn_stale()
+    else:
+        main()

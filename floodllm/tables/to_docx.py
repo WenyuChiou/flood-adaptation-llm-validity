@@ -4,7 +4,8 @@ Two docs: the MAIN-TEXT table.docx holds Table 1 measurement reliability (alpha 
 Table 2 construct levels + spread, Table 3 pooled structural betas, Tables 4A-4C (within-group
 spread, between-group level, within-group structure + verdict). The SI table_SI.docx holds the
 legacy sample-demographics block (reproduced verbatim from the prior SEM manuscript SM Table S10;
-NOT the submission table -- superseded by the recomputed Table S11, paper/build_demographics_table.py)
+NOT the submission table -- superseded by the recomputed sample-characteristics table,
+si_numbering key "sample_characteristics", built by paper/build_demographics_table.py)
 plus the model-configuration + compute table -- reused setup tables, so they sit in the SI.
 
 Reproducible + drift-proof: every number is pulled from the SAME providers the .txt tables
@@ -12,6 +13,22 @@ use (metrics for reliability, compute_levels_spread_runs for 4.2, compute_struct
 compute_equity for 4.4), so the .docx can never disagree with the figures. Significance stars
 throughout; Table 4C additionally carries a sign+existence verdict column (the structural equity
 read lives in that table, shared with the .txt via floodllm.tables.equity._wg_verdict).
+
+DECOMMISSIONED. This module is not in floodllm.tables.TABLE_REGISTRY and nothing in the CLI
+reaches it; the current supplement is built by paper/build_si_tables.py and the per-table builders
+under paper/. It is kept only so the committed legacy artifacts
+(outputs/<slug>/<sem>/table.docx and table_SI.docx) stay reproducible.
+
+ITS OWN NUMBERING IS HISTORICAL. The "Table S1." / "Table S2." headings this module emits into
+those legacy artifacts are numbers from a retired scheme. They are NOT positions in the current
+supplement, they do not participate in the SI set owned by paper/si_numbering.py, and they must
+not be migrated to si_numbering keys or renumbered -- renumbering them would rewrite committed
+artifacts to claim slots that belong to other tables. A SECOND foreign universe appears below and
+is equally off-limits: the PRIOR SEM manuscript's supplementary Table S10
+(sem_paper_base/SCS_SM_Clean.docx) is a different document with its own S1-S10 set, and every
+reference to it here stays exactly as written. Only cross-references FROM here TO a table in THIS
+paper's current supplement are live, and those are resolved by KEY through paper.si_numbering --
+never by a written-down number.
 """
 
 from __future__ import annotations
@@ -24,6 +41,12 @@ from docx.shared import Pt
 
 from floodllm import registry
 from floodllm.paths import ROOT
+
+# No import from paper/ here, deliberately. paper/si_numbering.py imports floodllm.paths, so
+# reaching back the other way makes the library and the manuscript import each other -- and this
+# module is decommissioned, so a retired builder would be holding a live cross-reference into the
+# current supplement's numbering. The one place below that used to resolve a number now names the
+# builder instead, which is stable under any reordering.
 
 
 
@@ -113,12 +136,12 @@ def add_demographics_table(doc, arm="nothink", model="figure3"):
     manuscript's supplementary Table S10 (sem_paper_base/SCS_SM_Clean.docx) -- reproduced,
     not recomputed, so every number matches that PUBLISHED base (n=936, MG 148 / NMG 788).
 
-    NOT the submission table. The authoritative sample-characteristics table for THIS paper is
-    the recomputed Table S11 (paper/build_demographics_table.py), built from the current survey
-    (n=937, MG 148 / NMG 789) into paper/SM/tables/. This verbatim copy is kept only so the
-    legacy outputs/<slug>/<sem>/table_SI.docx stays faithful to the prior paper; the
-    one-respondent (789 vs 788) difference is exactly what Table S11 updates. arm/model are
-    ignored (a fixed setup table)."""
+    NOT the submission table. The authoritative sample-characteristics table for THIS paper is the
+    recomputed one under si_numbering key "sample_characteristics" (paper/build_demographics_table.py),
+    built from the current survey (n=937, MG 148 / NMG 789) into paper/SM/tables/. This verbatim
+    copy is kept only so the legacy outputs/<slug>/<sem>/table_SI.docx stays faithful to the prior
+    paper; the one-respondent (789 vs 788) difference is exactly what that recomputed table
+    updates. arm/model are ignored (a fixed setup table)."""
     if not _BASE_SM_DOCX.exists():
         raise FileNotFoundError(
             f"Base supplementary docx not found: {_BASE_SM_DOCX} "
@@ -149,7 +172,8 @@ def add_demographics_table(doc, arm="nothink", model="figure3"):
         "marginalized (MG) vs non-marginalized (NMG) households. Reused verbatim from the "
         "prior SEM manuscript (supplementary Table S10); base sample n=936 (MG 148 / NMG 788). "
         "This is a legacy reproduction, NOT the submission table: the authoritative, recomputed "
-        "sample-characteristics table for this paper is Table S11 (current survey, n=937, NMG 789)."
+        "sample-characteristics table for this paper is the one built by "
+        "paper/build_demographics_table.py (current survey, n=937, NMG 789)."
     ).italic = True
 
     table = doc.add_table(rows=1, cols=ncol)

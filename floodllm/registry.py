@@ -24,7 +24,13 @@ class ModelEntry:
     out_root: str         # output base; results land at <out_root>/<sem>/...
     is_si: bool = False   # True -> figures route to paper_figs/si/, SEM to sem_results/think_si/
     frozen: bool = False  # True -> the orchestrator refuses to overwrite (the gemma main)
-    usage_json: str = None  # token/time meter -> compute table (Table S2); None = no compute table
+    # Token/time meter. It is READ by floodllm/tables/to_docx.py::add_compute_table, the retired
+    # per-model table_SI.docx builder -- NOT by the current SI config table, whose rows are literal
+    # (paper/build_si_tables.py::config_table contains no reference to usage_json). It is also the
+    # recorded source the config table's compute footnote was transcribed from. Saying it "feeds
+    # the SI config table" would be false in the direction that matters: someone would go looking
+    # for a data path that does not exist. None = no compute table.
+    usage_json: str = None
 
 
 # gemma4:12b is the MAIN model: both arms (nothink main + think SI) live under outputs/gemma4-12b/.

@@ -9,8 +9,13 @@ has n = 937 households -> MG = 148, NMG = 789 (the canonical split load_survey()
     PYTHONPATH=. python -m paper.build_demographics_table
 
 Writes CSV -> paper/SM/tables/_data/  and DOCX -> paper/SM/tables/  (Elsevier 3-line, two-level
-MG/NMG header). The SI NUMBER is provisional (rendered as "Table S11", append-after-S10); change
-LABEL/STEM below once the placement is fixed.
+MG/NMG header). The SI number and both output filenames come from paper/si_numbering.py under the
+key "sample_characteristics"; the number is never written down here, so reordering the supplement
+is an edit to that module's ORDER alone.
+
+This recomputed table is the CANONICAL sample-characteristics table. The erratum variant that
+rebuilt the SUBMITTED table's own rows in place (paper/build_s2_replacement.py) was retired on
+2026-08-14.
 
 Percent base = the group total (148 / 789), matching the old table's convention; where a variable
 has full coverage the category percents sum to ~100. Dependents (Q13_*) is a multiple-response
@@ -22,16 +27,13 @@ import pandas as pd
 
 from floodllm import config as C
 from floodllm.personas import load_survey
-from floodllm.paths import ROOT
 from paper.build_si_tables import _render_two_level
+from paper.si_numbering import csv as csv_path, docx as docx_path, label
 
 warnings.filterwarnings("ignore")
 
-OUTD = ROOT / "paper" / "SM" / "tables" / "_data"
-OUTT = ROOT / "paper" / "SM" / "tables"
-
-LABEL = "Table S11"                                   # PROVISIONAL (append-after-S10)
-STEM = "Table_S11_sample_characteristics"
+KEY = "sample_characteristics"
+LABEL = label(KEY)                # the caption label; its number is this key's position in ORDER
 YN = {1: "Yes", 2: "No"}
 CONSTR = {**C.CONSTRUCTION_YEAR_LABELS, 7: "not sure"}
 # Display-only relabel of two survey catch-all options ("home" / "resident") to "Other"; config's
@@ -128,9 +130,10 @@ def build():
                          + "; ".join(short))
 
     # ---- CSV --------------------------------------------------------------------
-    OUTD.mkdir(parents=True, exist_ok=True)
+    csv_out = csv_path(KEY)
+    csv_out.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows, columns=["variable", "category", "mg_n", "mg_pct", "nmg_n", "nmg_pct"])
-    df.to_csv(OUTD / f"{STEM}.csv", index=False)
+    df.to_csv(csv_out, index=False)
 
     # ---- DOCX (Elsevier 3-line, two-level MG/NMG header) ------------------------
     caption = ("Sample characteristics of the surveyed households, by marginalization status. "
@@ -142,10 +145,11 @@ def build():
                 "its rows are the share of the group reporting each dependent and do not sum to 100.")
     top_groups = [(f"Marginalized (n = {N_MG})", ["n", "%"]),
                   (f"Non-marginalized (n = {N_NM})", ["n", "%"])]
-    fname = _render_two_level(rows, OUTT / f"{STEM}.docx", LABEL, caption, footnote,
-                              ["Characteristic", "Category"], top_groups)
-    print(f"\nWROTE {OUTT / fname}  ({len(rows)} data rows)")
-    print(f"WROTE {OUTD / (STEM + '.csv')}")
+    docx_out = docx_path(KEY)
+    _render_two_level(rows, docx_out, LABEL, caption, footnote,
+                      ["Characteristic", "Category"], top_groups)
+    print(f"\nWROTE {docx_out}  ({len(rows)} data rows)")
+    print(f"WROTE {csv_out}")
 
 
 if __name__ == "__main__":
