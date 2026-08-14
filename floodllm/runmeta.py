@@ -401,10 +401,19 @@ class RunMetadata:
                 "temperature": self.temperature, "num_predict": self.num_predict,
                 "max_tokens": self.num_predict, "seed": self.seed,
                 "thinking": self.thinking,
-                "top_p": None, "top_k": None,
-                "top_p_top_k_unavailable_reason":
-                    "neither is set in the request; the server default applies. Recorded as null "
-                    "rather than a guessed default, which would misdescribe the run",
+                # Read back off the BACKEND, not off a config constant: what matters to a reader
+                # is what the request carried, and a constant can drift from the object that was
+                # actually constructed. None still means "not sent, provider default applies" and
+                # is still recorded as null rather than guessed -- the reason line says which case
+                # this run is, so the two are never confused.
+                "top_p": getattr(inner, "top_p", None),
+                "top_k": getattr(inner, "top_k", None),
+                "top_p_top_k_note":
+                    ("sent explicitly in every request"
+                     if getattr(inner, "top_p", None) is not None
+                     or getattr(inner, "top_k", None) is not None else
+                     "neither is set in the request; the provider default applies. Recorded as "
+                     "null rather than a guessed default, which would misdescribe the run"),
             },
             "protocol": {
                 "prompt_variant": self.prompt_variant,

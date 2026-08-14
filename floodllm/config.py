@@ -10,6 +10,17 @@
 N_PROFILES   = 200          # profiles bootstrapped per group
 N_RUNS       = 5            # repeated elicitations per profile
 TEMPERATURE  = 0.7
+# Truncation. None = do not send, and let each provider's default apply -- which is what the
+# original arms did, and it left the two models NOT comparable on this axis: gemma4:12b's Modelfile
+# defaults to top_k 64 / top_p 0.95 (verified against the local Ollama, 2026-08-14), while the
+# Anthropic API applies neither by default. Temperature matched at 0.7; the truncation regime did
+# not. Setting them explicitly makes the two arms comparable and makes the setting a recorded fact
+# of the request instead of a property of whichever model file is installed.
+#
+# The values are gemma4:12b's own defaults, chosen so the already-elicited gemma arm is unaffected:
+# sending 0.95/64 to it reproduces exactly what it was already running at.
+TOP_P        = 0.95
+TOP_K        = 64
 NUM_PREDICT  = 1024         # max NEW tokens per response. NOTE: the
                             # pseudocode used 300, which truncates the
                             # multi-item JSON and forces the regex

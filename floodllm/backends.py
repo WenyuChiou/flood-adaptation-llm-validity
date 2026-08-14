@@ -39,11 +39,16 @@ class OllamaBackend:
     def __init__(self, model, host=config.OLLAMA_HOST,
                  temperature=config.TEMPERATURE,
                  num_predict=config.NUM_PREDICT, timeout=600, thinking="auto",
-                 force_json=False):
+                 force_json=False, top_p=None, top_k=None):
         self.model = model
         self.host = host.rstrip("/")
         self.temperature = temperature
         self.num_predict = num_predict
+        # None = do not send; the model's Modelfile default applies and is recorded as null rather
+        # than guessed. Send them to make the truncation regime a fact of the request instead of a
+        # property of whichever model file happens to be installed.
+        self.top_p = top_p
+        self.top_k = top_k
         self.timeout = timeout
         self.thinking = thinking          # "auto" | "disabled" | "enabled"
         self.force_json = force_json      # force Ollama JSON grammar (default OFF: CSV contract)
@@ -62,6 +67,8 @@ class OllamaBackend:
             "options": {
                 "temperature": self.temperature,
                 "num_predict": self.num_predict,
+                **({"top_p": self.top_p} if self.top_p is not None else {}),
+                **({"top_k": self.top_k} if self.top_k is not None else {}),
             },
         }
         # Thinking control: Ollama reads `think` at the TOP LEVEL of the request
@@ -246,7 +253,7 @@ class AnthropicBackend:
     def __init__(self, model="claude-opus-4-8", temperature=config.TEMPERATURE,
                  system_prompt=None,
                  num_predict=config.NUM_PREDICT, timeout=120, max_retries=4,
-                 cache_persona=True):
+                 cache_persona=True, top_p=None, top_k=None):
         try:
             import anthropic
         except ImportError as e:                      # pragma: no cover
@@ -272,6 +279,9 @@ class AnthropicBackend:
         self.system_prompt = _JSON_SYSTEM if system_prompt is None else system_prompt
         self.temperature = temperature
         self.max_tokens = num_predict            # Ollama's num_predict ~ max_tokens
+        # None = not sent; the API default applies and runmeta records null rather than a guess.
+        self.top_p = top_p
+        self.top_k = top_k
         self.cache_persona = cache_persona
         # Cumulative usage across all .complete() calls on this backend.
         self.n_calls = 0
@@ -325,6 +335,33 @@ class AnthropicBackend:
                       f"{self.temperature} -- state this in Methods.")
         elif _supports_sampling(self.model):
             kwargs["temperature"] = self.temperature
+        # TEMPERATURE AND TOP_P ARE MUTUALLY EXCLUSIVE on claude-sonnet-4-6. Verified by calling it
+        # (2026-08-14): sending both returns 400 "`temperature` and `top_p` cannot both be
+        # specified for this model. Please use only one." temperature+top_k is fine, top_p+top_k
+        # without temperature is fine. So a Claude arm can match a local model on temperature OR on
+        # top_p, never on both -- gemma4:12b takes all three together, Claude does not.
+        # Refused here rather than silently dropped: a run that reports a sampling regime it could
+        # not have used is worse than a run that will not start.
+        if self.top_p is not None and kwargs.get("temperature") is not None:
+            raise LLMCallError(
+                f"{self.model} rejects temperature and top_p in the same request (verified "
+                f"2026-08-14: HTTP 400, 'cannot both be specified for this model'). This arm "
+                f"configures temperature={kwargs['temperature']} and top_p={self.top_p}. Choose "
+                f"one: temperature + top_k, or top_p + top_k with no temperature.")
+        # top_p / top_k otherwise ride on the same capability check as temperature: the models that
+        # removed sampling params removed all three. Only sent when explicitly configured, so an arm
+        # that leaves them unset still records null rather than a fabricated default.
+        if _supports_sampling(self.model):
+            if self.top_p is not None:
+                kwargs["top_p"] = self.top_p
+            if self.top_k is not None:
+                kwargs["top_k"] = self.top_k
+        elif self.top_p is not None or self.top_k is not None:
+            raise LLMCallError(
+                f"{self.model} does not accept top_p/top_k (sampling params were removed on "
+                f"Opus 4.7/4.8 and Sonnet 5), but the arm configures them. Refusing rather than "
+                f"dropping them silently: the run would record a truncation regime it did not use. "
+                f"Use claude-sonnet-4-6 to set them, or leave them unset for this model.")
         elif not AnthropicBackend._warned_no_temp:
             AnthropicBackend._warned_no_temp = True
             print(f"  [warn] model {self.model} ignores temperature "
