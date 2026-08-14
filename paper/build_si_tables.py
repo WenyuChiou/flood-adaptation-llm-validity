@@ -20,6 +20,11 @@ Writes CSVs to paper/SM/tables/_data/ and DOCX to paper/SM/tables/.
 Main text carries NO tables; every table lives here. gemma = "nothink" arm,
 sonnet = "sonnet46_nothink" arm.
 """
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+from floodllm.determinism import require_deterministic_hashing
+require_deterministic_hashing()   # BEFORE the heavy imports; re-execs once
+
 import csv as csvmod
 import itertools
 import warnings
@@ -28,6 +33,7 @@ import numpy as np
 import pandas as pd
 from semopy import Model, calc_stats
 
+from floodllm import config
 from floodllm import reliability as R
 from floodllm.personas import load_survey
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
@@ -44,6 +50,25 @@ DATA = ROOT / "outputs" / "cross_model_si"          # existing pipeline CSVs (S8
 OUTD = ROOT / "paper" / "SM" / "tables" / "_data"
 OUTT = ROOT / "paper" / "SM" / "tables"
 GEMMA, SONNET = "nothink", "sonnet46_nothink"
+
+
+def _arm_items(arm):
+    """The item set THIS arm's measurement tables are built from.
+
+    Every table below defaults to the human-purified set and filters it with `if i in df.columns`.
+    That leniency is fine while both sources answer the same 24 items, and silently wrong for a
+    full-instrument arm: a 37-column frame would be scored on the human items and the SI would
+    report the model's reliability, fit and HTMT under the human measurement model -- the exact
+    circularity the per-source design removes.
+
+    Returns None for a committed arm, so its tables are byte-identical to what they always were."""
+    if not ARMS.get(arm, {}).get("full_instrument"):
+        return None
+    from floodllm.analysis.retention import retained_items      # deferred: imports semopy
+
+    return retained_items(arm)
+
+
 SON_NOTE = " claude-sonnet-4-6 is directional only (measurement below the validity thresholds)."
 
 
@@ -81,11 +106,17 @@ def _fit(desc, cols, df):
         return ["n.c.", "n.c.", "n.c.", "n.c."]
 
 
-def _cfa(df):
-    """Fit the 5-factor measurement model on df; return (fitted model, std-loading lookup)."""
-    cols = [i for c in CONS for i in ITEMS[c] if i in df.columns]
+def _cfa(df, items=None):
+    """Fit the 5-factor measurement model on df; return (fitted model, std-loading lookup).
+
+    `items` names the measurement model. None keeps the human-purified set every committed arm is
+    reported under; a full-instrument arm passes its own retained set, because scoring a 37-column
+    frame on the human items would report the model's reliability and fit under the HUMAN
+    measurement model -- the circularity the per-source design exists to remove."""
+    items = ITEMS if items is None else items
+    cols = [i for c in CONS for i in items[c] if i in df.columns]
     sub = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
-    desc = "\n".join(f"{c} =~ {' + '.join([i for i in ITEMS[c] if i in cols])}" for c in CONS)
+    desc = "\n".join(f"{c} =~ {' + '.join([i for i in items[c] if i in cols])}" for c in CONS)
     m = Model(desc); m.fit(sub)
     ins = m.inspect(std_est=True)
     scol = next(c for c in ["Est. Std", "Estimate Std", "est_std"] if c in ins.columns)
@@ -162,8 +193,14 @@ def _llm_dfs():
             "sonnet": load_llm_dataset(ARMS[SONNET]["singlerun_csv"])}
 
 
+def _llm_items():
+    """{key: item set} for the LLM-side tables -- None where the arm keeps the human set."""
+    return {"gemma": _arm_items(GEMMA), "sonnet": _arm_items(SONNET)}
+
+
 def s4_measurement_llm(dfs):
-    met = {k: R.metrics(d)[0] for k, d in dfs.items()}
+    it = _llm_items()
+    met = {k: R.metrics(d, items_by_con=it[k] or ITEMS)[0] for k, d in dfs.items()}
     rows = []
     for c in CONS:
         g, s = met["gemma"][c], met["sonnet"][c]
@@ -193,7 +230,9 @@ def s5_modelfit_llm(dfs):
 
 
 def s6_htmt_llm(dfs):
-    hg, hs = R.htmt(dfs["gemma"]), R.htmt(dfs["sonnet"])
+    it = _llm_items()
+    hg = R.htmt(dfs["gemma"], items_by_con=it["gemma"] or ITEMS)
+    hs = R.htmt(dfs["sonnet"], items_by_con=it["sonnet"] or ITEMS)
     rows = [[f"{a}-{b}", f"{hg[(a, b)]:.2f}", f"{hs[(a, b)]:.2f}"] for a, b in itertools.combinations(CONS, 2)]
     _write("SI_htmt_LLM", ["Pair", "gemma", "sonnet"], rows)
     _render_two_level(rows, OUTT / "Table_S6_htmt_LLM.docx", "Table S6",
@@ -208,7 +247,11 @@ def s7_distribution_llm():
         ls = compute_levels_spread(arm)
         med = {r.construct: (r.ai_median, r.ai_sd) for r in ls.itertuples(index=False)}
         ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
-        fi = pd.to_numeric(ai["action_insurance"], errors="coerce").dropna()
+        # arms disagree on the outcome column name; presence is not enough (an all-NaN column
+        # of the preferred name would win and the median would be computed on nothing)
+        fi_col = next(c for c in config.INSURANCE_LLM_COLS
+                      if c in ai.columns and ai[c].notna().any())
+        fi = pd.to_numeric(ai[fi_col], errors="coerce").dropna()
         med[FI] = (float(np.median(fi)), float(np.std(fi, ddof=1)))
         return med
     g, s = per_model(GEMMA), per_model(SONNET)

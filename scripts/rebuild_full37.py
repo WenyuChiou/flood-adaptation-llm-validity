@@ -12,6 +12,11 @@ finished arm would not reproduce — and every downstream number would inherit t
     python scripts/rebuild_full37.py --arm X --runs 10
     python scripts/rebuild_full37.py --force            # accept fewer complete runs (states how many)
 """
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+from floodllm.determinism import require_deterministic_hashing
+require_deterministic_hashing()   # BEFORE the heavy imports; re-execs once
+
 import argparse
 import contextlib
 import io
