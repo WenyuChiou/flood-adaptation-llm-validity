@@ -1,7 +1,7 @@
 """Build the sample-characteristics (demographic / background) SI table from the LATEST survey.
 
 Supersedes the prior SEM manuscript's SM demographics table (captioned Table S10 in
-sem_paper_base/SCS_SM_Clean.docx), which used NMG = 788 (stale). The current dataset
+the prior SEM manuscript's SM, removed 2026-08-14), which used NMG = 788 (stale). The current dataset
 has n = 937 households -> MG = 148, NMG = 789 (the canonical split load_survey() carries in its
 "_group" column). Every count/percent here is recomputed from floodllm's own label maps
 (config.py), NOT copied from the old table, so the group Ns and every cell are current.

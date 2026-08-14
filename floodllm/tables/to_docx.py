@@ -14,10 +14,17 @@ compute_equity for 4.4), so the .docx can never disagree with the figures. Signi
 throughout; Table 4C additionally carries a sign+existence verdict column (the structural equity
 read lives in that table, shared with the .txt via floodllm.tables.equity._wg_verdict).
 
-DECOMMISSIONED. This module is not in floodllm.tables.TABLE_REGISTRY and nothing in the CLI
-reaches it; the current supplement is built by paper/build_si_tables.py and the per-table builders
-under paper/. It is kept only so the committed legacy artifacts
-(outputs/<slug>/<sem>/table.docx and table_SI.docx) stay reproducible.
+DECOMMISSIONED, AND NO LONGER RUNNABLE (2026-08-14). This module is not in
+floodllm.tables.TABLE_REGISTRY and nothing in the CLI reaches it; the current supplement is built
+by paper/build_si_tables.py and the per-table builders under paper/.
+
+It used to be kept so the committed legacy artifacts (outputs/<slug>/<sem>/table.docx and
+table_SI.docx) stayed reproducible. That is no longer true: its demographics block read
+sem_paper_base/SCS_SM_Clean.docx, and sem_paper_base/ was removed in the same commit -- the prior
+pure-SEM manuscript it held was the base this paper expands, and that expansion now exists as
+paper/main/text/Anonymized_Main_Manuscript_v2.docx. The artifacts stay committed; the source
+document is recoverable from git history if one ever has to be rebuilt. The entry points refuse
+rather than dying on a missing file, so the reason is visible at the point of failure.
 
 ITS OWN NUMBERING IS HISTORICAL. The "Table S1." / "Table S2." headings this module emits into
 those legacy artifacts are numbers from a retired scheme. They are NOT positions in the current
@@ -591,7 +598,21 @@ MAIN_SECTIONS = ("measurement", "levels", "structure", "equity")
 SI_SECTIONS = ("demographics", "compute")
 
 
+def _refuse():
+    """Fail with the reason, instead of a FileNotFoundError on a deleted source document."""
+    raise RuntimeError(
+        "Refusing to run floodllm/tables/to_docx.py: DECOMMISSIONED 2026-08-14 and no longer "
+        "runnable. Its demographics block reads sem_paper_base/SCS_SM_Clean.docx, and "
+        "sem_paper_base/ was removed once this paper's own manuscript and supplement landed "
+        "(paper/main/text/Anonymized_Main_Manuscript_v2.docx, "
+        "paper/SM/_source/Anonymized_Supplementary_Material_v1.docx). The committed legacy "
+        "artifacts under outputs/<slug>/<sem>/ are unaffected; to rebuild one, restore "
+        "sem_paper_base/ from git history first. The current supplement is built by "
+        "paper/build_si_tables.py and the per-table builders under paper/.")
+
+
 def build(arm="nothink", out_path=None, sections=None, model="figure3"):
+    _refuse()
     sections = sections if sections is not None else MAIN_SECTIONS
     if out_path is None:
         out_path = ROOT / registry.out_root(arm) / model / "table.docx"   # per-model: outputs/<slug>/<sem>/
@@ -605,6 +626,7 @@ def build(arm="nothink", out_path=None, sections=None, model="figure3"):
 
 
 def build_si(arm="nothink", out_path=None, model="figure3"):
+    _refuse()
     """SI table doc (table_SI.docx): the reused / methods setup tables -- Table S1 sample
     demographics and Table S2 model configuration + compute cost. Separate from the
     main-text table.docx."""
@@ -614,6 +636,7 @@ def build_si(arm="nothink", out_path=None, model="figure3"):
 
 
 def main(arm="nothink", out_path=None, sections=None, model="figure3"):
+    _refuse()
     path = build(arm=arm, out_path=out_path, sections=sections, model=model)
     print(f"saved -> {path}")
     if out_path is None and sections is None:   # default full build also emits the SI tables doc

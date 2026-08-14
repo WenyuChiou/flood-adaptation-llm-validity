@@ -4,7 +4,7 @@ Their numbers live in paper/si_numbering.py and are never written down here.
 
 SOURCE: paper/SM/_source/Anonymized_Supplementary_Material_v1.docx -- THIS paper's submitted
 supplement, which is what collaborators and reviewers hold. It was previously the PRIOR study's SM
-(sem_paper_base/SCS_SM_Clean.docx); that was wrong once this paper had a supplement of its own, and
+(sem_paper_base/, removed 2026-08-14); that was wrong once this paper had a supplement of its own, and
 the two disagree on item wording (see _apply_administered_wording).
 
 These are INSTRUMENT / DEFINITION tables (static), so each is reproduced by

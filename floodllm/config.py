@@ -87,7 +87,6 @@ CONSTRUCT_ITEMS_FULL = {
 # human counterparts never saw. Keyed on TENURE_COLUMN (Q5): 1 renter, 2/3 homeowner, 4 resident.
 #
 # Wording is verbatim from the questionnaire ("Flood Adaptation Action" section of the supplement;
-# identical in sem_paper_base/SCS_SM_Clean.docx and this paper's own
 # paper/SM/_source/Anonymized_Supplementary_Material_v1.docx). The "(Homeowners only)" /
 # "(Tenants only)" routing markers are stripped because routing
 # is enforced by not issuing the prompt at all. All four use the same 5-point agreement scale.
@@ -195,7 +194,8 @@ CONSTRUCT_ITEMS = {
 # follow-up, and of 724 Q14==1 rows NONE did (recomputed 2026-08-14, n=937).
 # Corroboration, NOT proof: 213/937 = 22.7% sits near the "24% having flood
 # experience" reported for n=936 in the PRIOR SEM MANUSCRIPT'S MAIN TEXT,
-# section 3 (sem_paper_base/Main_manuscript_Clean.docx) — main text, NOT a
+# section 3 (the prior manuscript; text at analysis/source_extracts/_extract_SCS_MAIN.txt,
+# docx removed 2026-08-14) — main text, NOT a
 # supplementary table. It is NOT an exact match: 24% of 936 is ~225, about 12
 # households more than the 213 here, so the prior figure likely rests on a
 # broader flood-experience definition or a slightly different sample. That gap
@@ -306,10 +306,9 @@ ITEM_TEXT = {
 }
 
 # ── ADMINISTERED WORDING (survey-faithful arm only) ──────────
-# ITEM_TEXT above reproduces the published SM exactly -- BOTH of them: the prior study's
-# (sem_paper_base/SCS_SM_Clean.docx) and this paper's own submitted supplement
-# (paper/SM/_source/Anonymized_Supplementary_Material_v1.docx), which carry the same wording here.
-# Both are retyped copies, and on seven items neither matches what respondents actually saw. The
+# ITEM_TEXT above reproduces this paper's submitted supplement exactly
+# (paper/SM/_source/Anonymized_Supplementary_Material_v1.docx). It is a retyped copy, and on seven
+# items it does not match what respondents actually saw. The
 # authority is the Qualtrics export's label row (row 0 of SURVEY_CSV), which is the instrument as
 # fielded; these seven were recovered from it verbatim on 2026-08-12.
 #
