@@ -10,115 +10,178 @@ So the order lives here and nowhere else. A builder asks for its label and filen
 by number, and reordering is an edit to ORDER alone.
 
     from paper.si_numbering import label, stem, docx
-    label("config")   # "Table S7"
-    stem("config")    # "Table_S7_config"
-    docx("config")    # <repo>/paper/SM/tables/Table_S7_config.docx
+    label("config")   # "Table S5"
+    stem("config")    # "Table_S5_config"
+    docx("config")    # <repo>/paper/SM/tables/Table_S5_config.docx
+    label("survey_instrument")   # "Text S1" -- a different series, see TEXT_ORDER
 
-ORDER is the reading order the supplement is presented in, chosen 2026-08-14: the reader meets the
-study design, the instrument and the sample first, then the models and elicitation parameters, and
-only then any result. Within the results, the measurement model comes before what is computed under
-it -- retention (S11) precedes the LLM reliability, fit and HTMT (S12-S14) because it is what
-defines the item set those three are computed on.
+THE ORDER IS NOT INVENTED HERE. It follows the submitted supplement,
+paper/SM/_source/Anonymized_Supplementary_Material_v1.docx: Text S1-S3 then Table S1-S14, design
+and sample first, then the model settings, then measurement, then results. Read the document before
+changing ORDER -- an earlier pass in this repo inferred a design-first order from the code instead,
+got the principle right and almost every position wrong, and had to be redone.
 
-Renumbering was authorized on 2026-08-14: the S1-S14 supplement held by reviewers belongs to the
-previous, rejected submission, and this manuscript goes to a different venue. SI_CROSSWALK below
-records what moved, so a reader holding either earlier set can follow. Do not delete it.
+Two tables are NEW in this revision and have no counterpart in that document: retention, inserted
+into the measurement block because it defines the item set the LLM measurement tables are computed
+under, and the four across-run robustness tables, whose placement is still provisional.
+SI_CROSSWALK records what a reader holding the submitted document should map each one to.
 """
 from floodllm.paths import ROOT
 
 OUT = ROOT / "paper" / "SM" / "tables"
 
+# The supplement has TWO independent series, Text S<n> and Table S<n>, each numbered from 1. That
+# is the submitted document's own structure, not a choice made here: the questionnaire and the two
+# methodological descriptions are Text items, everything else is a Table. A single list numbered
+# straight through would put the questionnaire at Table S1 and push every real table down one --
+# which is exactly the mistake this file was carrying before 2026-08-14.
+TEXT_ORDER = [
+    ("survey_instrument", "Flood adaptation household survey instrument"),
+    ("reliability_indicators",
+     "Description and thresholds of reliability and validity indicators"),
+    ("modelfit_indices", "Description and thresholds of model-fit indices"),
+]
+
 # (key, title) in reading order. The number is the 1-based position -- never write one down.
+#
+# S1-S15 follow the submitted Anonymized_Supplementary_Material_v1: design and sample first, then
+# the model settings, then measurement, then results. S9 (retention) is inserted into the
+# measurement block per the author's 2026-08-14 direction -- it is a CFA result and belongs after
+# the settings table, and it defines the item set that S10-S12 are computed under, so it has to
+# precede them.
 ORDER = [
     # -- A. study design, instrument, sample ---------------------------------
-    ("survey_instrument", "Survey instrument: the questionnaire as administered"),
-    ("item_coding_scheme", "Item list and coding scheme"),
-    ("poverty_thresholds", "Federal poverty thresholds by household size"),
-    ("marginalization_indicators", "Marginalization indicators and their distribution"),
-    ("sample_characteristics", "Sample characteristics of the surveyed households, MG vs NMG"),
+    ("item_coding_scheme", "Survey question list and coding scheme"),
+    ("sample_characteristics",
+     "Sociodemographic attributes, household conditions, and housing status, MG vs NMG"),
+    ("poverty_thresholds", "Federal poverty guidelines by household size"),
+    ("marginalization_indicators",
+     "Distribution of marginalization indicators in the human survey sample"),
     # -- B. models and elicitation parameters --------------------------------
-    ("prompts", "Persona, measurement and flood-insurance prompts"),
-    ("config", "Model configuration and elicitation protocol"),
+    ("config",
+     "Model settings, computational environment, response protocol, and computational workload"),
     # -- C. measurement -------------------------------------------------------
-    ("measurement_human", "Measurement model of the surveyed constructs"),
-    ("modelfit_human", "Model fit, surveyed households"),
-    ("htmt_human", "Discriminant validity of the surveyed constructs (HTMT)"),
+    ("measurement_human",
+     "Measurement model, reliability, and convergent validity, human survey responses"),
+    ("htmt_human", "HTMT ratios for the human survey responses"),
+    ("modelfit_human", "CFA and SEM model-fit indices for the human survey responses"),
     ("retention", "Per-source item retention: what each measurement model keeps"),
-    ("measurement_LLM", "Measurement reliability and convergent validity, LLM-generated"),
-    ("modelfit_LLM", "Model fit, LLM-generated households"),
-    ("htmt_LLM", "Discriminant validity of the LLM-generated constructs (HTMT)"),
+    ("measurement_LLM", "Reliability and convergent validity for the LLM-generated responses"),
+    ("htmt_LLM", "HTMT ratios for the LLM-generated responses"),
+    ("modelfit_LLM", "CFA and SEM model-fit indices for the LLM-generated responses"),
     # -- D. distribution and structural results -------------------------------
-    ("distribution_LLM", "Construct-level distribution of the LLM-generated households"),
-    ("structure", "Standardized structural path coefficients, pooled"),
-    ("structure_bygroup", "Standardized structural path coefficients by group"),
-    # -- E. across-run robustness ---------------------------------------------
+    ("distribution_LLM",
+     "Overall response distributions of decision factors and flood insurance willingness"),
+    ("structure",
+     "Standardized coefficients for the twelve decision-making paths, human vs LLM-generated"),
+    ("structure_bygroup",
+     "Group-specific standardized coefficients for the twelve decision-making paths"),
+    # -- E. across-run robustness (PROVISIONAL placement) ----------------------
+    # The author has not settled where these belong ("跨run還沒訂好 你可以先放在CFA之後",
+    # 2026-08-14). They sit at the end for now, which is where robustness conventionally goes and
+    # which leaves S1-S15 matching the submitted document exactly. Moving them is an edit to this
+    # list and nothing else -- that is the point of keeping the order as data.
     ("reliability_runs", "Reliability and convergent validity across all ten runs"),
     ("modelfit_runs", "Model fit across all ten runs"),
     ("run_range", "Run-to-run stability of the response distributions"),
     ("verdict_stability", "Agreement of the pathway comparisons across the ten runs"),
 ]
 
-_NUM = {key: i for i, (key, _) in enumerate(ORDER, start=1)}
-TITLE = dict(ORDER)
+# NOT in either list: the persona / measurement / insurance prompts. They move to the MAIN TEXT
+# (author direction 2026-08-14, "prompt 是要放在正文"), so their number is owned by the manuscript,
+# not by the supplement. paper/build_prompts_table.py writes it as a main-text exhibit.
 
-# What moved, for a reader holding an earlier version. "submitted" = the supplement attached to the
-# previous (rejected) submission; "repo" = the numbering this repository used up to 2026-08-14.
-# Blank means the table did not exist under that scheme.
+_NUM = {key: i for i, (key, _) in enumerate(ORDER, start=1)}
+_TEXT_NUM = {key: i for i, (key, _) in enumerate(TEXT_ORDER, start=1)}
+TITLE = dict(ORDER) | dict(TEXT_ORDER)
+
+# What moved, for a reader holding an earlier version.
 #
-# THE SUBMITTED SUPPLEMENT RAN S1-S14 AND NO FURTHER. That extent is what the "submitted" column is
-# expressed against, so a blank there means "not in the reviewers' S1-S14 set" rather than "unknown".
-# The S18-S21 numbers (and the S2/S6 replacements) in the decommissioned paper/build_new_si_doc.py
-# were a provisional continuation of that set, were never published, and are not this supplement's.
+#   "submitted" = SUBMITTED_SM below -- the anonymized supplement, Text S1-S3 + Table S1-S14. This
+#                 is the document collaborators and reviewers actually hold. Read from the file, not
+#                 inferred: every entry was checked against its caption.
+#   "repo"      = the numbering this repository used up to 2026-08-14, which was never published and
+#                 was reconstructed from the code rather than from the document. It is recorded only
+#                 so a stale reference found in an old branch or note can still be resolved.
 #
-# The four across-run tables are blank ON PURPOSE, and getting this wrong is easy: they are NEW, and
-# the numbers they sit near belong to the SINGLE-RUN tables they extend. The retired docstrings said
-# so in as many words -- build_run_measurement_fit "extend[s] the submitted supplement's reliability
-# table (S9) and fit table (S11)", build_runrange_table "slots after the existing Table S12". So
-# submitted S9/S11/S12 are measurement_LLM / modelfit_LLM / distribution_LLM, not their across-run
-# successors. Crediting a new table with its predecessor's number would tell a reviewer holding the
-# submitted set that they had already seen an exhibit that did not exist.
+# Blank in the "submitted" column means the table is NEW in this revision and no reviewer has seen
+# it: retention, and the four across-run robustness tables.
+#
+# Reading this document settled a question the code could only guess at. Two retired docstrings said
+# the across-run tables "extend the submitted supplement's reliability table (S9) and fit table
+# (S11)" and "slot after the existing Table S12", which is easy to misread as the across-run tables
+# HAVING those numbers. The document shows they belong to the single-run originals -- v1 S9 is
+# "Reliability and convergent validity results for the LLM-generated responses", S11 is "CFA and SEM
+# model-fit indices for the LLM-generated responses", S12 is "Overall response distributions".
+SUBMITTED_SM = "Anonymized_Supplementary_Material_v1 (Text S1-S3 + Table S1-S14)"
+
 SI_CROSSWALK = [
-    # key,                        submitted, repo-until-2026-08
-    ("survey_instrument",         "",        "S12"),
-    ("item_coding_scheme",        "",        "S13"),
-    ("poverty_thresholds",        "",        "S14"),
-    ("marginalization_indicators", "",       "S15"),
-    ("sample_characteristics",    "S2",      "S11"),
-    ("prompts",                   "",        "S6 (addendum)"),
-    ("config",                    "",        "S10"),
-    ("measurement_human",         "",        "S1"),
-    ("modelfit_human",            "",        "S2"),
-    ("htmt_human",                "",        "S3"),
-    ("retention",                 "",        "S16"),
-    ("measurement_LLM",           "S9",      "S4"),
-    ("modelfit_LLM",              "S11",     "S5"),
-    ("htmt_LLM",                  "",        "S6"),
-    ("distribution_LLM",          "S12",     "S7"),
-    ("structure",                 "",        "S8"),
-    ("structure_bygroup",         "",        "S9"),
-    ("reliability_runs",          "",        "SY / S19 (addendum)"),
-    ("modelfit_runs",             "",        "SZ / S20 (addendum)"),
-    ("run_range",                 "",        "SX / S18 (addendum)"),
-    ("verdict_stability",         "",        "SW / S21 (addendum)"),
+    # key,                         submitted,  repo-until-2026-08
+    ("item_coding_scheme",         "S1",       "S13"),
+    ("sample_characteristics",     "S2",       "S11"),
+    ("poverty_thresholds",         "S3",       "S14"),
+    ("marginalization_indicators", "S4",       "S15"),
+    ("config",                     "S5",       "S10"),
+    ("measurement_human",          "S6",       "S1"),
+    ("htmt_human",                 "S7",       "S3"),
+    ("modelfit_human",             "S8",       "S2"),
+    ("retention",                  "",         "S16"),
+    ("measurement_LLM",            "S9",       "S4"),
+    ("htmt_LLM",                   "S10",      "S6"),
+    ("modelfit_LLM",               "S11",      "S5"),
+    ("distribution_LLM",           "S12",      "S7"),
+    ("structure",                  "S13",      "S8"),
+    ("structure_bygroup",          "S14",      "S9"),
+    ("reliability_runs",           "",         "SY"),
+    ("modelfit_runs",              "",         "SZ"),
+    ("run_range",                  "",         "SX"),
+    ("verdict_stability",          "",         "SW"),
 ]
+
+TEXT_CROSSWALK = [
+    # key,                          submitted,   repo-until-2026-08
+    ("survey_instrument",      "Text S1",   "Table S12"),   # was wrongly a TABLE in the repo
+    ("reliability_indicators", "Text S2",   ""),
+    ("modelfit_indices",       "Text S3",   ""),
+]
+
+# Not in either list: the persona / measurement / insurance prompts. The repo briefly carried them
+# as an SI table (and the retired addendum document as "Table S6"); they belong to the MAIN TEXT.
 
 
 def number(key):
-    """"S7" for the 7th table in ORDER."""
-    try:
+    """"S5" for the 5th TABLE, or "S1" for the 1st TEXT item.
+
+    The two series are numbered independently, so a key must belong to exactly one of them -- which
+    is why a text key raises here rather than silently continuing the table count."""
+    if key in _NUM:
         return f"S{_NUM[key]}"
-    except KeyError:
-        raise KeyError(f"{key!r} is not an SI table; known keys: {', '.join(_NUM)}") from None
+    if key in _TEXT_NUM:
+        return f"S{_TEXT_NUM[key]}"
+    raise KeyError(
+        f"{key!r} is not an SI item; tables: {', '.join(_NUM)}; text: {', '.join(_TEXT_NUM)}")
+
+
+def is_text(key):
+    """True for a Text S<n> item, False for a Table S<n>. Raises on an unknown key."""
+    if key in _TEXT_NUM:
+        return True
+    if key in _NUM:
+        return False
+    raise KeyError(f"{key!r} is not an SI item")
 
 
 def label(key):
-    """"Table S7" -- the caption label rendered into the DOCX."""
-    return f"Table {number(key)}"
+    """"Table S5", or "Text S1" for an item in the Text series."""
+    return f"{'Text' if is_text(key) else 'Table'} {number(key)}"
 
 
 def stem(key):
-    """"Table_S7_config" -- the DOCX basename, which carries the number a reader cites."""
-    return f"Table_{number(key)}_{key}"
+    """"Table_S5_config" / "Text_S1_survey_instrument" -- the DOCX basename.
+
+    The series prefix is part of the name so the two independent countings cannot collide on disk:
+    without it Text S1 and Table S1 would both want "S1_"."""
+    return f"{'Text' if is_text(key) else 'Table'}_{number(key)}_{key}"
 
 
 def docx(key):
@@ -145,10 +208,11 @@ def expected_filenames():
 
     The CSVs are included because they were the half that got missed: five builders used to mint
     numbered CSV basenames, so a reorder left stale numbered CSVs in _data/ that no DOCX matched."""
-    return ({f"{stem(k)}.docx" for k, _ in ORDER}
-            | {csv(k).name for k, _ in ORDER})
+    every = [k for k, _ in TEXT_ORDER] + [k for k, _ in ORDER]
+    return {f"{stem(k)}.docx" for k in every} | {csv(k).name for k in every}
 
 
 def roster():
-    """The numbered reading order, for a README or a docstring that would otherwise drift."""
-    return [(number(k), t) for k, t in ORDER]
+    """The numbered reading order -- Text series then Table series, as the document presents them."""
+    return ([(label(k), t) for k, t in TEXT_ORDER]
+            + [(label(k), t) for k, t in ORDER])

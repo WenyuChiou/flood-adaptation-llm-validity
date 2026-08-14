@@ -225,9 +225,12 @@ class RunMetadata:
         # if config is later edited. Named separately from the hash so a reader sees the intent
         # without decoding a digest.
         item_text = item_text or config.ITEM_TEXT
+        # Names the DOCUMENT, not a path that will rot: the same wording appears in the prior
+        # study's SM and in this paper's submitted supplement, and an arm's provenance record
+        # should not silently pin itself to whichever file happened to be read first.
         self.item_text_source = ("administered (Qualtrics label row)"
                                  if item_text != config.ITEM_TEXT
-                                 else "published SM (sem_paper_base/SCS_SM_Clean.docx)")
+                                 else "published supplement (retyped; see config.ITEM_TEXT)")
         asked = "\n".join(f"{c}\t{item_text[c]}"
                           for cs in items_by_con.values() for c in cs)
         self.item_text_sha256 = hashlib.sha256(asked.encode("utf-8")).hexdigest()

@@ -12,18 +12,31 @@ import pytest
 from paper import si_numbering as SN
 
 
-def test_numbers_are_contiguous_from_one():
-    """A gap or a repeat means two tables share a number, or a citation points at nothing."""
-    assert [n for n, _ in SN.roster()] == [f"S{i}" for i in range(1, len(SN.ORDER) + 1)]
+def test_each_series_is_contiguous_from_one():
+    """A gap or a repeat means two items share a number, or a citation points at nothing. The two
+    series count INDEPENDENTLY -- Text S1 and Table S1 both exist and are different things."""
+    assert [SN.number(k) for k, _ in SN.TEXT_ORDER] == [f"S{i}" for i in range(1, len(SN.TEXT_ORDER) + 1)]
+    assert [SN.number(k) for k, _ in SN.ORDER] == [f"S{i}" for i in range(1, len(SN.ORDER) + 1)]
 
 
-def test_keys_are_unique():
-    keys = [k for k, _ in SN.ORDER]
-    assert len(set(keys)) == len(keys), f"duplicate key: {[k for k in keys if keys.count(k) > 1]}"
+def test_keys_are_unique_within_and_across_series():
+    """A key in both series would silently take whichever number number() checks first."""
+    tables = [k for k, _ in SN.ORDER]
+    texts = [k for k, _ in SN.TEXT_ORDER]
+    assert len(set(tables)) == len(tables)
+    assert len(set(texts)) == len(texts)
+    assert not (set(tables) & set(texts)), f"key in both series: {set(tables) & set(texts)}"
+
+
+def test_the_two_series_are_labelled_apart():
+    """Text S1 and Table S1 must never render the same string, or a cross-reference is ambiguous."""
+    assert SN.label("survey_instrument") == "Text S1"
+    assert SN.label(SN.ORDER[0][0]) == "Table S1"
+    assert SN.is_text("survey_instrument") and not SN.is_text(SN.ORDER[0][0])
 
 
 def test_every_table_has_a_title():
-    for key, title in SN.ORDER:
+    for key, title in SN.ORDER + SN.TEXT_ORDER:
         assert title.strip(), f"{key} has no title"
 
 
@@ -31,6 +44,7 @@ def test_crosswalk_covers_exactly_the_order():
     """The crosswalk is the only record of what a reviewer holding an earlier version was shown.
     A key present in one and not the other means a table silently lost its provenance."""
     assert [c[0] for c in SN.SI_CROSSWALK] == [k for k, _ in SN.ORDER]
+    assert [c[0] for c in SN.TEXT_CROSSWALK] == [k for k, _ in SN.TEXT_ORDER]
 
 
 def test_crosswalk_submitted_numbers_are_within_the_submitted_extent():
@@ -56,22 +70,24 @@ def test_no_two_tables_claim_the_same_submitted_number():
 
 def test_an_unknown_key_fails_loudly():
     """Silent is the whole hazard: a typo'd key must not resolve to some other table's number."""
-    with pytest.raises(KeyError, match="not an SI table"):
+    with pytest.raises(KeyError, match="not an SI item"):
         SN.number("no_such_table")
+    with pytest.raises(KeyError, match="not an SI item"):
+        SN.is_text("no_such_table")
 
 
 def test_label_stem_and_paths_agree_on_the_number():
-    for key, _ in SN.ORDER:
-        n = SN.number(key)
-        assert SN.label(key) == f"Table {n}"
-        assert SN.stem(key) == f"Table_{n}_{key}"
+    for key, _ in SN.ORDER + SN.TEXT_ORDER:
+        n, series = SN.number(key), ("Text" if SN.is_text(key) else "Table")
+        assert SN.label(key) == f"{series} {n}"
+        assert SN.stem(key) == f"{series}_{n}_{key}"
         assert SN.docx(key).name == f"{SN.stem(key)}.docx"
 
 
 def test_backing_csv_names_carry_no_number():
     """Numbering the CSVs would rename all 21 data files on every reorder -- the churn this module
     exists to end -- and a backing CSV has no caption to go stale."""
-    for key, _ in SN.ORDER:
+    for key, _ in SN.ORDER + SN.TEXT_ORDER:
         name = SN.csv(key).name
         assert not re.search(r"_S\d+_", name), f"{key}: backing CSV {name} encodes a number"
         assert name == f"SI_{key}.csv"
@@ -81,8 +97,8 @@ def test_expected_filenames_covers_both_docx_and_csv():
     """The stale-artifact detector reads this. When it covered only the DOCX, a reorder stranded
     numbered CSVs in _data/ that no table claimed and nothing reported them."""
     expected = SN.expected_filenames()
-    assert len(expected) == 2 * len(SN.ORDER)
-    for key, _ in SN.ORDER:
+    assert len(expected) == 2 * (len(SN.ORDER) + len(SN.TEXT_ORDER))
+    for key, _ in SN.ORDER + SN.TEXT_ORDER:
         assert SN.docx(key).name in expected
         assert SN.csv(key).name in expected
 

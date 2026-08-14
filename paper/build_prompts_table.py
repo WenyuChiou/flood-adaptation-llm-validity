@@ -1,4 +1,10 @@
-"""Supplementary table: the persona, measurement and flood-insurance prompts, verbatim.
+"""MAIN-TEXT table: the persona, measurement and flood-insurance prompts, verbatim.
+
+This is NOT a supplementary table. It briefly was -- both the retired addendum document and the
+repo's SI set carried it as a numbered supplementary table -- but it belongs to the manuscript body
+(author direction 2026-08-14, "prompt 是要放在正文"). Its number is therefore owned by the main
+text, NOT by paper/si_numbering.py, and it must not be added back to that ORDER: doing so would
+renumber every SI table after it.
 
 The senior-author review asked for the example persona prompt to be lifted out of the design figure
 and given its own table, so the figure's remaining boxes can be enlarged. The prompt text is
@@ -7,11 +13,14 @@ transcribed, so it cannot drift from what was actually sent to the model.
 
     PYTHONHASHSEED=0 python -m paper.build_prompts_table
 
-Writes the DOCX and its backing CSV under paper/SM/tables/, named from paper.si_numbering by the
-key "prompts" -- never by number. Text only: it reads the survey and the prompt builders, so it
-needs no elicitation arm, no run checkpoints and no model fit.
+Writes the DOCX and its backing CSV under paper/main/text/. Text only: it reads the survey and the
+prompt builders, so it needs no elicitation arm, no run checkpoints and no model fit.
 
-Rendering note: this is the one SI table whose cells carry real line breaks, because the prompts
+The caption is deliberately left unnumbered. The main text's table numbering is not modelled
+anywhere in this repo, and inventing a number here is how a caption ends up disagreeing with the
+manuscript -- add the number when the table is placed.
+
+Rendering note: this is the one table whose cells carry real line breaks, because the prompts
 have to appear on the page exactly as the model received them. make_table() in
 paper.build_table_docx centres every cell but the first and offers no monospace or per-line
 handling, so the three-line Elsevier frame is drawn here from the same _edge() primitive
@@ -25,12 +34,14 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Inches, Pt
 
+from floodllm.paths import ROOT
 from paper.build_table_docx import _edge
-from paper.si_numbering import label, docx as docx_path, csv as csv_path
 
 warnings.filterwarnings("ignore")
 
-KEY = "prompts"
+OUT_DIR = ROOT / "paper" / "main" / "text"
+STEM = "Table_prompts"          # unnumbered: the main text owns the number, see the docstring
+CAPTION_LABEL = "Table"
 HEADER = ["Prompt type", "Example"]
 WIDTHS = [1.7, 4.8]
 
@@ -104,7 +115,7 @@ def _render(rows, out_path):
     doc.styles["Normal"].font.size = Pt(9)
 
     cap = doc.add_paragraph()
-    r = cap.add_run(f"{label(KEY)}. "); r.bold = True; r.font.size = Pt(9)
+    r = cap.add_run(f"{CAPTION_LABEL}. "); r.bold = True; r.font.size = Pt(9)
     cap.add_run(CAPTION).font.size = Pt(9)
 
     t = doc.add_table(rows=1 + len(rows), cols=len(HEADER))
@@ -155,19 +166,19 @@ def build():
             [f"Measurement prompt — example: {SHOWN_CONSTRUCT_NAME}", meas],
             ["Flood-insurance prompt", insurance]]
 
-    out_csv = csv_path(KEY)
+    out_csv = OUT_DIR / f"{STEM}.csv"
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     with open(out_csv, "w", newline="", encoding="utf-8") as f:
         w = csvmod.writer(f)
         w.writerow(HEADER)
         w.writerows(rows)
 
-    out_docx = docx_path(KEY)
+    out_docx = OUT_DIR / f"{STEM}.docx"
     _render(rows, out_docx)
 
     print(f"WROTE {out_docx}")
     print(f"WROTE {out_csv}")
-    print(f"  {label(KEY)}: persona, measurement ({SHOWN_CONSTRUCT}) and flood-insurance prompts, "
+    print(f"  main-text prompts table: persona, measurement ({SHOWN_CONSTRUCT}) and flood-insurance, "
           f"generated verbatim from one {SHOWN_GROUP} household profile")
 
 

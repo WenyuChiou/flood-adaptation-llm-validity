@@ -14,14 +14,14 @@ place the supplement's order is defined. A roster repeated here with the numbers
 be stale the first time that order changed, and it would be stale silently -- old and new numbers
 overlap almost completely, so a wrong one still points at a real table.
 
-  config              model configuration + elicitation protocol
+  config              model settings, environment, response protocol, computational workload
   measurement_human   item loadings + item mean/SD + construct alpha/CR/AVE (CFA-purified)
-  modelfit_human      CFA + SEM x overall/MG/NMG
   htmt_human          discriminant-validity matrix
+  modelfit_human      CFA + SEM x overall/MG/NMG
   retention           per-source item retention, human vs gemma (the per-source CFA exhibit)
   measurement_LLM     construct alpha/CR/AVE, gemma | sonnet
-  modelfit_LLM        CFA + SEM x overall/MG/NMG, gemma & sonnet
   htmt_LLM            pairwise, gemma | sonnet
+  modelfit_LLM        CFA + SEM x overall/MG/NMG, gemma & sonnet
   distribution_LLM    construct + FI median/SD, gemma | sonnet (LLM only)
   structure           standardized path betas P1-P12, human | gemma | sonnet
   structure_bygroup   path betas by MG/NMG, human | gemma | sonnet
@@ -29,7 +29,8 @@ overlap almost completely, so a wrong one still points at a real table.
 The remaining SI tables (instrument, sample, and the across-run robustness set) are built by their
 own modules; si_numbering.ORDER lists the whole supplement.
 
-Main text carries NO tables; every table lives in the supplement.
+Main text carries one table (the prompts, paper/build_prompts_table.py); every other
+table lives in the supplement.
 
 gemma = the survey-faithful "gemma_full37" arm: every item as fielded, tenure-routed, and scored
 on the set its OWN CFA retains. sonnet = "sonnet46_nothink", elicited earlier on the 24 human-
@@ -647,13 +648,13 @@ def _build_all():
     # Build order follows the reading order in si_numbering.ORDER.
     config_table();       done("config")
     measurement_human();  done("measurement_human")
-    modelfit_human();     done("modelfit_human")
     htmt_human();         done("htmt_human")
+    modelfit_human();     done("modelfit_human")
     retention();          done("retention")
     dfs = _llm_dfs()      # loaded late: the tables above do not need the LLM arms
     measurement_llm(dfs); done("measurement_LLM")
-    modelfit_llm(dfs);    done("modelfit_LLM")
     htmt_llm(dfs);        done("htmt_LLM")
+    modelfit_llm(dfs);    done("modelfit_LLM")
     distribution_llm();   done("distribution_LLM")
     structure_pooled();   done("structure")
     structure_bygroup();  done("structure_bygroup")

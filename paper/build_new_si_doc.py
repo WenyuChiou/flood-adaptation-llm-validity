@@ -51,7 +51,6 @@ from docx.shared import Inches, Pt
 
 from floodllm.paths import ROOT
 from paper.build_table_docx import _edge
-from paper.si_numbering import label
 
 warnings.filterwarnings("ignore")
 
@@ -59,20 +58,24 @@ SM = ROOT / "paper" / "SM"
 DATA = SM / "tables" / "_data"
 OUT = SM / "NEW_SI_exhibits.docx"
 
-# (si_numbering key, builder that now owns it) -- in the current SI reading order.
+# What this document used to carry, and what owns it now. Deliberately named by CONTENT and by
+# BUILDER, not by si_numbering key: this module is retired, and resolving a live key from a retired
+# module means the retirement message breaks the moment the supplement changes. It already did --
+# this list held "prompts", the prompts moved to the main text on 2026-08-14, and _refuse() started
+# raising KeyError instead of the refusal it exists to print.
 _SUPERSEDED_BY = [
-    ("sample_characteristics", "paper/build_demographics_table.py"),
-    ("prompts", "paper/build_prompts_table.py"),
-    ("reliability_runs", "paper/build_run_measurement_fit.py"),
-    ("modelfit_runs", "paper/build_run_measurement_fit.py"),
-    ("run_range", "paper/build_runrange_table.py"),
-    ("verdict_stability", "paper/build_verdict_stability_table.py"),
+    ("sample characteristics", "paper/build_demographics_table.py"),
+    ("persona / measurement / insurance prompts", "paper/build_prompts_table.py (MAIN TEXT now)"),
+    ("across-run reliability", "paper/build_run_measurement_fit.py"),
+    ("across-run model fit", "paper/build_run_measurement_fit.py"),
+    ("run-to-run distribution stability", "paper/build_runrange_table.py"),
+    ("across-run verdict agreement", "paper/build_verdict_stability_table.py"),
 ]
 
 
 def _refuse():
     """Fail loudly instead of writing an addendum that duplicates the unified SI tables."""
-    now = "; ".join(f"{label(k)} <- {mod}" for k, mod in _SUPERSEDED_BY)
+    now = "; ".join(f"{what} <- {mod}" for what, mod in _SUPERSEDED_BY)
     raise RuntimeError(
         "Refusing to run paper/build_new_si_doc.py: DECOMMISSIONED 2026-08-14. It assembled a "
         "standalone addendum (paper/SM/NEW_SI_exhibits.docx) numbered as a continuation of the "

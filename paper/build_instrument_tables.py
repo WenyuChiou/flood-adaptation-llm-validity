@@ -1,11 +1,13 @@
-"""Carry the survey instrument + operationalization tables over from the prior SEM manuscript's
-supplementary material into THIS paper's SI: the survey_instrument, item_coding_scheme,
-poverty_thresholds and marginalization_indicators tables that open the supplement. Their numbers
-live in paper/si_numbering.py and are never written down here.
+"""Build the instrument + operationalization exhibits that open the supplement: the survey
+instrument (a Text item), item_coding_scheme, poverty_thresholds and marginalization_indicators.
+Their numbers live in paper/si_numbering.py and are never written down here.
 
-The prior SM (sem_paper_base/SCS_SM_Clean.docx) held the survey questionnaire, the item coding
-scheme, and the marginalization-group operationalization -- none of which were in the recomputed
-results set. These are INSTRUMENT / DEFINITION tables (static), so each is reproduced by
+SOURCE: paper/SM/_source/Anonymized_Supplementary_Material_v1.docx -- THIS paper's submitted
+supplement, which is what collaborators and reviewers hold. It was previously the PRIOR study's SM
+(sem_paper_base/SCS_SM_Clean.docx); that was wrong once this paper had a supplement of its own, and
+the two disagree on item wording (see _apply_administered_wording).
+
+These are INSTRUMENT / DEFINITION tables (static), so each is reproduced by
 deep-copying the source <w:tbl> XML and restyling to the Elsevier/PiDS look: caption above,
 Times New Roman, no vertical rules, "Notes:" footnote. Unlike the strict 3-line RESULTS tables
 (built by build_table_docx.py), these dense instrument/reference tables deliberately keep
@@ -30,6 +32,7 @@ grouping used everywhere, so it is reproduced from the prior study (base n=936) 
 THIS paper's canonical split is n=937 / MG 148 / NMG 789 (= the recomputed sample-characteristics
 table).
 """
+import re
 import warnings
 from copy import deepcopy
 
@@ -38,12 +41,13 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, Inches
 
+from floodllm import config
 from floodllm.paths import ROOT
 from paper.si_numbering import OUT, docx, label
 
 warnings.filterwarnings("ignore")
 
-SRC = ROOT / "sem_paper_base" / "SCS_SM_Clean.docx"
+SRC = ROOT / "paper" / "SM" / "_source" / "Anonymized_Supplementary_Material_v1.docx"
 
 # CT_TblPrBase child order (ECMA-376 17.4.60): tblBorders must precede shd/tblLayout/tblCellMar/
 # tblLook, so a naive append after those is schema-invalid and order-sensitive renderers may drop it.
@@ -118,11 +122,11 @@ def _source_tables(doc):
                 last = t
             continue
         cap = last.lower()
-        if "item list and coding" in cap:
+        if "question list and coding" in cap or "item list and coding" in cap:
             coding = obj; coding_seen = True
-        elif "poverty threshold" in cap:
+        elif "poverty guideline" in cap or "poverty threshold" in cap:
             poverty = obj
-        elif "distribution of indicator" in cap:
+        elif "marginalization indicator" in cap or "distribution of indicator" in cap:
             indic = obj
         elif not coding_seen:
             q.append((last, obj))   # (section title, table)
@@ -211,17 +215,73 @@ def _subhead(doc, text):
     return p
 
 
+def _norm(t):
+    """Compare item wording without tripping on typography or numbering."""
+    t = (t or "").replace("’", "'").replace("‘", "'")
+    t = t.replace("“", '"').replace("”", '"')
+    t = re.sub(r"^\s*\d+\.\s*", "", t)          # the questionnaire numbers items within each block
+    return re.sub(r"\s+", " ", t).strip().rstrip(".").lower()
+
+
+def _apply_administered_wording(tbl):
+    """Rewrite questionnaire cells to the wording Qualtrics actually administered.
+
+    The submitted supplement's instrument disagrees with the fielded instrument on seven items --
+    "affordable" for "cost-effective", "my house" for "houses", and, for Q21_10/Q21_11, the two
+    item texts appear against each other's numbers. Respondents and the LLM arm both saw the
+    administered version, so an instrument table printing the other one shows wording nobody
+    answered.
+
+    Done as ONE simultaneous pass keyed on the ORIGINAL cell text. Q21_10/Q21_11 are a SWAP, so a
+    naive second pass over already-rewritten cells would put them straight back."""
+    swaps = {}
+    for key, admin in config.ITEM_TEXT_ADMINISTERED.items():
+        published = config.ITEM_TEXT.get(key)
+        if published and _norm(published) != _norm(admin):
+            swaps[_norm(published)] = admin
+    if not swaps:
+        return 0
+    fixed, seen = 0, set()
+    for row in tbl.rows:
+        for cell in row.cells:
+            # Dedup on the ELEMENT, not id(element). python-docx hands out a fresh lxml proxy each
+            # time, and a collected proxy's id() is reused for an unrelated element -- so an id()
+            # set silently skipped real cells (measured: 1 of 3 matches survived in one table).
+            # Keeping the elements also keeps their proxies alive for the length of the pass.
+            if cell._tc in seen:                # merged cells surface once per spanned position
+                continue
+            seen.add(cell._tc)
+            for para in cell.paragraphs:
+                new = swaps.get(_norm(para.text))
+                if new is None or not para.runs:
+                    continue
+                m = re.match(r"^\s*(\d+\.\s*)", para.text)
+                para.runs[0].text = (m.group(1) if m else "") + new
+                for extra in para.runs[1:]:     # single-run cells in practice; be safe anyway
+                    extra.text = ""
+                fixed += 1
+    return fixed
+
+
 def build():
     src = Document(str(SRC))
     q, coding, poverty, indic = _source_tables(src)
+    n_fixed = sum(_apply_administered_wording(tbl) for _, tbl in q)
+    expected = len({_norm(config.ITEM_TEXT[k]) for k in config.ITEM_TEXT_ADMINISTERED
+                    if k in config.ITEM_TEXT
+                    and _norm(config.ITEM_TEXT[k]) != _norm(config.ITEM_TEXT_ADMINISTERED[k])})
+    assert n_fixed == expected, (
+        f"administered-wording pass rewrote {n_fixed} cells but {expected} items differ from the "
+        f"submitted instrument -- the source wording changed, so the corrections no longer match "
+        f"and the instrument table would silently ship the wrong text")
     OUT.mkdir(parents=True, exist_ok=True)
     written = []
 
     # ---- survey_instrument (bundle the 10 question-group matrices) ---------------
     doc = _new_doc()
     _caption(doc, label("survey_instrument"),
-             "Survey instrument. The questionnaire administered to respondents, "
-             "reproduced by section from the prior SEM study; response scales are shown as presented.")
+             "Flood adaptation household survey instrument. The questionnaire as administered, "
+             "by section; response scales are shown as presented.")
     prev_title = ""
     for i, (title, tbl) in enumerate(q):
         if title:
@@ -233,9 +293,10 @@ def build():
         sub = _subhead(doc, sec_title)
         _append_table(doc, tbl, sub)
         doc.add_paragraph()   # spacer between question-group tables
-    _notes(doc, "Reproduced verbatim from the prior SEM manuscript's supplementary material. "
-                "Item wording and response options are unchanged; blank response cells are the "
-                "scale points offered to respondents.")
+    _notes(doc, "Reproduced from the submitted supplementary material, with the wording of "
+                f"{n_fixed} items corrected to what Qualtrics actually administered (see "
+                "floodllm/config.py::ITEM_TEXT_ADMINISTERED). Blank response cells are the scale "
+                "points offered to respondents.")
     p = docx("survey_instrument"); doc.save(p); written.append(p)
 
     # ---- item_coding_scheme -----------------------------------------------------
@@ -246,8 +307,8 @@ def build():
     coding_el = _append_table(doc, coding, cap)
     nsec = _bake_section_numbers(coding_el)   # restore the 'Part I..N.' section-header prefixes
     assert nsec == 9, f"expected 9 coding-scheme section headers, baked {nsec}"
-    _notes(doc, "Reproduced verbatim from the prior SEM manuscript's supplementary material "
-                "(item list and coding scheme). MCQ = multiple-choice question.")
+    _notes(doc, "Reproduced verbatim from the submitted supplementary material. "
+                "MCQ = multiple-choice question.")
     p = docx("item_coding_scheme"); doc.save(p); written.append(p)
 
     # ---- poverty_thresholds (static external reference) --------------------------

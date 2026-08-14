@@ -86,8 +86,10 @@ CONSTRUCT_ITEMS_FULL = {
 # "if homeowner ... else ...", those 26 land in the renter branch and are asked a question their
 # human counterparts never saw. Keyed on TENURE_COLUMN (Q5): 1 renter, 2/3 homeowner, 4 resident.
 #
-# Wording is verbatim from the questionnaire (sem_paper_base/SCS_SM_Clean.docx, "Flood Adaptation
-# Action"); the "(Homeowners only)" / "(Tenants only)" routing markers are stripped because routing
+# Wording is verbatim from the questionnaire ("Flood Adaptation Action" section of the supplement;
+# identical in sem_paper_base/SCS_SM_Clean.docx and this paper's own
+# paper/SM/_source/Anonymized_Supplementary_Material_v1.docx). The "(Homeowners only)" /
+# "(Tenants only)" routing markers are stripped because routing
 # is enforced by not issuing the prompt at all. All four use the same 5-point agreement scale.
 # Tenure coding is already defined once, further down (TENURE_COLUMN / TENURE_RENTER_VALUES /
 # TENURE_OWNER_VALUES). Reuse it rather than restating it: two independent copies of the same survey
@@ -304,8 +306,10 @@ ITEM_TEXT = {
 }
 
 # ── ADMINISTERED WORDING (survey-faithful arm only) ──────────
-# ITEM_TEXT above reproduces the published SM (sem_paper_base/SCS_SM_Clean.docx) exactly. That docx
-# is a retyped copy, and on seven items it does not match what respondents actually saw. The
+# ITEM_TEXT above reproduces the published SM exactly -- BOTH of them: the prior study's
+# (sem_paper_base/SCS_SM_Clean.docx) and this paper's own submitted supplement
+# (paper/SM/_source/Anonymized_Supplementary_Material_v1.docx), which carry the same wording here.
+# Both are retyped copies, and on seven items neither matches what respondents actually saw. The
 # authority is the Qualtrics export's label row (row 0 of SURVEY_CSV), which is the instrument as
 # fielded; these seven were recovered from it verbatim on 2026-08-12.
 #
