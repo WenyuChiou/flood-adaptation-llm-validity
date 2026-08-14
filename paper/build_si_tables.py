@@ -1,4 +1,4 @@
-"""Build the SI table set (S1-S9) for the PiDS paper: compute -> CSV -> Elsevier DOCX.
+"""Build the SI table set (S1-S10, S16) for the PiDS paper: compute -> CSV -> Elsevier DOCX.
 
 Reproducible source for the measurement / fit / discriminant-validity / distribution /
 structure supplementary tables (previously built by ad-hoc scripts). Run:
@@ -16,9 +16,19 @@ Writes CSVs to paper/SM/tables/_data/ and DOCX to paper/SM/tables/.
   S7 LLM distribution    construct + FI median/SD, gemma | sonnet (LLM only)
   S8 structure pooled    standardized path betas P1-P12, human | gemma | sonnet
   S9 structure by-group  path betas by MG/NMG, human | gemma | sonnet
+  S10 config             model configuration + elicitation protocol
+  S16 retention          per-source item retention, human vs gemma (the per-source CFA exhibit)
 
-Main text carries NO tables; every table lives here. gemma = "nothink" arm,
-sonnet = "sonnet46_nothink" arm.
+Main text carries NO tables; every table lives here.
+
+gemma = the survey-faithful "gemma_full37" arm: every item as fielded, tenure-routed, and scored
+on the set its OWN CFA retains. sonnet = "sonnet46_nothink", elicited earlier on the 24 human-
+retained items and not re-run, so it stays under the human measurement model. That asymmetry is
+deliberate and is stated in the footnote of every table it affects -- see _items_note().
+
+The gemma tables require a COMPLETE arm (all 10 runs); the retained set is a strict majority across
+runs, so a partial arm yields a measurement model the finished arm does not reproduce. Set
+SI_ALLOW_PARTIAL=1 to build provisional tables for inspection; do not commit them.
 """
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
@@ -27,6 +37,7 @@ require_deterministic_hashing()   # BEFORE the heavy imports; re-execs once
 
 import csv as csvmod
 import itertools
+import os
 import warnings
 
 import numpy as np
@@ -38,7 +49,7 @@ from floodllm import reliability as R
 from floodllm.personas import load_survey
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
 from floodllm.analysis.stats_providers import (
-    STRUCTURE_MODELS, _fit_columns, ARMS, FI, compute_levels_spread,
+    STRUCTURE_MODELS, _fit_columns, model_spec, ARMS, FI, compute_levels_spread,
 )
 from floodllm.paths import ROOT
 from paper.build_table_docx import make_table, _edge
@@ -46,10 +57,19 @@ from paper.build_table_docx import make_table, _edge
 warnings.filterwarnings("ignore")
 
 CONS, ITEMS, FULL = R.CONS, R.ITEMS, R.FULL
+# R.FULL is the 86-item CANDIDATE POOL the instrument was drawn from, not the instrument.
+# ASKED is what was actually fielded and what an LLM arm can be asked; conflating the two
+# reports the elicitation as covering 86 items when it covers 37.
+ASKED = config.CONSTRUCT_ITEMS_FULL
 DATA = ROOT / "outputs" / "cross_model_si"          # existing pipeline CSVs (S8/S9 sources)
 OUTD = ROOT / "paper" / "SM" / "tables" / "_data"
 OUTT = ROOT / "paper" / "SM" / "tables"
-GEMMA, SONNET = "nothink", "sonnet46_nothink"
+GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
+RUNS_REQUIRED = 10
+
+# gemma is reported from the survey-faithful arm: all 37 items as fielded, tenure-routed, purified
+# on its OWN responses. sonnet stays on the 24-item arm -- it was elicited under the earlier
+# instrument and has not been re-run, so its tables keep the human set and are unchanged.
 
 
 def _arm_items(arm):
@@ -66,7 +86,31 @@ def _arm_items(arm):
         return None
     from floodllm.analysis.retention import retained_items      # deferred: imports semopy
 
+    _require_complete(arm)
     return retained_items(arm)
+
+
+def _require_complete(arm):
+    """Refuse to build a full-instrument arm's tables before every run has landed.
+
+    The retained set is a strict majority across COMPLETE runs, so deriving it from a partially
+    elicited arm gives a set the finished arm does not reproduce -- and every number in S4-S7 and
+    S16 would silently inherit it while looking entirely plausible.
+
+    S16 calls this directly rather than relying on _arm_items: it goes to retention_table, not to
+    retained_items, so it would otherwise be the one table that could be built from a partial arm."""
+    from floodllm.analysis.stats_providers import _complete_runs
+
+    if not ARMS.get(arm, {}).get("full_instrument"):
+        return
+    complete = _complete_runs(ARMS[arm]["checkpoint"], 937)
+    if len(complete) < RUNS_REQUIRED and not os.environ.get("SI_ALLOW_PARTIAL"):
+        raise RuntimeError(
+            f"{arm} has {len(complete)} complete run(s) of {RUNS_REQUIRED} ({complete}). The "
+            f"retained item set is a strict majority across complete runs, so tables built now "
+            f"would report a measurement model the finished arm does not reproduce. Re-run when "
+            f"the arm is complete, or set SI_ALLOW_PARTIAL=1 to build provisional tables that "
+            f"must NOT be committed.")
 
 
 SON_NOTE = " claude-sonnet-4-6 is directional only (measurement below the validity thresholds)."
@@ -198,6 +242,61 @@ def _llm_items():
     return {"gemma": _arm_items(GEMMA), "sonnet": _arm_items(SONNET)}
 
 
+def _items_note():
+    """State which measurement model each column is under. Without this the two columns look
+    comparable item-for-item, and they are not: gemma answered all 37 items and is scored on the
+    set its own CFA retains, sonnet answered the human-purified 24 and is scored on those."""
+    it = _llm_items()
+    part = []
+    for key, label in (("gemma", "gemma4:12b"), ("sonnet", "claude-sonnet-4-6")):
+        if it[key] is None:
+            part.append(f"{label} was elicited on the {sum(len(v) for v in ITEMS.values())} "
+                        f"human-retained items and is scored on those")
+        else:
+            n = sum(len(v) for v in it[key].values())
+            full = sum(len(v) for v in ASKED.values())
+            part.append(f"{label} was elicited on all {full} fielded items and is scored on the "
+                        f"{n} its own CFA retains (Table S16)")
+    return "Item sets differ by design: " + "; ".join(part) + "."
+
+
+# The footnotes below are COMPUTED from the rows, not written from memory. They used to assert
+# specific numbers ("coping AVE 0.43 the exception", "maximum 0.62"), which were true of the
+# 24-item arm and silently false the moment the arm's own retained set changed the fit. A footnote
+# that contradicts the table above it is the kind of error a reviewer finds and an author does not.
+def _validity_note(met, label):
+    bad = [c for c in CONS if met[c][0] < 0.60 or met[c][1] < 0.60 or met[c][2] < 0.50]
+    if not bad:
+        return f"{label} meets every threshold on all {len(CONS)} constructs"
+    detail = "; ".join(f"{c} (α {met[c][0]:.2f}, CR {met[c][1]:.2f}, AVE {met[c][2]:.2f})" for c in bad)
+    return (f"{label} misses a threshold on {len(bad)} of {len(CONS)} construct"
+            f"{'s' if len(bad) > 1 else ''}: {detail}")
+
+
+def _htmt_note(h, label):
+    # max() over values containing NaN returns whatever the iteration order puts first, and
+    # `nan < 0.85` is False, so an unfiltered NaN would print "fails (maximum nan)" in a
+    # published footnote. Drop non-finite pairs and say so rather than assert a verdict.
+    finite = {k: v for k, v in h.items() if v == v and abs(v) != float("inf")}
+    if not finite:
+        return f"{label} could not be evaluated (no HTMT ratio was estimable)"
+    (a, b), v = max(finite.items(), key=lambda kv: kv[1])
+    note = f"{label} {'holds' if v < 0.85 else 'fails'} (maximum {v:.2f}, {a} with {b})"
+    return note if len(finite) == len(h) else f"{note}; {len(h) - len(finite)} pair(s) not estimable"
+
+
+def _fit_note(rows, name):
+    """The Overall-group CFA and SEM fit for one model, read back off the rendered rows."""
+    got = {r[1]: r for r in rows if r[0] == name and r[2] == "Overall"}
+    parts = []
+    for mlab in ("CFA", "SEM"):
+        r = got.get(mlab)
+        if r:
+            parts.append(f"{mlab} CFI {r[4]}, RMSEA {r[6]}" if r[4] != "n.c."
+                         else f"{mlab} did not converge")
+    return f"{name} overall: " + "; ".join(parts)
+
+
 def s4_measurement_llm(dfs):
     it = _llm_items()
     met = {k: R.metrics(d, items_by_con=it[k] or ITEMS)[0] for k, d in dfs.items()}
@@ -208,24 +307,36 @@ def s4_measurement_llm(dfs):
     _write("SI_measurement_LLM", ["Construct", "gemma alpha", "gemma CR", "gemma AVE", "sonnet alpha", "sonnet CR", "sonnet AVE"], rows)
     _render_two_level(rows, OUTT / "Table_S4_measurement_LLM.docx", "Table S4",
                       "Measurement reliability and convergent validity of the LLM-generated constructs (construct level).",
-                      "alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted; thresholds alpha/CR >= 0.60, AVE >= 0.50. gemma4:12b largely meets the thresholds (coping AVE 0.43 the exception); claude-sonnet-4-6 fails convergent validity on four of five constructs." + SON_NOTE,
+                      "alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted; thresholds alpha/CR >= 0.60, AVE >= 0.50. "
+                      + _validity_note(met["gemma"], "gemma4:12b") + ". "
+                      + _validity_note(met["sonnet"], "claude-sonnet-4-6") + ". "
+                      + _items_note() + SON_NOTE,
                       left_cols=["Construct"], top_groups=[("gemma4:12b", ["α", "CR", "AVE"]), ("claude-sonnet-4-6", ["α", "CR", "AVE"])])
 
 
 def s5_modelfit_llm(dfs):
+    it = _llm_items()
     rows = []
     name = {"gemma": "gemma4:12b", "sonnet": "claude-sonnet-4-6"}
     for k, d in dfs.items():
-        mdesc = "\n".join(f"{c} =~ {' + '.join([i for i in ITEMS[c] if i in d.columns])}" for c in CONS)
-        icols = [i for c in CONS for i in ITEMS[c] if i in d.columns]
-        fcols = _fit_columns("fe", d)
-        for mlab, desc, cols in [("CFA", mdesc, icols), ("SEM", STRUCTURE_MODELS["fe"]["desc"], fcols)]:
+        items = it[k] or ITEMS
+        mdesc = "\n".join(f"{c} =~ {' + '.join([i for i in items[c] if i in d.columns])}" for c in CONS)
+        icols = [i for c in CONS for i in items[c] if i in d.columns]
+        fcols = _fit_columns("fe", d, items_by_con=it[k])
+        # The SEM description carries a measurement half too, so it has to follow the arm's item
+        # set as well. Passing the human desc alongside the arm's columns fails outright
+        # ("Variables ... are missing from data") and every SEM row silently becomes "n.c.".
+        sdesc = model_spec("fe", items_by_con=it[k])["desc"]
+        for mlab, desc, cols in [("CFA", mdesc, icols), ("SEM", sdesc, fcols)]:
             for glab, sub in [("Overall", d), ("MG", d[d.group == "MG"]), ("NMG", d[d.group == "NMG"])]:
                 rows.append([name[k], mlab, glab] + _fit(desc, cols, sub))
     _write("SI_modelfit_LLM", ["LLM", "Model", "Group", "chi2/df", "CFI", "TLI", "RMSEA"], rows)
     _render_two_level(rows, OUTT / "Table_S5_modelfit_LLM.docx", "Table S5",
                       "Model fit of the LLM-generated measurement and structural models, overall and by group.",
-                      "CFA = measurement model, SEM = structural model; MG = marginalized, NMG = non-marginalized. Both models fit far below the surveyed reference (CFI 0.93, RMSEA 0.06): even gemma4:12b, which meets the reliability thresholds, does not reproduce the human factor structure." + SON_NOTE,
+                      "CFA = measurement model, SEM = structural model; MG = marginalized, NMG = non-marginalized. "
+                      "Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08; the surveyed reference is CFI 0.93, RMSEA 0.06 (Table S2). "
+                      + _fit_note(rows, "gemma4:12b") + ". " + _fit_note(rows, "claude-sonnet-4-6") + ". "
+                      + _items_note() + SON_NOTE,
                       left_cols=["LLM", "Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
 
 
@@ -237,7 +348,9 @@ def s6_htmt_llm(dfs):
     _write("SI_htmt_LLM", ["Pair", "gemma", "sonnet"], rows)
     _render_two_level(rows, OUTT / "Table_S6_htmt_LLM.docx", "Table S6",
                       "Discriminant validity of the LLM-generated constructs: heterotrait-monotrait (HTMT) ratios.",
-                      "HTMT below 0.85 indicates discriminant validity. gemma4:12b holds (maximum 0.62); claude-sonnet-4-6 fails on social capital with place attachment (1.03)." + SON_NOTE,
+                      "HTMT below 0.85 indicates discriminant validity. "
+                      + _htmt_note(hg, "gemma4:12b") + "; " + _htmt_note(hs, "claude-sonnet-4-6") + ". "
+                      + _items_note() + SON_NOTE,
                       left_cols=["Construct pair"], top_groups=[("HTMT ratio", ["gemma4:12b", "claude-sonnet-4-6"])])
 
 
@@ -375,20 +488,95 @@ def s9_structure_bygroup():
 
 
 def s10_config():
+    n_full = sum(len(v) for v in ASKED.values())
+    n_pub = sum(len(v) for v in ITEMS.values())
     rows = [
-        ["gemma4:12b", "Ollama (local GPU)", "0.7", "1024", "off", "6", "10", "9370"],
-        ["llama3.1:8b", "Ollama (local GPU)", "0.7", "1024", "off", "6", "10", "9370"],
-        ["mistral:7b", "Ollama (local GPU)", "0.7", "1024", "off", "6", "10", "9370"],
-        ["claude-sonnet-4-6", "Anthropic API", "0.7", "1024", "off", "6", "10", "9370"],
+        ["gemma4:12b", "Ollama (local GPU)", "0.7", "1536", "off", str(n_full), "6", "10", "9370"],
+        ["llama3.1:8b", "Ollama (local GPU)", "0.7", "1024", "off", str(n_pub), "6", "10", "9370"],
+        ["mistral:7b", "Ollama (local GPU)", "0.7", "1024", "off", str(n_pub), "6", "10", "9370"],
+        ["claude-sonnet-4-6", "Anthropic API", "0.7", "1024", "off", str(n_pub), "6", "10", "9370"],
     ]
     _write("SI_config", ["Model", "Backend", "Temperature", "Max new tokens", "Thinking",
-                         "Calls per record", "Runs", "Records"], rows)
+                         "Items asked", "Calls per record", "Runs", "Records"], rows)
     _render_two_level(rows, OUTT / "Table_S10_config.docx", "Table S10",
                       "Model configuration and elicitation protocol for the LLM-generated households.",
-                      "Elicitation is profile-only and item-by-item (Fig 4): 6 API calls per record (5 construct blocks + 1 flood-insurance action), each returning 1-5 ratings with no reasoning text and parsed by a fixed routine; flood experience is taken from the profile, not a call. Extended thinking is disabled for all models (score-only), and results are reported as the median of 10 runs (9370 = 937 households x 10). Compute: gemma4:12b (the main model) ran locally via Ollama on GPU, ~17 h of model inference for the 10 runs and no API cost; claude-sonnet-4-6 used ~33.7M input / 2.74M output tokens over ~29 h of API time, ~US$142 (parse success 100%, 0 retries). llama3.1:8b and mistral:7b likewise ran locally at no API cost.",
+                      f"Elicitation is profile-only and item-by-item (Fig 4): 6 calls per record "
+                      f"(5 construct blocks + 1 flood-insurance action), each returning 1-5 ratings "
+                      f"with no reasoning text and parsed by a fixed routine; flood experience is "
+                      f"taken from the profile, not a call. Extended thinking is disabled for all "
+                      f"models (score-only), and results are reported as the median of 10 runs "
+                      f"(9370 = 937 households x 10). "
+                      f"Items asked differ by arm. gemma4:12b, the main model, was asked all "
+                      f"{n_full} items in the wording administered to the surveyed households, so "
+                      f"its responses can be purified on their own and compared with the human "
+                      f"retained set (Table S16); the protection-action items are tenure-routed "
+                      f"exactly as the survey routed them, so a renter is never asked about "
+                      f"structural elevation. The remaining models were elicited earlier on the "
+                      f"{n_pub} human-retained items and have not been re-run, so they are read "
+                      f"under the human measurement model. "
+                      f"Compute: gemma4:12b ran locally via Ollama on GPU at no API cost; "
+                      f"claude-sonnet-4-6 used ~33.7M input / 2.74M output tokens over ~29 h of "
+                      f"API time, ~US$142 (parse success 100%, 0 retries). llama3.1:8b and "
+                      f"mistral:7b likewise ran locally at no API cost.",
                       left_cols=["Model", "Backend"],
                       top_groups=[("Decoding", ["Temperature", "Max new tokens", "Thinking"]),
-                                  ("Protocol", ["Calls per record", "Runs", "Records"])])
+                                  ("Protocol", ["Items asked", "Calls per record", "Runs", "Records"])])
+
+
+# ---------------- retained-set comparison (S16) ----------------
+def s16_retention():
+    """Item-by-item: what the human measurement model keeps, and what the model's own keeps.
+
+    This is the exhibit the per-source design exists to produce. Every other LLM-side table reports
+    a source under one measurement model; only this one shows WHERE the two models disagree, which
+    is the difference the earlier design could not express because the human's retained set was
+    imposed on the LLM."""
+    from floodllm.analysis.retention import retention_table       # deferred: imports semopy
+
+    _require_complete(GEMMA)
+    table, _ = retention_table(GEMMA)
+    n_runs = int(table["n_runs"].iloc[0])
+    rows = []
+    for r in table.itertuples(index=False):
+        lam_h = "—" if r.human_loading != r.human_loading else f"{r.human_loading:.3f}"
+        lam_g = "n.e." if r.gen_loading_median != r.gen_loading_median else (
+            f"{r.gen_loading_median:.3f}")
+        rows.append([r.construct, r.item,
+                     lam_h, "kept" if r.human_kept else "dropped",
+                     lam_g, f"{int(r.gen_kept_runs)}/{n_runs}",
+                     r.verdict])
+    _write("SI_retention", ["Construct", "Item", "human loading", "human verdict",
+                            "LLM loading (median)", "LLM runs retained", "Agreement"], rows)
+
+    agree = int((table.verdict == "both").sum())
+    h_only = int((table.verdict == "human only").sum())
+    m_only = int((table.verdict == "model only").sum())
+    neither = int((table.verdict == "neither").sum())
+    unstable = int(((table.gen_kept_runs > 0) & (table.gen_kept_runs < n_runs)).sum())
+    _render_two_level(rows, OUTT / "Table_S16_retention.docx", "Table S16",
+                      f"Per-source item retention: which of the {len(table)} fielded items each measurement "
+                      "model keeps (surveyed households vs. gemma4:12b).",
+                      f"Each source is purified on its OWN responses under identical, "
+                      f"pre-specified criteria (standardized loading >= 0.40, iteratively dropping "
+                      f"the lowest sub-threshold item, no construct below two indicators); alpha, "
+                      f"CR, AVE and HTMT are outcomes and were never used to select items. The "
+                      f"human column is the published measurement model (Table S1) and is not "
+                      f"re-derived. The LLM column reports the median standardized loading across "
+                      f"{n_runs} independent runs and how many of them retained the item; an item "
+                      f"counts as retained by the LLM only under a strict majority, so an item "
+                      f"kept in exactly half the runs is reported as dropped with its split shown. "
+                      f"Of {len(table)} items, {agree} are kept by both, {h_only} by the surveyed "
+                      f"households only, {m_only} by the LLM only, and {neither} by neither; "
+                      f"{unstable} were retained in some runs and not others. A dropped item's "
+                      f"loading is the value it was estimated at when the criterion dropped it, "
+                      f"which is why it was dropped; n.e. = the loading could not be estimated at "
+                      f"all.",
+                      left_cols=["Construct", "Item"],
+                      top_groups=[("Surveyed households", ["λ", "Verdict"]),
+                                  ("gemma4:12b", ["λ (median)", "Runs retained"]),
+                                  # a group name is rendered with a straddle rule under it, so an
+                                  # empty name would print a rule under a blank header cell
+                                  ("Comparison", ["Agreement"])])
 
 
 def main():
@@ -403,7 +591,8 @@ def main():
     s7_distribution_llm(); print("  S7 distribution (LLM)")
     s8_structure_pooled(); print("  S8 structure (pooled)")
     s9_structure_bygroup(); print("  S9 structure (by-group)")
-    print("SI tables S1-S9 -> paper/SM/tables/")
+    s16_retention(); print("  S16 retained-set comparison")
+    print("SI tables S1-S10, S16 -> paper/SM/tables/")
 
 
 if __name__ == "__main__":

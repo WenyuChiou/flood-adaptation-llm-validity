@@ -101,6 +101,68 @@ def test_purification_drops_the_planted_items_and_nothing_else(synthetic_arm):
     assert (table[~planted]["gen_kept_runs"] == runs).all(), "a healthy item was dropped"
 
 
+def test_a_dropped_item_reports_the_loading_it_was_dropped_at(synthetic_arm):
+    """PurifyResult.loadings is the FINAL fit, which contains only retained items, so a dropped
+    item reads NaN there. Reporting that as "not estimable" would be wrong -- the item WAS
+    estimated, and the value is why it was dropped -- and it would blank the most informative
+    column of the retained-set comparison for exactly the items the comparison is about."""
+    arm, weak, n, _ = synthetic_arm
+    table, _ = retention_table(arm, min_n=n)
+    planted = table[table.apply(lambda r: weak.get(r["construct"]) == r["item"], axis=1)]
+    assert len(planted) == len(weak)
+    assert planted["gen_loading_median"].notna().all(), "a dropped item's loading came back NaN"
+    assert (planted["gen_loading_median"] < 0.40).all(), (
+        "a dropped item must report a sub-threshold loading; a value above the bar would mean the "
+        "final-fit loading leaked in rather than the one that caused the drop")
+
+
+def test_repeated_purification_of_a_static_arm_is_served_from_cache(synthetic_arm):
+    """One SI build asks for the same arm's retained set from six places. Refitting every run for
+    each ask measured at 118 s of a 126 s build, so the result is memoised."""
+    import time
+
+    from floodllm.analysis.retention import generated_purification
+
+    arm, _, n, _ = synthetic_arm
+    t0 = time.perf_counter(); generated_purification(arm, min_n=n); cold = time.perf_counter() - t0
+    t0 = time.perf_counter(); generated_purification(arm, min_n=n); warm = time.perf_counter() - t0
+    assert warm < cold / 10, f"second call took {warm:.3f}s vs {cold:.3f}s -- not cached"
+
+
+def test_the_default_item_set_and_an_explicit_one_share_a_cache_entry(synthetic_arm):
+    """retained_items passes nothing and retention_table passes CONSTRUCT_ITEMS_FULL, and they
+    compute the identical fit. Keying None separately from the resolved set silently halves the
+    hit rate for the one build that needs it most."""
+    from floodllm.analysis.retention import _cache_key
+
+    arm, _, n, _ = synthetic_arm
+    assert _cache_key(arm, n, None) == _cache_key(arm, n, config.CONSTRUCT_ITEMS_FULL)
+
+
+def test_appending_to_the_checkpoint_invalidates_the_cache(synthetic_arm, tmp_path):
+    """The hazard the cache would otherwise create. An arm is queried WHILE it is being elicited,
+    so the checkpoint grows underneath; a result keyed on the arm alone would keep reporting the
+    run count and retained set from before the newest run landed."""
+    import json
+
+    from floodllm.analysis.retention import _CACHE, _cache_key, generated_purification
+
+    arm, _, n, runs = synthetic_arm
+    _, got = generated_purification(arm, min_n=n)
+    assert got == list(range(1, runs + 1))
+    key_before = _cache_key(arm, n, None)
+    assert key_before in _CACHE
+
+    ck = ARMS[arm]["checkpoint"]
+    with open(ck, encoding="utf-8") as fh:
+        first = json.loads(fh.readline())
+    with open(ck, "a", encoding="utf-8") as fh:                  # a new run starts landing
+        fh.write(json.dumps({**first, "run_id": runs + 1}) + "\n")
+
+    assert _cache_key(arm, n, None) != key_before, (
+        "a grown checkpoint produced the same cache key, so a stale retained set would be served")
+
+
 def test_retention_is_reported_as_a_count_not_a_boolean(synthetic_arm):
     """An item kept in 4 of 10 runs is a reportable instability; collapsing it would hide that."""
     arm, _, n, runs = synthetic_arm

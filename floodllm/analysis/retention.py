@@ -27,6 +27,7 @@ from one kept in 6/10.
     from floodllm.analysis.retention import retention_table
     table, per_run = retention_table("gemma_full37")
 """
+import os
 import warnings
 
 import numpy as np
@@ -109,14 +110,46 @@ def human_reference(items_full=None, items_published=None, survey_df=None):
                         non_identifiable=[], trace=[], n=n)
 
 
+_CACHE = {}
+
+
+def _cache_key(arm, min_n, items_by_con):
+    """Identity of a purification, including the state of the checkpoint it reads.
+
+    Keying on the arm alone would be wrong while an arm is still being elicited: the checkpoint
+    grows under us, and a cached result would keep reporting a run count and a retained set from
+    before the newest run landed. Size and mtime change on every append, so a growing checkpoint
+    misses the cache and re-purifies."""
+    try:
+        st = os.stat(ARMS[arm]["checkpoint"])
+        stamp = (st.st_size, st.st_mtime_ns)
+    except OSError:
+        stamp = None        # unreadable: never serve a cached result for it
+    # Resolve the default the same way generated_purification does. Leaving None as its own key
+    # would split the cache between the caller that passes nothing (retained_items) and the one
+    # that passes CONSTRUCT_ITEMS_FULL explicitly (retention_table), and they compute the same fit.
+    resolved = items_by_con or config.CONSTRUCT_ITEMS_FULL
+    items = tuple((c, tuple(v)) for c, v in sorted(resolved.items()))
+    return (arm, min_n, items, stamp)
+
+
 def generated_purification(arm, min_n=937, items_by_con=None, verbose=False):
     """Purify each COMPLETE run of an arm independently.
 
     Returns (per_run, runs): per_run is {run_id: PurifyResult}. A run is used only when it holds
     min_n households, so a partially-elicited run cannot contribute a measurement model estimated on
-    a fraction of the sample and have it silently averaged in with complete ones."""
+    a fraction of the sample and have it silently averaged in with complete ones.
+
+    Results are memoised per (arm, min_n, item set, checkpoint state) for the life of the process.
+    One SI build asks for the same arm's retained set from six places -- every LLM measurement
+    table plus the footnote that discloses the item set -- and each ask was refitting all ten runs:
+    measured at 8 purifications, 118 s of a 126 s build. Callers must treat the returned
+    PurifyResults as READ-ONLY; they are now shared."""
     from floodllm.analysis.stats_providers import _complete_runs
 
+    key = _cache_key(arm, min_n, items_by_con)
+    if key[-1] is not None and key in _CACHE:
+        return _CACHE[key]
     cfg = ARMS[arm]
     _require_full_instrument(arm, items_by_con)
     items_by_con = items_by_con or config.CONSTRUCT_ITEMS_FULL
@@ -142,7 +175,26 @@ def generated_purification(arm, min_n=937, items_by_con=None, verbose=False):
         if verbose:
             kept = sum(len(v) for v in per_run[r].retained.values())
             print(f"  run {r}: {kept}/{sum(len(v) for v in items_by_con.values())} items retained")
+    if key[-1] is not None:
+        _CACHE[key] = (per_run, runs)
     return per_run, runs
+
+
+def _loading(result, con, item):
+    """This item's standardised loading in one purification -- retained OR dropped.
+
+    PurifyResult.loadings comes from the FINAL fit, which by construction contains only retained
+    items, so a dropped item reads as NaN there. Reporting that as "not estimable" would be wrong
+    and would empty the most informative column of the retained-set comparison: a dropped item was
+    estimated, and the value it was estimated at is precisely why it was dropped. Fall back to the
+    loading recorded at the moment of the drop."""
+    lam = result.loadings.get(con, {}).get(item, float("nan"))
+    if lam == lam:
+        return lam
+    for it, dropped_at in result.dropped.get(con, []):
+        if it == item:
+            return dropped_at
+    return float("nan")
 
 
 def retention_table(arm, min_n=937, items_by_con=None, survey_df=None):
@@ -166,7 +218,7 @@ def retention_table(arm, min_n=937, items_by_con=None, survey_df=None):
     for con, items in items_by_con.items():
         for item in items:
             kept_runs = sum(1 for r in runs if item in per_run[r].retained.get(con, []))
-            lams = [per_run[r].loadings.get(con, {}).get(item, float("nan")) for r in runs]
+            lams = [_loading(per_run[r], con, item) for r in runs]
             lams = [x for x in lams if x == x]
             human_kept = item in human.retained.get(con, [])
             # STRICT majority. At exactly half (5 of 10) the item is NOT called kept: an item the
