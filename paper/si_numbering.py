@@ -21,10 +21,11 @@ and sample first, then the model settings, then measurement, then results. Read 
 changing ORDER -- an earlier pass in this repo inferred a design-first order from the code instead,
 got the principle right and almost every position wrong, and had to be redone.
 
-Two tables are NEW in this revision and have no counterpart in that document: retention, inserted
-into the measurement block because it defines the item set the LLM measurement tables are computed
-under, and the four across-run robustness tables, whose placement is still provisional.
-SI_CROSSWALK records what a reader holding the submitted document should map each one to.
+FIVE tables are NEW in this revision and have no counterpart in that document: retention and the
+four across-run robustness tables. They are numbered S15-S19, AFTER the submitted set, because the
+manuscript cites Table S12/S13/S14 by number -- anything inserted ahead of those shifts them, and a
+shifted citation lands on the next table along instead of failing. SI_CROSSWALK records what a
+reader holding the submitted document should map each one to.
 """
 from floodllm.paths import ROOT
 
@@ -44,11 +45,9 @@ TEXT_ORDER = [
 
 # (key, title) in reading order. The number is the 1-based position -- never write one down.
 #
-# S1-S15 follow the submitted Anonymized_Supplementary_Material_v1: design and sample first, then
-# the model settings, then measurement, then results. S9 (retention) is inserted into the
-# measurement block per the author's 2026-08-14 direction -- it is a CFA result and belongs after
-# the settings table, and it defines the item set that S10-S12 are computed under, so it has to
-# precede them.
+# S1-S14 ARE the submitted Anonymized_Supplementary_Material_v1, position for position: design and
+# sample first, then the model settings, then measurement, then results. Everything new goes after
+# S14 -- see the block-E comment below for why that is load-bearing rather than tidy.
 ORDER = [
     # -- A. study design, instrument, sample ---------------------------------
     ("item_coding_scheme", "Survey question list and coding scheme"),
@@ -65,7 +64,6 @@ ORDER = [
      "Measurement model, reliability, and convergent validity, human survey responses"),
     ("htmt_human", "HTMT ratios for the human survey responses"),
     ("modelfit_human", "CFA and SEM model-fit indices for the human survey responses"),
-    ("retention", "Per-source item retention: what each measurement model keeps"),
     ("measurement_LLM", "Reliability and convergent validity for the LLM-generated responses"),
     ("htmt_LLM", "HTMT ratios for the LLM-generated responses"),
     ("modelfit_LLM", "CFA and SEM model-fit indices for the LLM-generated responses"),
@@ -76,11 +74,16 @@ ORDER = [
      "Standardized coefficients for the twelve decision-making paths, human vs LLM-generated"),
     ("structure_bygroup",
      "Group-specific standardized coefficients for the twelve decision-making paths"),
-    # -- E. across-run robustness (PROVISIONAL placement) ----------------------
-    # The author has not settled where these belong ("跨run還沒訂好 你可以先放在CFA之後",
-    # 2026-08-14). They sit at the end for now, which is where robustness conventionally goes and
-    # which leaves S1-S15 matching the submitted document exactly. Moving them is an edit to this
-    # list and nothing else -- that is the point of keeping the order as data.
+    # -- E. NEW in this revision: everything a reviewer of the submitted set has not seen --------
+    # These follow S14 so that S1-S14 match the submitted supplement EXACTLY, and they do so for a
+    # concrete reason, not tidiness: the manuscript
+    # (paper/main/text/Anonymized_Main_Manuscript_v2.docx) cites Table S12, S13 and S14 for the
+    # distributions, the pooled paths and the by-group paths. Inserting anything ahead of them
+    # shifts all three, and the citation does not break loudly -- it lands on the next table along.
+    # Retention was briefly placed in the measurement block (it defines the item set S9-S11 are
+    # computed under, which reads better); that cost three wrong citations, and the author chose to
+    # keep the manuscript intact instead (2026-08-14).
+    ("retention", "Per-source item retention: what each measurement model keeps"),
     ("reliability_runs", "Reliability and convergent validity across all ten runs"),
     ("modelfit_runs", "Model fit across all ten runs"),
     ("run_range", "Run-to-run stability of the response distributions"),
@@ -125,13 +128,13 @@ SI_CROSSWALK = [
     ("measurement_human",          "S6",       "S1"),
     ("htmt_human",                 "S7",       "S3"),
     ("modelfit_human",             "S8",       "S2"),
-    ("retention",                  "",         "S16"),
     ("measurement_LLM",            "S9",       "S4"),
     ("htmt_LLM",                   "S10",      "S6"),
     ("modelfit_LLM",               "S11",      "S5"),
     ("distribution_LLM",           "S12",      "S7"),
     ("structure",                  "S13",      "S8"),
     ("structure_bygroup",          "S14",      "S9"),
+    ("retention",                  "",         "S16"),
     ("reliability_runs",           "",         "SY"),
     ("modelfit_runs",              "",         "SZ"),
     ("run_range",                  "",         "SX"),

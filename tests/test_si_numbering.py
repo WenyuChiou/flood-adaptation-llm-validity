@@ -68,6 +68,40 @@ def test_no_two_tables_claim_the_same_submitted_number():
     assert len(set(taken)) == len(taken), f"submitted number claimed twice: {sorted(taken)}"
 
 
+def test_the_submitted_numbering_is_preserved_for_s1_to_s14():
+    """The manuscript cites these numbers, so they are not free to move.
+
+    paper/main/text/Anonymized_Main_Manuscript_v2.docx cites Table S12, S13 and S14 for the
+    distributions, the pooled paths and the by-group paths. A citation that shifts does NOT break
+    loudly -- it lands on the next table along and reads perfectly plausibly. Anything new must
+    therefore go AFTER S14; an earlier pass put retention at S9 and silently invalidated all three.
+
+    If a table genuinely has to move, update the manuscript in the same change and edit this map."""
+    submitted = {
+        "item_coding_scheme": "S1", "sample_characteristics": "S2", "poverty_thresholds": "S3",
+        "marginalization_indicators": "S4", "config": "S5", "measurement_human": "S6",
+        "htmt_human": "S7", "modelfit_human": "S8", "measurement_LLM": "S9", "htmt_LLM": "S10",
+        "modelfit_LLM": "S11", "distribution_LLM": "S12", "structure": "S13",
+        "structure_bygroup": "S14",
+    }
+    wrong = {k: (v, SN.number(k)) for k, v in submitted.items() if SN.number(k) != v}
+    assert not wrong, (
+        "these tables moved off the number the submitted supplement and the manuscript use "
+        f"(key: submitted -> now): {wrong}")
+
+
+def test_new_tables_come_after_the_submitted_set():
+    """The other half of the same guard: a NEW table (blank in the crosswalk's submitted column)
+    must not be numbered inside S1-S14, because that is only possible by displacing something."""
+    for key, submitted, _ in SN.SI_CROSSWALK:
+        if submitted:
+            continue
+        n = int(SN.number(key)[1:])
+        assert n > 14, (
+            f"{key} is new in this revision but sits at S{n}, inside the submitted S1-S14 range -- "
+            f"it can only have got there by pushing a cited table along")
+
+
 def test_an_unknown_key_fails_loudly():
     """Silent is the whole hazard: a typo'd key must not resolve to some other table's number."""
     with pytest.raises(KeyError, match="not an SI item"):

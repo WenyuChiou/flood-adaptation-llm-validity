@@ -375,7 +375,13 @@ def htmt_llm(dfs):
 # ---------------- LLM distribution ----------------
 def distribution_llm():
     def per_model(arm):
-        ls = compute_levels_spread(arm)
+        # ai_items is NOT optional for a full-instrument arm. Omitting it scores the model's
+        # construct composites on the HUMAN item set while the measurement tables next to it are
+        # scored on the arm's own retained set -- so this table and those would describe different
+        # constructs under the same names, and this one would carry the circularity the per-source
+        # design exists to remove. It was omitted; passing it also (correctly) puts this table
+        # behind the completeness gate, since its numbers now depend on the retained set.
+        ls = compute_levels_spread(arm, ai_items=_arm_items(arm))
         med = {r.construct: (r.ai_median, r.ai_sd) for r in ls.itertuples(index=False)}
         ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
         # arms disagree on the outcome column name; presence is not enough (an all-NaN column
@@ -639,26 +645,46 @@ def _warn_stale():
 
 
 def _build_all():
-    built = []
+    """Build every table this module owns, skipping the ones the arm is not ready for.
+
+    A gated table used to abort the whole run, so one incomplete arm cost four tables that do not
+    depend on it at all -- the structural ones read pipeline CSVs, not the arm. Only the gate's own
+    RuntimeError is caught, and every skip is printed, so this cannot quietly hide a real failure:
+    an unbuildable table is named, with the reason, and the exit is non-zero."""
+    built, skipped = [], []
 
     def done(key):
         built.append(key)
         print(f"  {number(key):<4} {TITLE[key]}")
+
+    def attempt(fn, key, *a):
+        try:
+            fn(*a)
+        except RuntimeError as exc:
+            if "complete run(s) of" not in str(exc):
+                raise                              # a real failure, not the completeness gate
+            skipped.append((key, str(exc).split(".")[0]))
+            print(f"  {number(key):<4} SKIPPED -- {str(exc).split('.')[0]}")
+            return
+        done(key)
 
     # Build order follows the reading order in si_numbering.ORDER.
     config_table();       done("config")
     measurement_human();  done("measurement_human")
     htmt_human();         done("htmt_human")
     modelfit_human();     done("modelfit_human")
-    retention();          done("retention")
     dfs = _llm_dfs()      # loaded late: the tables above do not need the LLM arms
-    measurement_llm(dfs); done("measurement_LLM")
-    htmt_llm(dfs);        done("htmt_LLM")
-    modelfit_llm(dfs);    done("modelfit_LLM")
-    distribution_llm();   done("distribution_LLM")
-    structure_pooled();   done("structure")
-    structure_bygroup();  done("structure_bygroup")
-    return built
+    attempt(measurement_llm, "measurement_LLM", dfs)
+    attempt(htmt_llm,        "htmt_LLM", dfs)
+    attempt(modelfit_llm,    "modelfit_LLM", dfs)
+    attempt(distribution_llm, "distribution_LLM")
+    structure_pooled();   done("structure")          # pipeline CSVs, not the arm
+    structure_bygroup();  done("structure_bygroup")  # pipeline CSVs, not the arm
+    # LAST, matching its position in ORDER. It is also the only table here that needs the arm to be
+    # COMPLETE, so building it last means a partial arm still yields every table that does not
+    # depend on the retained set, instead of aborting a third of the way through.
+    attempt(retention, "retention")
+    return built, skipped
 
 
 def main():
@@ -670,8 +696,11 @@ def main():
     the LLM tables refuse until the arm completes. A guard that only runs on the happy path is not
     a guard. `--check-stale` runs it alone, needing no data at all."""
     try:
-        built = _build_all()
+        built, skipped = _build_all()
         print(f"{len(built)} SI tables -> {OUT}")
+        if skipped:
+            print(f"{len(skipped)} NOT built (the arm is not complete): "
+                  + ", ".join(number(k) for k, _ in skipped))
     finally:
         _warn_stale()
 
