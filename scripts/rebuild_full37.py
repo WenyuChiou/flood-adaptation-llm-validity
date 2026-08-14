@@ -69,7 +69,10 @@ unstable = table[(table.gen_kept_runs > 0) & (table.gen_kept_runs < table.n_runs
 if len(unstable):
     print("  items NOT retained in every run (the ones that were near the 0.40 bar):")
     for r in unstable.itertuples(index=False):
-        print(f"    {r.construct}/{r['item']}: kept {int(r.gen_kept_runs)}/{int(r.n_runs)} runs, "
+        # r is a namedtuple from itertuples, so the field is r.item -- string subscripting raises
+        # TypeError. This branch only runs when some item sits near the 0.40 bar, so it stayed
+        # unexercised until the arm actually produced an unstable item.
+        print(f"    {r.construct}/{r.item}: kept {int(r.gen_kept_runs)}/{int(r.n_runs)} runs, "
               f"median lambda={r.gen_loading_median:.3f}")
 nonident = sorted({c for r in per_run.values() for c in r.non_identifiable})
 if nonident:
