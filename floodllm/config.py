@@ -184,10 +184,28 @@ CONSTRUCT_ITEMS = {
 
 # Flood Experience: FACTUAL antecedent, NOT an elicited construct — a survey
 # pass-through value placed in the persona and the SEM directly.
-# "ever flooded": CSV Q14 (survey Q11). VERIFIED CODING (vs published SM Table
-# S19 + skip-logic: ONLY Q14==2 rows answered the recency/damage/frequency
-# follow-ups — n=213 = 22.7% ~ the paper's "24% flood experience"):
+# "ever flooded": CSV Q14 (survey Q11).
 #     Q14 == 2  ->  Yes, flooded        Q14 == 1  ->  No, never flooded
+#
+# VERIFIED FROM THE SURVEY'S OWN SKIP LOGIC, which settles it on its own: the
+# instrument routed ONLY flooded households to the recency/damage/frequency
+# follow-ups, and the partition is exact — of 213 Q14==2 rows all 213 answered a
+# follow-up, and of 724 Q14==1 rows NONE did (recomputed 2026-08-14, n=937).
+# Corroboration, NOT proof: 213/937 = 22.7% sits near the "24% having flood
+# experience" reported for n=936 in the PRIOR SEM MANUSCRIPT'S MAIN TEXT,
+# section 3 (sem_paper_base/Main_manuscript_Clean.docx) — main text, NOT a
+# supplementary table. It is NOT an exact match: 24% of 936 is ~225, about 12
+# households more than the 213 here, so the prior figure likely rests on a
+# broader flood-experience definition or a slightly different sample. That gap
+# does not weaken the coding, because the skip logic above settles it alone.
+#
+# This comment used to cite a "published SM Table S19". No such table exists in
+# any of the three numbering schemes this repo touches: the prior SM runs
+# Text S1 + Tables S1-S10, the previous submission ran S1-S14, and the current
+# supplement is S1-S21 (paper/si_numbering.py). The nearest real table is the
+# prior SM's Table S1 (item list and coding scheme), which lists the item but
+# gives its scale only as "Yes/ No" -- so it never could have established which
+# numeric code means Yes, and the coding above does not rest on it.
 # This is OPPOSITE to the other yes/no fields (vehicle/housing/disability/SFHA
 # are 1=Yes). ALWAYS use FE_YES for flood experience, NEVER YESNO_YES.
 FE_COLUMN = "Q14"
