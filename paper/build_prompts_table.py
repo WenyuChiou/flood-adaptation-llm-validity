@@ -16,9 +16,8 @@ transcribed, so it cannot drift from what was actually sent to the model.
 Writes the DOCX and its backing CSV under paper/main/text/. Text only: it reads the survey and the
 prompt builders, so it needs no elicitation arm, no run checkpoints and no model fit.
 
-The caption is deliberately left unnumbered. The main text's table numbering is not modelled
-anywhere in this repo, and inventing a number here is how a caption ends up disagreeing with the
-manuscript -- add the number when the table is placed.
+It is Table 1 of the manuscript. That number is the main text's and is not modelled in
+si_numbering -- adding it there would renumber the supplement.
 
 Rendering note: this is the one table whose cells carry real line breaks, because the prompts
 have to appear on the page exactly as the model received them. make_table() in
@@ -40,8 +39,13 @@ from paper.build_table_docx import _edge
 warnings.filterwarnings("ignore")
 
 OUT_DIR = ROOT / "paper" / "main" / "text"
-STEM = "Table_prompts"          # unnumbered: the main text owns the number, see the docstring
-CAPTION_LABEL = "Table"
+# The manuscript already carries this as Table 1 ("Table 1. Examples of persona and measurement
+# prompts used for LLM response generation.", Anonymized_Main_Manuscript_v2). The number is the
+# MAIN TEXT's, not the supplement's, so it is written here rather than resolved through
+# si_numbering -- but it is written ONCE, and it must track the manuscript if the manuscript
+# renumbers.
+STEM = "Table_1_prompts"
+CAPTION_LABEL = "Table 1"
 HEADER = ["Prompt type", "Example"]
 WIDTHS = [1.7, 4.8]
 
