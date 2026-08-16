@@ -33,7 +33,25 @@ from paper.si_numbering import csv as si_csv, docx as si_docx, label
 warnings.filterwarnings("ignore")
 
 KEY = "run_range"
-ARMS_SHOWN = [("nothink", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
+# The arm these report MUST be the arm the single-run tables report. It was "nothink" -- the
+# 24-item arm -- while the measurement, fit, distribution and structural tables moved to
+# gemma_full37, so the column labelled "Gemma 4:12B" here described a different elicitation from
+# the one labelled "gemma" there. The failure was visible in the supplement: Table S9 puts gemma's
+# social-capital alpha at 0.874 while the bracket here claimed [0.784, 0.834]. A stability range
+# that does not contain the value it is the stability of is worse than no range.
+ARMS_SHOWN = [("gemma_full37", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
+
+def _arm_items(arm):
+    """The arm's OWN retained set for a full-instrument arm, else None (the human set).
+
+    Mirrors paper.build_si_tables._arm_items so the across-run tables are computed under exactly
+    the measurement model the single-run tables report."""
+    from floodllm.paths import ARMS as _ARMS
+    if not _ARMS.get(arm, {}).get("full_instrument"):
+        return None
+    from floodllm.analysis.retention import retained_items
+    return retained_items(arm)
+
 NAMES = {"SC": "social capital (SC)", "PA": "place attachment (PA)",
          "TP": "threat perception (TP)", "CP": "coping perception (CP)",
          "SP": "stakeholder perception (SP)"}
@@ -48,7 +66,7 @@ def _fmt(med, lo, hi, nd=2):
 def build():
     data = {}
     for arm, _ in ARMS_SHOWN:
-        df = compute_levels_spread_runs(arm)
+        df = compute_levels_spread_runs(arm, ai_items=_arm_items(arm))
         data[arm] = {r.construct: r for r in df.itertuples(index=False)}
         n_runs = int(df["n_runs"].iloc[0])
         assert n_runs == 10, f"{arm}: expected 10 runs, got {n_runs}"

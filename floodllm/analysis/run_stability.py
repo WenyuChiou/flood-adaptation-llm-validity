@@ -33,7 +33,7 @@ from floodllm.datasets import extract_single_run, load_llm_dataset
 from floodllm.paths import ARMS, ROOT
 from floodllm.analysis.stats_providers import (
     CONS, RUNS_CHECKPOINT, STRUCTURE_MODELS, _complete_runs, _fit_columns,
-    fit_structure_betas,
+    fit_structure_betas, model_spec,
 )
 from floodllm.datasets import build_survey_dataset
 
@@ -69,25 +69,34 @@ def _agg(vals):
     return float(np.median(v)), float(np.min(v)), float(np.max(v)), len(v)
 
 
-def compute_measurement_fit_runs(arm, model="fe", min_n=937):
+def compute_measurement_fit_runs(arm, model="fe", min_n=937, items_by_con=None):
     """Return (measurement_df, fit_df) aggregated across the arm's complete runs.
 
     measurement_df: one row per construct -- alpha / cr / ave, each with _min/_max.
     fit_df:         one row per (model, group) -- chi2df / CFI / TLI / RMSEA, each with _min/_max.
 
+    `items_by_con` names the measurement model. None keeps the human-purified set, which is what
+    every committed arm is reported under. A full-instrument arm MUST pass its own retained set:
+    without it this scores a 37-column frame on the HUMAN items, so the across-run table reports
+    the arm's stability under a measurement model that arm does not use. That failure is visible
+    from the supplement itself -- the brackets here stop containing the values in the single-run
+    table beside them.
+
     Falls back to the single stored run for arms with no multi-run checkpoint (e.g. the think SI
     arm and the ablation arms), with n_runs = 1, so callers get the same schema either way."""
     cfg = ARMS[arm]
+    items = ITEMS if items_by_con is None else items_by_con
 
     def _one(df):
-        met = R.metrics(df)[0]                         # {construct: (alpha, CR, AVE)}
-        mdesc = "\n".join(f"{c} =~ {' + '.join([i for i in ITEMS[c] if i in df.columns])}"
+        met = R.metrics(df, items_by_con=items)[0]     # {construct: (alpha, CR, AVE)}
+        mdesc = "\n".join(f"{c} =~ {' + '.join([i for i in items[c] if i in df.columns])}"
                           for c in CONS)
-        icols = [i for c in CONS for i in ITEMS[c] if i in df.columns]
-        fcols = _fit_columns(model, df)
+        icols = [i for c in CONS for i in items[c] if i in df.columns]
+        fcols = _fit_columns(model, df, items_by_con=items_by_con)
+        sdesc = model_spec(model, items_by_con=items_by_con)["desc"]
         fits = {}
         for mlab, desc, cols in [("CFA", mdesc, icols),
-                                 ("SEM", STRUCTURE_MODELS[model]["desc"], fcols)]:
+                                 ("SEM", sdesc, fcols)]:
             for glab, sub in [("Overall", df), ("MG", df[df.group == "MG"]),
                               ("NMG", df[df.group == "NMG"])]:
                 fits[(mlab, glab)] = _fit_indices(desc, cols, sub)
@@ -140,7 +149,7 @@ def compute_measurement_fit_runs(arm, model="fe", min_n=937):
     return pd.DataFrame(mrows), pd.DataFrame(frows)
 
 
-def compute_verdict_stability_runs(arm, model="fe", min_n=937):
+def compute_verdict_stability_runs(arm, model="fe", min_n=937, items_by_con=None):
     """Per-path verdict agreement across the complete runs (the "K of N" table).
 
     Each run is fitted on its own and every path is classified against the FIXED human baseline
@@ -150,7 +159,12 @@ def compute_verdict_stability_runs(arm, model="fe", min_n=937):
 
     This is what distinguishes a relationship that holds in every generation from one that happens
     to hold in the generation that was plotted. A path whose verdict is not unanimous must not be
-    reported as though it were established."""
+    reported as though it were established.
+
+    `items_by_con` is the ARM's measurement model; the human side always keeps its own. Passing it
+    matters for a full-instrument arm: without it the arm's betas are estimated through the human
+    items, so the verdicts here would describe a model the arm does not use and would disagree with
+    the structural tables beside them."""
     from floodllm.tables.equity import _wg_verdict     # local import: avoids a circular import
 
     spec = STRUCTURE_MODELS[model]
@@ -160,7 +174,8 @@ def compute_verdict_stability_runs(arm, model="fe", min_n=937):
     cfg = ARMS[arm]
     per_run = []          # list of {path: verdict}
     if arm not in RUNS_CHECKPOINT:
-        ab, ap, _ = fit_structure_betas(load_llm_dataset(ROOT / cfg["singlerun_csv"]), model)
+        ab, ap, _ = fit_structure_betas(load_llm_dataset(ROOT / cfg["singlerun_csv"]), model,
+                                        items_by_con=items_by_con)
         per_run.append({p: _wg_verdict(hb[p], hp[p], ab.get(p), ap.get(p)) for p in spec["paths"]})
         runs = [1]
     else:
@@ -174,7 +189,8 @@ def compute_verdict_stability_runs(arm, model="fe", min_n=937):
             cfg["checkpoint"] = ckpt
             for r in runs:
                 extract_single_run(arm, run_id=r)
-                ab, ap, _ = fit_structure_betas(load_llm_dataset(csv), model)
+                ab, ap, _ = fit_structure_betas(load_llm_dataset(csv), model,
+                                                items_by_con=items_by_con)
                 per_run.append({p: _wg_verdict(hb[p], hp[p], ab.get(p), ap.get(p))
                                 for p in spec["paths"]})
         finally:
