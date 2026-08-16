@@ -824,14 +824,14 @@ def _build_all():
     attempt(measurement_llm, "measurement_LLM", dfs)
     attempt(htmt_llm,        "htmt_LLM", dfs)
     attempt(modelfit_llm,    "modelfit_LLM", dfs)
+    # In ORDER position: these two are measurement exhibits and belong with the three above, not
+    # appended after the results. attempt() means a partial arm still yields every table that does
+    # not depend on the retained set rather than aborting here.
+    attempt(measurement_llm_items, "measurement_LLM_items")
+    attempt(retention, "retention")
     attempt(distribution_llm, "distribution_LLM")
     structure_pooled();   done("structure")          # pipeline CSVs, not the arm
     structure_bygroup();  done("structure_bygroup")  # pipeline CSVs, not the arm
-    # LAST, matching its position in ORDER. It is also the only table here that needs the arm to be
-    # COMPLETE, so building it last means a partial arm still yields every table that does not
-    # depend on the retained set, instead of aborting a third of the way through.
-    attempt(measurement_llm_items, "measurement_LLM_items")
-    attempt(retention, "retention")
     return built, skipped
 
 

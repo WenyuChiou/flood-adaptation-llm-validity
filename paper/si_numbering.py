@@ -67,6 +67,14 @@ ORDER = [
     ("measurement_LLM", "Reliability and convergent validity for the LLM-generated responses"),
     ("htmt_LLM", "HTMT ratios for the LLM-generated responses"),
     ("modelfit_LLM", "CFA and SEM model-fit indices for the LLM-generated responses"),
+    # New in this revision, and placed HERE rather than after the submitted set because item
+    # retention is one of the comparison's dimensions, not an appendix to it: these two report the
+    # same thing S9-S11 report -- how the generated measurement model behaves -- and belong in the
+    # paragraph that discusses it. The cost is that the three tables below shift by two, which the
+    # manuscript's citations were updated for in the same change.
+    ("measurement_LLM_items",
+     "Measurement model of the LLM-generated constructs, item level"),
+    ("retention", "Per-source item retention: what each measurement model keeps"),
     # -- D. distribution and structural results -------------------------------
     ("distribution_LLM",
      "Overall response distributions of decision factors and flood insurance willingness"),
@@ -74,18 +82,15 @@ ORDER = [
      "Standardized coefficients for the twelve decision-making paths, human vs LLM-generated"),
     ("structure_bygroup",
      "Group-specific standardized coefficients for the twelve decision-making paths"),
-    # -- E. NEW in this revision: everything a reviewer of the submitted set has not seen --------
-    # These follow S14 so that S1-S14 match the submitted supplement EXACTLY, and they do so for a
-    # concrete reason, not tidiness: the manuscript
-    # (paper/main/text/Anonymized_Main_Manuscript_v2.docx) cites Table S12, S13 and S14 for the
-    # distributions, the pooled paths and the by-group paths. Inserting anything ahead of them
-    # shifts all three, and the citation does not break loudly -- it lands on the next table along.
-    # Retention was briefly placed in the measurement block (it defines the item set S9-S11 are
-    # computed under, which reads better); that cost three wrong citations, and the author chose to
-    # keep the manuscript intact instead (2026-08-14).
-    ("measurement_LLM_items",
-     "Measurement model of the LLM-generated constructs, item level"),
-    ("retention", "Per-source item retention: what each measurement model keeps"),
+    # -- E. across-run robustness, new in this revision ------------------------------------------
+    # These stay at the end: they are robustness checks on everything above, not a dimension of the
+    # comparison, and nothing cites them yet.
+    #
+    # A NOTE ON MOVING ANYTHING ABOVE THIS LINE. The manuscript cites SI tables by number, and a
+    # shifted citation does not fail -- it lands on the next table along and reads plausibly. The
+    # 2026-08-16 insertion of the two LLM measurement tables at S12/S13 moved distribution_LLM,
+    # structure and structure_bygroup from S12/S13/S14 to S14/S15/S16, and the manuscript's three
+    # citations were updated in the same change. Do the same, or do not move them.
     ("reliability_runs", "Reliability and convergent validity across all ten runs"),
     ("modelfit_runs", "Model fit across all ten runs"),
     ("run_range", "Run-to-run stability of the response distributions"),
@@ -133,11 +138,11 @@ SI_CROSSWALK = [
     ("measurement_LLM",            "S9",       "S4"),
     ("htmt_LLM",                   "S10",      "S6"),
     ("modelfit_LLM",               "S11",      "S5"),
+    ("measurement_LLM_items",      "",         ""),
+    ("retention",                  "",         "S16"),
     ("distribution_LLM",           "S12",      "S7"),
     ("structure",                  "S13",      "S8"),
     ("structure_bygroup",          "S14",      "S9"),
-    ("measurement_LLM_items",      "",         ""),
-    ("retention",                  "",         "S16"),
     ("reliability_runs",           "",         "SY"),
     ("modelfit_runs",              "",         "SZ"),
     ("run_range",                  "",         "SX"),

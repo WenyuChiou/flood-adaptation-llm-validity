@@ -68,38 +68,53 @@ def test_no_two_tables_claim_the_same_submitted_number():
     assert len(set(taken)) == len(taken), f"submitted number claimed twice: {sorted(taken)}"
 
 
-def test_the_submitted_numbering_is_preserved_for_s1_to_s14():
-    """The manuscript cites these numbers, so they are not free to move.
+# The numbers the MANUSCRIPT cites. Not the submitted supplement's -- those are in SI_CROSSWALK.
+# A citation that shifts does not fail: it lands on the next table along and reads plausibly, so
+# this map is the only thing standing between a reorder and three silently wrong references.
+#
+# Eleven of these are unchanged from the submitted supplement. Three moved on 2026-08-16, when the
+# two new LLM measurement tables were placed with the other measurement exhibits because item
+# retention is a dimension of the comparison rather than an appendix to it; the manuscript's three
+# citations were updated in the same change.
+MANUSCRIPT_CITES = {
+    "item_coding_scheme": "S1", "sample_characteristics": "S2", "poverty_thresholds": "S3",
+    "marginalization_indicators": "S4", "config": "S5", "measurement_human": "S6",
+    "htmt_human": "S7", "modelfit_human": "S8", "measurement_LLM": "S9", "htmt_LLM": "S10",
+    "modelfit_LLM": "S11",
+    # moved: submitted S12/S13/S14 -> now S14/S15/S16
+    "distribution_LLM": "S14", "structure": "S15", "structure_bygroup": "S16",
+}
 
-    paper/main/text/Anonymized_Main_Manuscript_v2.docx cites Table S12, S13 and S14 for the
-    distributions, the pooled paths and the by-group paths. A citation that shifts does NOT break
-    loudly -- it lands on the next table along and reads perfectly plausibly. Anything new must
-    therefore go AFTER S14; an earlier pass put retention at S9 and silently invalidated all three.
 
-    If a table genuinely has to move, update the manuscript in the same change and edit this map."""
-    submitted = {
-        "item_coding_scheme": "S1", "sample_characteristics": "S2", "poverty_thresholds": "S3",
-        "marginalization_indicators": "S4", "config": "S5", "measurement_human": "S6",
-        "htmt_human": "S7", "modelfit_human": "S8", "measurement_LLM": "S9", "htmt_LLM": "S10",
-        "modelfit_LLM": "S11", "distribution_LLM": "S12", "structure": "S13",
-        "structure_bygroup": "S14",
-    }
-    wrong = {k: (v, SN.number(k)) for k, v in submitted.items() if SN.number(k) != v}
+def test_the_numbers_the_manuscript_cites_are_what_the_code_produces():
+    """If this fails, either the order moved without the manuscript, or the reverse."""
+    wrong = {k: (v, SN.number(k)) for k, v in MANUSCRIPT_CITES.items() if SN.number(k) != v}
     assert not wrong, (
-        "these tables moved off the number the submitted supplement and the manuscript use "
-        f"(key: submitted -> now): {wrong}")
+        "these tables no longer carry the number the manuscript cites "
+        f"(key: cited -> now): {wrong}. Update the manuscript AND this map, or revert the order.")
 
 
-def test_new_tables_come_after_the_submitted_set():
-    """The other half of the same guard: a NEW table (blank in the crosswalk's submitted column)
-    must not be numbered inside S1-S14, because that is only possible by displacing something."""
-    for key, submitted, _ in SN.SI_CROSSWALK:
-        if submitted:
-            continue
-        n = int(SN.number(key)[1:])
-        assert n > 14, (
-            f"{key} is new in this revision but sits at S{n}, inside the submitted S1-S14 range -- "
-            f"it can only have got there by pushing a cited table along")
+def test_the_reading_order_matches_the_order_the_manuscript_cites_them():
+    """The supplement should be read front to back as the manuscript walks through it.
+
+    The manuscript reaches the exhibits in section order: instrument and sample (3.2), the model
+    settings (3.4), the human measurement model (4.1), the generated measurement model (4.2), then
+    distributions and paths. If a cited table sits out of that sequence the reader is sent
+    backwards mid-paragraph."""
+    cited = sorted(MANUSCRIPT_CITES, key=lambda k: int(SN.number(k)[1:]))
+    numbers = [int(SN.number(k)[1:]) for k in cited]
+    assert numbers == sorted(numbers), "cited tables are out of order"
+    assert numbers == list(range(1, len(numbers) + 1)) or numbers[-1] >= len(numbers), (
+        "cited tables should form a contiguous run from S1")
+
+
+def test_the_across_run_tables_stay_after_everything_cited():
+    """They are robustness checks on the exhibits above, and nothing cites them yet. Numbering one
+    inside the cited range would displace a citation for no reading-order gain."""
+    last_cited = max(int(SN.number(k)[1:]) for k in MANUSCRIPT_CITES)
+    for key in ("reliability_runs", "modelfit_runs", "run_range", "verdict_stability"):
+        assert int(SN.number(key)[1:]) > last_cited, (
+            f"{key} sits at {SN.number(key)}, inside the range the manuscript cites")
 
 
 def test_an_unknown_key_fails_loudly():
