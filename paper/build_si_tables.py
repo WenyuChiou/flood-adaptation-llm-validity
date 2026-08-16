@@ -664,40 +664,153 @@ def structure_bygroup():
 
 # ---------------- model configuration ----------------
 # `config_table`, not `config`: `config` is the imported floodllm.config module.
+def _render_config(settings, workload, per_run, n_full):
+    """Two three-line tables under one caption, matching the submitted supplement's layout."""
+    from docx import Document
+    from docx.shared import Pt, Inches
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_TABLE_ALIGNMENT
+
+    doc = Document()
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = Inches(8.5), Inches(11)
+    for m in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
+        setattr(sec, m, Inches(1))
+    doc.styles["Normal"].font.name = "Times New Roman"
+    doc.styles["Normal"].font.size = Pt(9)
+
+    cap = doc.add_paragraph()
+    r = cap.add_run(f"{label('config')}. "); r.bold = True; r.font.size = Pt(9)
+    cap.add_run("Model settings, computational environment, response protocol, and "
+                "computational workload.").font.size = Pt(9)
+
+    def block(sub, header, rows):
+        p = doc.add_paragraph()
+        rr = p.add_run(sub); rr.italic = True; rr.font.size = Pt(9)
+        t = doc.add_table(rows=1 + len(rows), cols=len(header))
+        t.alignment = WD_TABLE_ALIGNMENT.CENTER
+        for j, h in enumerate(header):
+            t.cell(0, j).text = h
+        for i, row in enumerate(rows):
+            for j, v in enumerate(row):
+                t.cell(1 + i, j).text = str(v)
+        last = len(t.rows) - 1
+        for ri, rowcells in enumerate(t.rows):
+            for cj, cell in enumerate(rowcells.cells):
+                for para in cell.paragraphs:
+                    para.alignment = (WD_ALIGN_PARAGRAPH.LEFT if cj == 0
+                                      else WD_ALIGN_PARAGRAPH.CENTER)
+                    para.paragraph_format.space_after = Pt(1)
+                    for run in para.runs:
+                        run.font.size = Pt(8)
+                        run.font.name = "Times New Roman"
+                        if ri == 0:
+                            run.bold = True
+                _edge(cell, "left", False); _edge(cell, "right", False)
+                _edge(cell, "top", ri == 0)
+                _edge(cell, "bottom", ri == 0 or ri == last)
+        return t
+
+    block("Model settings and response protocol.", ["Parameter", "gemma4:12b", "Frontier model"],
+          settings)
+    doc.add_paragraph()
+    block("Computational workload.",
+          ["Model", "Scope", "Total wall-clock runtime", "Total tokens (input + output)",
+           "Total model calls"], workload)
+
+    note = doc.add_paragraph()
+    nr = note.add_run(
+        f"Notes: Elicitation is profile-only and item-by-item (Fig. 4). Each response set is "
+        f"assembled from {per_run:,} model calls per run rather than a fixed count per household, "
+        f"because the protection-action items are tenure-routed exactly as the survey routed them: "
+        f"every household is asked about flood insurance, homeowners about elevation and buyout, "
+        f"renters about relocation. Each call returns 1-5 ratings with no reasoning text and is "
+        f"parsed by a fixed routine; flood experience is taken from the household profile, not "
+        f"elicited. Top-p and top-k are NOT set in any request, so each provider's default applies "
+        f"-- for gemma4:12b those are the model file's 0.95 and 64, verified against the local "
+        f"Ollama; they are reported as unset rather than as settings, because the run did not "
+        f"choose them. Temperature IS set, overriding the model file's 1. The frontier-model column "
+        f"is left blank pending its re-run on this instrument: it was elicited on the "
+        f"{sum(len(v) for v in ITEMS.values())} human-retained items under the earlier wording, and "
+        f"carrying those figures here would describe an elicitation that did not happen. Workload "
+        f"figures are read from the run metadata (outputs/full37/run_meta), not transcribed.")
+    nr.italic = True; nr.font.size = Pt(8)
+
+    doc.save(docx("config"))
+
+
+def _recorded_workload(arm):
+    """(runs, calls, wall-clock hours, input tokens, output tokens) from the arm's run metadata.
+
+    Read from outputs/<arm>/run_meta rather than written down, so the table cannot drift from the
+    run. Returns None when no metadata records completed work -- an arm that has not been re-run
+    should leave the row EMPTY rather than inherit the previous arm's figures."""
+    import glob
+    import json
+
+    calls = wall = tin = tout = 0
+    runs = set()
+    for f in sorted(glob.glob(str(ROOT / "outputs" / "full37" / "run_meta" / "*.json"))):
+        d = json.load(open(f, encoding="utf-8"))
+        # identity.arm carries the arm name AND the prompt variant
+        # ("gemma_full37_itemwise_nothink_fullscale"), so this is a prefix match. An equality test
+        # silently matched nothing and produced an empty workload block that looked deliberate.
+        if not str(d.get("identity", {}).get("arm", "")).startswith(arm):
+            continue
+        made = d.get("coverage", {}).get("calls_made") or 0
+        if not made:
+            continue
+        runs.add(d.get("identity", {}).get("run_id"))
+        calls += made
+        c = d.get("cost", {})
+        wall += c.get("wall_clock_s") or 0
+        tin += c.get("input_tokens") or 0
+        tout += c.get("output_tokens") or 0
+    return (len(runs), calls, wall / 3600, tin, tout) if runs else None
+
+
 def config_table():
+    """Two blocks, as the submitted supplement has it: decoding settings, then workload.
+
+    Rebuilt from ARMS and the run metadata rather than transcribed. The previous version was a
+    single wide table whose figures described the earlier 24-item arms -- 1,024 max tokens against
+    the 256 this arm runs at, and 6 calls per record against the tenure-routed 7,090 per run -- and
+    it reported top-p and top-k that no request ever carried."""
+    from floodllm import config as C
+
     n_full = sum(len(v) for v in ASKED.values())
-    n_pub = sum(len(v) for v in ITEMS.values())
-    rows = [
-        ["gemma4:12b", "Ollama (local GPU)", "0.7", "1536", "off", str(n_full), "6", "10", "9370"],
-        ["llama3.1:8b", "Ollama (local GPU)", "0.7", "1024", "off", str(n_pub), "6", "10", "9370"],
-        ["mistral:7b", "Ollama (local GPU)", "0.7", "1024", "off", str(n_pub), "6", "10", "9370"],
-        ["claude-sonnet-4-6", "Anthropic API", "0.7", "1024", "off", str(n_pub), "6", "10", "9370"],
+    g = ARMS[GEMMA]
+    tenure = C.ADAPTATION_ELIGIBILITY
+    n_owner, n_renter, n_all = 557, 354, 937
+    per_run = 5 * n_all + n_all + 2 * n_owner + n_renter          # 5 blocks + FI + HE/BP + RL
+
+    # --- block 1: model settings and response protocol -------------------------------
+    # The frontier model is deliberately BLANK: it has not been re-run on this instrument, and
+    # carrying its old settings across would describe an elicitation that never happened.
+    settings = [
+        ["Model identifier", "gemma4:12b", ""],
+        ["Access path", "Ollama (local GPU)", ""],
+        ["Temperature", str(g.get("temperature", C.TEMPERATURE)), ""],
+        ["Top-p", "not set (model default 0.95)", ""],
+        ["Top-k", "not set (model default 64)", ""],
+        ["Maximum generated tokens", f"{g.get('num_predict', C.NUM_PREDICT)} (num_predict)", ""],
+        ["Thinking", "Disabled", ""],
+        ["Survey items asked", f"{n_full} (all fielded items)", ""],
+        ["Model calls per run", f"{per_run:,} (tenure-routed)", ""],
+        ["Independent runs", str(RUNS_REQUIRED), ""],
+        ["Response sets", f"{n_all * RUNS_REQUIRED:,}", ""],
     ]
-    _write("SI_config", ["Model", "Backend", "Temperature", "Max new tokens", "Thinking",
-                         "Items asked", "Calls per record", "Runs", "Records"], rows)
-    _render_two_level(rows, docx("config"), label("config"),
-                      "Model configuration and elicitation protocol for the LLM-generated households.",
-                      f"Elicitation is profile-only and item-by-item (Fig 4): 6 calls per record "
-                      f"(5 construct blocks + 1 flood-insurance action), each returning 1-5 ratings "
-                      f"with no reasoning text and parsed by a fixed routine; flood experience is "
-                      f"taken from the profile, not a call. Extended thinking is disabled for all "
-                      f"models (score-only), and results are reported as the median of 10 runs "
-                      f"(9370 = 937 households x 10). "
-                      f"Items asked differ by arm. gemma4:12b, the main model, was asked all "
-                      f"{n_full} items in the wording administered to the surveyed households, so "
-                      f"its responses can be purified on their own and compared with the human "
-                      f"retained set ({label('retention')}); the protection-action items are tenure-routed "
-                      f"exactly as the survey routed them, so a renter is never asked about "
-                      f"structural elevation. The remaining models were elicited earlier on the "
-                      f"{n_pub} human-retained items and have not been re-run, so they are read "
-                      f"under the human measurement model. "
-                      f"Compute: gemma4:12b ran locally via Ollama on GPU at no API cost; "
-                      f"claude-sonnet-4-6 used ~33.7M input / 2.74M output tokens over ~29 h of "
-                      f"API time, ~US$142 (parse success 100%, 0 retries). llama3.1:8b and "
-                      f"mistral:7b likewise ran locally at no API cost.",
-                      left_cols=["Model", "Backend"],
-                      top_groups=[("Decoding", ["Temperature", "Max new tokens", "Thinking"]),
-                                  ("Protocol", ["Items asked", "Calls per record", "Runs", "Records"])])
+
+    # --- block 2: computational workload, read from the run metadata ------------------
+    w = _recorded_workload(GEMMA)
+    workload = [["gemma4:12b", f"Full study ({w[0]} runs)" if w else "",
+                 f"{w[2]:.1f} h" if w else "",
+                 f"{(w[3] + w[4]) / 1e6:.1f} M ({w[3] / 1e6:.1f} M + {w[4] / 1e6:.2f} M)" if w else "",
+                 f"{w[1]:,}" if w else ""],
+                ["", "", "", "", ""]]                    # frontier model row, left blank
+
+    _write("SI_config", ["Parameter", "gemma4:12b", "Frontier model"], settings)
+    _render_config(settings, workload, per_run, n_full)
 
 
 # ---------------- retained-set comparison ----------------
