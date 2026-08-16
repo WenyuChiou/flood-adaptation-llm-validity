@@ -19,6 +19,7 @@ import warnings
 from floodllm.analysis.run_stability import compute_verdict_stability_runs
 from paper.build_si_tables import _render_two_level
 from paper.si_numbering import csv as si_csv, docx as si_docx, label
+from paper.si_numbering import label as _label
 
 warnings.filterwarnings("ignore")
 
@@ -132,6 +133,14 @@ def build():
         note += (" Not unanimous: " + "; ".join(unstable) +
                  ". Paths that do not agree across all runs are not interpreted as established.")
     note += _minority_note()
+    note += (
+        f" This table is not the coefficient range restated. {_label('structure')} reports each "
+        f"path with its [min, max] across the same ten runs, and a range cannot produce the counts "
+        f"here: significance depends on the standard error as well as the estimate, so a path whose "
+        f"range never crosses zero can still be nonsignificant in some runs. FE -> SP is exactly "
+        f"that -- all ten estimates are negative, and three of the ten are nonsignificant "
+        f"(p = 0.329, 0.091 and 0.053). A reader with only the range would read it as a stable "
+        f"negative path.")
     _render_two_level(
         rows, si_docx(KEY), label(KEY), caption, note,
         ["Path", "Relationship", "Human β"],
