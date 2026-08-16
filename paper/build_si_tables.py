@@ -136,7 +136,7 @@ def _require_complete(arm):
             f"must NOT be committed.")
 
 
-SON_NOTE = " claude-sonnet-4-6 is directional only (measurement below the validity thresholds)."
+SON_NOTE = f" {SONNET_NAME} is directional only (measurement below the validity thresholds)."
 
 
 def _star(p):
@@ -360,7 +360,7 @@ def _items_note():
     it = _llm_items()
     part = []
     # NB: the loop variable is `name`, not `label` -- `label` is si_numbering.label() here.
-    for key, name in (("gemma", "gemma4:12b"), ("sonnet", "claude-sonnet-4-6")):
+    for key, name in (("gemma", GEMMA_NAME), ("sonnet", SONNET_NAME)):
         if it[key] is None:
             part.append(f"{name} was elicited on the {sum(len(v) for v in ITEMS.values())} "
                         f"human-retained items and is scored on those")
@@ -527,8 +527,13 @@ def distribution_llm():
            ["Variable", "Human median", "Human SD", "Gemma median", "Gemma SD",
             "Sonnet median", "Sonnet SD"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
-                      "Construct-level distribution of the LLM-generated households: median and SD (including flood-insurance intention, FI).",
-                      "median and SD of each household's construct composite for the LLM-generated households. The surveyed reference distribution is shown in Fig. 6." + SON_NOTE,
+                      "Overall response distributions of the decision factors and flood insurance "
+                      "willingness, surveyed households versus LLM-generated households.",
+                      "Median and SD of each household's construct composite, computed on the item "
+                      "set each source's own measurement model retains. Read the SD columns "
+                      "against each other rather than the medians: the generated responses vary "
+                      "far less between households than the surveyed ones on four of five "
+                      "constructs, most sharply on social capital. " + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
                       top_groups=[("Human survey", ["median", "SD"]),
                                   (GEMMA_NAME, ["median", "SD"]),
