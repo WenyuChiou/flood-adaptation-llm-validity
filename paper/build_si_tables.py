@@ -406,27 +406,34 @@ def distribution_llm():
 
 # ---------------- structural paths, pooled and by group ----------------
 def _runs_betas(arm):
-    """{path_num: row} of median-across-runs betas for an arm, with the [min, max] range.
+    """{path_num: row} for an arm: the RUN-1 estimate plus the [min, max] across all ten runs.
 
-    Replaces a pre-computed pipeline CSV that carried ONE run's estimate and no range. The medians
-    barely move -- eleven of twelve paths shift by less than 0.035 -- but the range is the point:
-    on FE -> SP, run 1 drew -0.027, the WEAKEST of the ten, and reported the path as
-    nonsignificant, while the median over the ten is -0.092 and significant. One draw at the edge
-    of the range is enough to flip a verdict, and a single-run table gives the reader no way to
-    see that it happened.
+    The ten runs exist to characterise the model's stochastic uncertainty, not to be pooled into
+    an estimator. So the reported number is one run's -- the same run the distributional tables
+    report -- and the ten give it an uncertainty band. That keeps every LLM exhibit describing ONE
+    dataset: the distributions in the levels tables and the paths here come from the same 937
+    generated households. A median across runs would not; it corresponds to no dataset that was
+    ever generated, and "which run produced this table?" would have no answer.
 
-    A median over runs is safe here in a way it is NOT for the distributional tables: each run
-    yields ONE beta, so this is a median of ten scalars. Averaging households across runs -- which
-    is what the levels/spread tables must never do -- would shrink the between-household variance
-    the paper is measuring."""
-    return compute_structure_runs(arm, "fe").set_index("path_num")
+    The band is doing real work. On FE -> SP run 1 draws -0.027 and reports the path as absent,
+    while the other nine runs are stronger and the range reaches -0.136. Reporting run 1 WITH the
+    range says exactly that; reporting the median would have hidden that run 1 disagreed with the
+    rest. The per-path count of agreeing runs is in the verdict-stability table."""
+    runs = compute_structure_runs(arm, "fe").set_index("path_num")
+    from floodllm.analysis.stats_providers import _with_ins, fit_structure_betas
+
+    df = _with_ins(load_llm_dataset(ARMS[arm]["singlerun_csv"]))
+    betas, pvals, _ = fit_structure_betas(df, "fe", items_by_con=_arm_items(arm))
+    runs["run1_beta"] = [betas.get((r.iv, r.dv), np.nan) for r in runs.itertuples()]
+    runs["run1_p"] = [pvals.get((r.iv, r.dv), np.nan) for r in runs.itertuples()]
+    return runs
 
 
 def _beta_and_range(row, src):
-    """('+0.401***', '[+0.392, +0.412]') for the LLM side; the range is blank for a single fit."""
+    """('-0.027', '[-0.136, -0.027]') -- the reported run's estimate and the ten-run band."""
     if src == "human":
         return _cell(row.human_beta, row.human_p), ""
-    return (_cell(row.ai_beta, row.ai_p),
+    return (_cell(row.run1_beta, row.run1_p),
             f"[{row.ai_beta_min:+.3f}, {row.ai_beta_max:+.3f}]")
 
 
@@ -445,16 +452,20 @@ def structure_pooled():
                             "sonnet", "sonnet range"], rows)
     _render_two_level(rows, docx("structure"), label("structure"),
                       "Standardized structural path coefficients, surveyed versus LLM-generated households (pooled 12-path model).",
-                      f"beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human n = 937, "
-                      f"fitted once. Each LLM beta is the MEDIAN across {n_runs} independently "
-                      f"fitted runs and the bracket is the [minimum, maximum] across those runs; a "
-                      f"path whose range crosses zero, or whose range is wide relative to its "
-                      f"median, is not established by any single run. Read by sign and existence; "
-                      f"the human and LLM scales are not directly comparable." + SON_NOTE,
+                      f"beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human "
+                      f"n = 937. Each LLM beta is from the SAME single generated dataset the "
+                      f"distributional tables report, so every LLM exhibit describes one set of "
+                      f"937 generated households. The bracket is the [minimum, maximum] of that "
+                      f"path across all {n_runs} independently generated runs, which is what the "
+                      f"repeated runs were generated to establish: how far a coefficient moves "
+                      f"under the model's own stochasticity. A path whose range crosses zero is "
+                      f"not established by any one run; the per-path count of runs agreeing on the "
+                      f"verdict is reported separately. Read by sign and existence; the human and "
+                      f"LLM scales are not directly comparable." + SON_NOTE,
                       left_cols=["Path", "Relation"],
                       top_groups=[("Human", ["β"]),
-                                  ("gemma4:12b", ["β (median)", f"[min, max] of {n_runs}"]),
-                                  ("claude-sonnet-4-6", ["β (median)", f"[min, max] of {n_runs}"])])
+                                  ("gemma4:12b", ["β", f"[min, max] of {n_runs}"]),
+                                  ("claude-sonnet-4-6", ["β", f"[min, max] of {n_runs}"])])
 
 
 def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols, top_groups):
@@ -532,50 +543,64 @@ def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols,
 def structure_bygroup():
     """Per-group betas, on the same median-across-runs basis as the pooled table.
 
-    It read a pipeline CSV holding one run's estimate. Within MG this matters more than it does
-    pooled: n = 148 is power-limited, a path can be non-estimable in some runs, and a single draw
-    there is the least reliable number in the supplement. The median is taken over the runs where
-    the path estimated, and the range shows how far the ten disagreed."""
+    It read a pipeline CSV holding one run's estimate and NO range. The estimate stays the
+    reported run's; what was missing is the band. Within MG that band matters more than it does
+    pooled: n = 148 is power-limited and a path can be non-estimable in some runs, so a lone
+    number there is the least reliable in the supplement and the widest range is the honest way
+    to say so."""
     from floodllm.analysis.stats_providers import compute_equity_runs
 
     paths = {i + 1: (iv, dv) for i, (iv, dv) in enumerate(STRUCTURE_MODELS["fe"]["paths"])}
 
+    from floodllm.analysis.stats_providers import compute_equity
+
     def by_group(arm):
-        d = compute_equity_runs(arm, "fe", ai_items=_arm_items(arm))
-        d = d[d["section"].eq("structure") & d["path_num"].notna()]
-        return {(r.group, int(r.path_num)): r for r in d.itertuples(index=False)}
+        """(run-1 point estimates, across-run range) keyed by (group, path_num).
 
-    g, s = by_group(GEMMA), by_group(SONNET)
-    n_runs = max((int(r.n_runs) for r in list(g.values()) + list(s.values())), default=1)
+        Two sources on purpose: the reported number is the single dataset reported everywhere
+        else, and the band comes from the ten runs. compute_equity_runs' own ai_beta is the
+        median across runs and is deliberately NOT used as the estimate here."""
+        items = _arm_items(arm)
+        one = compute_equity(arm, "fe", ai_items=items)
+        one = one[one["section"].eq("structure") & one["path_num"].notna()]
+        band = compute_equity_runs(arm, "fe", ai_items=items)
+        band = band[band["section"].eq("structure") & band["path_num"].notna()]
+        return ({(r.group, int(r.path_num)): r for r in one.itertuples(index=False)},
+                {(r.group, int(r.path_num)): r for r in band.itertuples(index=False)})
 
-    def cell(idx, pn, grp, src):
-        r = idx.get((grp, pn))
+    (g1, gb), (s1, sb) = by_group(GEMMA), by_group(SONNET)
+    n_runs = max((int(r.n_runs) for r in list(gb.values()) + list(sb.values())), default=1)
+
+    def cell(one, band, pn, grp, src):
+        r = one.get((grp, pn))
         if r is None:
             return "n.e."
         if src == "human":
             return _cell(r.human_beta, r.human_p)
         base = _cell(r.ai_beta, r.ai_p)
-        if base == "n.e." or r.ai_beta_min != r.ai_beta_min:
+        b = band.get((grp, pn))
+        if base == "n.e." or b is None or b.ai_beta_min != b.ai_beta_min:
             return base
-        return f"{base} [{r.ai_beta_min:+.3f}, {r.ai_beta_max:+.3f}]"
+        return f"{base} [{b.ai_beta_min:+.3f}, {b.ai_beta_max:+.3f}]"
 
     rows = []
     for pn in range(1, 13):
         iv, dv = paths[pn]
         rows.append([f"P{pn}", f"{iv} → {dv}",
-                     cell(g, pn, "MG", "human"), cell(g, pn, "NMG", "human"),
-                     cell(g, pn, "MG", "ai"), cell(g, pn, "NMG", "ai"),
-                     cell(s, pn, "MG", "ai"), cell(s, pn, "NMG", "ai")])
+                     cell(g1, gb, pn, "MG", "human"), cell(g1, gb, pn, "NMG", "human"),
+                     cell(g1, gb, pn, "MG", "ai"), cell(g1, gb, pn, "NMG", "ai"),
+                     cell(s1, sb, pn, "MG", "ai"), cell(s1, sb, pn, "NMG", "ai")])
     _write("SI_structure_bygroup", ["Path", "Relation", "Human_MG", "Human_NMG",
                                     "gemma_MG", "gemma_NMG", "sonnet_MG", "sonnet_NMG"], rows)
     _render_two_level(rows, docx("structure_bygroup"), label("structure_bygroup"),
                       "Standardized structural path coefficients by group (marginalized MG vs non-marginalized NMG), surveyed versus LLM-generated households.",
                       f"beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05; n.e. = "
-                      f"non-estimable. Human fitted once; each LLM beta is the MEDIAN across the "
-                      f"{n_runs} runs in which the path estimated, with the [minimum, maximum] "
-                      f"across those runs in brackets. Read by sign and existence. MG (n = 148) is "
+                      f"non-estimable. Each LLM beta is from the single generated dataset reported "
+                      f"throughout; the bracket is the [minimum, maximum] across the {n_runs} runs "
+                      f"in which the path estimated. Read by sign and existence. MG (n = 148) is "
                       f"power-limited, so its coefficients are indicative only and its ranges are "
-                      f"correspondingly wider." + SON_NOTE,
+                      f"correspondingly wider -- which is visible in the brackets rather than only "
+                      f"asserted here." + SON_NOTE,
                       left_cols=["Path", "Relation"],
                       top_groups=[("Human", ["MG", "NMG"]), ("gemma4:12b", ["MG", "NMG"]),
                                   ("claude-sonnet-4-6", ["MG", "NMG"])])
