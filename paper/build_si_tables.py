@@ -298,19 +298,37 @@ def modelfit_human():
                       left_cols=["Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
 
 
+# HTMT IS REPORTED AS AN ABSOLUTE VALUE, matching the submitted supplement and the convention the
+# 0.85 criterion is stated against -- HTMT is a redundancy test, and a wrong-signed trait
+# correlation passes it trivially rather than meaningfully. The sign is NOT discarded: it is
+# substantive here, because gemma relates threat perception to the other constructs in the opposite
+# direction from the surveyed households, and a bare magnitude hides that. _negative_pairs names
+# them for the footnote so the criterion and the finding can both be reported.
+def _negative_pairs(h, name):
+    neg = [(a, b, v) for (a, b), v in h.items() if v == v and v < 0]
+    if not neg:
+        return ""
+    neg.sort(key=lambda t: t[2])
+    listed = ", ".join(f"{a}-{b} ({v:+.2f})" for a, b, v in neg)
+    return (f" The underlying ratio is NEGATIVE for {name} on {listed}: the criterion is a "
+            f"redundancy bound and is met trivially at a wrong-signed correlation, so those pairs "
+            f"are not evidence of discriminant validity.")
+
+
 def _htmt_matrix_rows(df):
     h = R.htmt(df)
     rows = []
     for i, ci in enumerate(CONS):
         row = [ci]
         for j, cj in enumerate(CONS):
-            row.append(f"{h.get((cj, ci), h.get((ci, cj), float('nan'))):.2f}" if j < i else ("1" if j == i else ""))
+            v = h.get((cj, ci), h.get((ci, cj), float("nan")))
+            row.append(f"{abs(v):.2f}" if j < i else ("1.00" if j == i else ""))
         rows.append(row)
-    return rows
+    return rows, h
 
 
 def htmt_human():
-    rows = _htmt_matrix_rows(load_survey())
+    rows, h = _htmt_matrix_rows(load_survey())
     _write("SI_htmt_human", [""] + CONS, rows)
     _render_two_level(rows, docx("htmt_human"), label("htmt_human"),
                       "Discriminant validity of the surveyed constructs: heterotrait-monotrait (HTMT) ratios (n = 937).",
@@ -369,7 +387,11 @@ def _htmt_note(h, name):
     finite = {k: v for k, v in h.items() if v == v and abs(v) != float("inf")}
     if not finite:
         return f"{name} could not be evaluated (no HTMT ratio was estimable)"
-    (a, b), v = max(finite.items(), key=lambda kv: kv[1])
+    # The maximum must be by ABSOLUTE value, because that is what the table prints and what the
+    # 0.85 criterion is applied to. Taking the signed maximum would name a different pair from the
+    # largest number in the table above it.
+    (a, b), v = max(finite.items(), key=lambda kv: abs(kv[1]))
+    v = abs(v)
     note = f"{name} {'holds' if v < 0.85 else 'fails'} (maximum {v:.2f}, {a} with {b})"
     return note if len(finite) == len(h) else f"{note}; {len(h) - len(finite)} pair(s) not estimable"
 
@@ -433,13 +455,16 @@ def htmt_llm(dfs):
     it = _llm_items()
     hg = R.htmt(dfs["gemma"], items_by_con=it["gemma"] or ITEMS)
     hs = R.htmt(dfs["sonnet"], items_by_con=it["sonnet"] or ITEMS)
-    rows = [[f"{a}-{b}", f"{hg[(a, b)]:.2f}", f"{hs[(a, b)]:.2f}"] for a, b in itertools.combinations(CONS, 2)]
+    rows = [[f"{a}-{b}", f"{abs(hg[(a, b)]):.2f}", f"{abs(hs[(a, b)]):.2f}"]
+            for a, b in itertools.combinations(CONS, 2)]
     _write("SI_htmt_LLM", ["Pair", "gemma", "sonnet"], rows)
     _render_two_level(rows, docx("htmt_LLM"), label("htmt_LLM"),
                       "Discriminant validity of the LLM-generated constructs: heterotrait-monotrait (HTMT) ratios.",
-                      "HTMT below 0.85 indicates discriminant validity. "
-                      + _htmt_note(hg, "gemma4:12b") + "; " + _htmt_note(hs, "claude-sonnet-4-6") + ". "
-                      + _items_note() + SON_NOTE,
+                      "HTMT below 0.85 indicates discriminant validity; ratios are reported as "
+                      "absolute values. "
+                      + _htmt_note(hg, "gemma4:12b") + "; " + _htmt_note(hs, "claude-sonnet-4-6") + "."
+                      + _negative_pairs(hg, "gemma4:12b") + _negative_pairs(hs, "claude-sonnet-4-6")
+                      + " " + _items_note() + SON_NOTE,
                       left_cols=["Construct pair"], top_groups=[("HTMT ratio", ["gemma4:12b", "claude-sonnet-4-6"])])
 
 
