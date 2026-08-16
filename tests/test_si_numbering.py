@@ -112,9 +112,14 @@ def test_the_across_run_tables_stay_after_everything_cited():
     """They are robustness checks on the exhibits above, and nothing cites them yet. Numbering one
     inside the cited range would displace a citation for no reading-order gain."""
     last_cited = max(int(SN.number(k)[1:]) for k in MANUSCRIPT_CITES)
-    for key in ("reliability_runs", "modelfit_runs", "run_range", "verdict_stability"):
-        assert int(SN.number(key)[1:]) > last_cited, (
-            f"{key} sits at {SN.number(key)}, inside the range the manuscript cites")
+    # One table, not four. The other three reported a statistic that already has its own exhibit
+    # and were folded into it on 2026-08-16; verdict stability survives because it counts
+    # categorical agreements rather than bounding a coefficient.
+    assert int(SN.number("verdict_stability")[1:]) > last_cited, (
+        f"verdict_stability sits at {SN.number('verdict_stability')}, inside the cited range")
+    for gone in ("reliability_runs", "modelfit_runs", "run_range"):
+        with pytest.raises(KeyError):
+            SN.number(gone)
 
 
 def test_an_unknown_key_fails_loudly():

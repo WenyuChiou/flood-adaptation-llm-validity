@@ -414,17 +414,57 @@ def _fit_note(rows, name):
     return f"{name} overall: " + "; ".join(parts)
 
 
+def _runs_band(arm):
+    """({construct: {stat: (min, max)}}, {(model, group): {stat: (min, max)}}) across the arm's runs.
+
+    The reported number stays the single run the whole supplement reports; this supplies its band.
+    Three separate exhibits used to carry these ranges, which meant every reliability and fit value
+    appeared twice in the supplement -- once bare, once bracketed -- and the reader had to match
+    them up by name. Inline is the same information in one place."""
+    from floodllm.analysis.run_stability import compute_measurement_fit_runs
+
+    meas, fit = compute_measurement_fit_runs(arm, "fe", items_by_con=_arm_items(arm))
+    m = {r.construct: {"alpha": (r.alpha_min, r.alpha_max), "cr": (r.cr_min, r.cr_max),
+                       "ave": (r.ave_min, r.ave_max)} for r in meas.itertuples(index=False)}
+    f = {(r.model, r.group): {"chi2df": (r.chi2df_min, r.chi2df_max), "CFI": (r.CFI_min, r.CFI_max),
+                              "TLI": (r.TLI_min, r.TLI_max), "RMSEA": (r.RMSEA_min, r.RMSEA_max)}
+         for r in fit.itertuples(index=False)}
+    return m, f
+
+
+def _banded(v, band, fmt="{:.3f}", tol=5e-4):
+    """"0.874 [0.852, 0.877]", or a bare value where the ten runs agreed to the printed precision.
+
+    A bracket that repeats the value adds a column of noise and hides the rows where the runs
+    genuinely disagreed, so it is only printed when it says something."""
+    if band is None or band[0] != band[0] or abs(band[1] - band[0]) < tol:
+        return fmt.format(v)
+    return f"{fmt.format(v)} [{fmt.format(band[0])}, {fmt.format(band[1])}]"
+
+
 def measurement_llm(dfs):
     it = _llm_items()
     met = {k: R.metrics(d, items_by_con=it[k] or ITEMS)[0] for k, d in dfs.items()}
+    gb, _ = _runs_band(GEMMA)
+    sb, _ = _runs_band(SONNET)
     rows = []
     for c in CONS:
         g, s = met["gemma"][c], met["sonnet"][c]
-        rows.append([c, f"{g[0]:.3f}", f"{g[1]:.3f}", f"{g[2]:.3f}", f"{s[0]:.3f}", f"{s[1]:.3f}", f"{s[2]:.3f}"])
-    _write("SI_measurement_LLM", ["Construct", "gemma alpha", "gemma CR", "gemma AVE", "sonnet alpha", "sonnet CR", "sonnet AVE"], rows)
+        gbc, sbc = gb.get(c, {}), sb.get(c, {})
+        rows.append([CONSTRUCT_LABEL[c],
+                     _banded(g[0], gbc.get("alpha")), _banded(g[1], gbc.get("cr")),
+                     _banded(g[2], gbc.get("ave")),
+                     _banded(s[0], sbc.get("alpha")), _banded(s[1], sbc.get("cr")),
+                     _banded(s[2], sbc.get("ave"))])
+    _write("SI_measurement_LLM", ["Construct", "Gemma alpha", "Gemma CR", "Gemma AVE",
+                                  "Sonnet alpha", "Sonnet CR", "Sonnet AVE"], rows)
     _render_two_level(rows, docx("measurement_LLM"), label("measurement_LLM"),
                       "Measurement reliability and convergent validity of the LLM-generated constructs (construct level).",
-                      "alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted; thresholds alpha/CR >= 0.60, AVE >= 0.50. "
+                      "alpha = Cronbach's alpha, CR = composite reliability, AVE = average "
+                      "variance extracted; thresholds alpha/CR >= 0.60, AVE >= 0.50. Each value is "
+                      "from the single generated dataset reported throughout, with the [minimum, "
+                      "maximum] across the ten independent runs where those differed at the printed "
+                      "precision; a bare value took the same figure in all ten. "
                       + _validity_note(met["gemma"], "gemma4:12b") + ". "
                       + _validity_note(met["sonnet"], "claude-sonnet-4-6") + ". "
                       + _items_note() + SON_NOTE,
@@ -444,14 +484,27 @@ def modelfit_llm(dfs):
         # set as well. Passing the human desc alongside the arm's columns fails outright
         # ("Variables ... are missing from data") and every SEM row silently becomes "n.c.".
         sdesc = model_spec("fe", items_by_con=it[k])["desc"]
+        _, fb = _runs_band(GEMMA if k == "gemma" else SONNET)
         for mlab, desc, cols in [("CFA", mdesc, icols), ("SEM", sdesc, fcols)]:
             for glab, sub in [("Overall", d), ("MG", d[d.group == "MG"]), ("NMG", d[d.group == "NMG"])]:
-                rows.append([name[k], mlab, glab] + _fit(desc, cols, sub))
+                b = fb.get((mlab, glab), {})
+                cells = []
+                for v, stat, f in zip(_fit(desc, cols, sub),
+                                      ("chi2df", "CFI", "TLI", "RMSEA"),
+                                      ("{:.2f}", "{:.3f}", "{:.3f}", "{:.3f}")):
+                    cells.append(v if v == "n.c." else
+                                 _banded(float(v), b.get(stat), f,
+                                         tol=5e-3 if stat == "chi2df" else 5e-4))
+                rows.append([name[k], mlab, glab] + cells)
     _write("SI_modelfit_LLM", ["LLM", "Model", "Group", "chi2/df", "CFI", "TLI", "RMSEA"], rows)
     _render_two_level(rows, docx("modelfit_LLM"), label("modelfit_LLM"),
                       "Model fit of the LLM-generated measurement and structural models, overall and by group.",
                       "CFA = measurement model, SEM = structural model; MG = marginalized, NMG = non-marginalized. "
-                      f"Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08; the surveyed reference is CFI 0.93, RMSEA 0.06 ({label('modelfit_human')}). "
+                      f"Acceptable fit: CFI/TLI > 0.90, RMSEA < 0.08; the surveyed reference is "
+                      f"CFI 0.934, RMSEA 0.058 ({label('modelfit_human')}). Each index is from the "
+                      f"single generated dataset reported throughout, bracketed with the [minimum, "
+                      f"maximum] across the ten independent runs where those differed at the "
+                      f"printed precision. "
                       + _fit_note(rows, "gemma4:12b") + ". " + _fit_note(rows, "claude-sonnet-4-6") + ". "
                       + _items_note() + SON_NOTE,
                       left_cols=["LLM", "Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
@@ -511,7 +564,8 @@ def distribution_llm():
         # exhibit a reader had to match up by eye.
         from floodllm.analysis.stats_providers import compute_levels_spread_runs
         band = {r.construct: {"median": (r.ai_median_min, r.ai_median_max),
-                              "sd": (r.ai_sd_min, r.ai_sd_max)}
+                              "sd": (r.ai_sd_min, r.ai_sd_max),
+                              "ratio": (r.sd_ratio_min, r.sd_ratio_max), "ratio_v": r.sd_ratio}
                 for r in compute_levels_spread_runs(arm, ai_items=items).itertuples(index=False)}
         ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
         # arms disagree on the outcome column name; presence is not enough (an all-NaN column
@@ -545,12 +599,15 @@ def distribution_llm():
     rows = []
     for c in CONS + [FI]:
         gm, gs = g[c]; sm, ss = s[c]
+        def ratio(b):
+            r = b.get(c) or {}
+            return "" if "ratio_v" not in r else _banded(r["ratio_v"], r.get("ratio"), "{:.2f}", 5e-3)
         rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
-                     cell(gm, gband, c, "median"), cell(gs, gband, c, "sd"),
-                     cell(sm, sband, c, "median"), cell(ss, sband, c, "sd")])
+                     cell(gm, gband, c, "median"), cell(gs, gband, c, "sd"), ratio(gband),
+                     cell(sm, sband, c, "median"), cell(ss, sband, c, "sd"), ratio(sband)])
     _write("SI_distribution_LLM",
-           ["Variable", "Gemma median [min, max]", "Gemma SD [min, max]",
-            "Sonnet median [min, max]", "Sonnet SD [min, max]"], rows)
+           ["Variable", "Gemma median", "Gemma SD", "Gemma SD ratio",
+            "Sonnet median", "Sonnet SD", "Sonnet SD ratio"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Overall response distributions of the decision factors and flood insurance "
                       "willingness in the LLM-generated households, with the across-run range.",
@@ -568,11 +625,14 @@ def distribution_llm():
                       f"value in all ten: most medians do, because a composite of five-point items "
                       f"is coarse, and the one that moves is threat perception. Flood insurance "
                       f"willingness carries no bracket at all because it is a single elicited item "
-                      f"rather than a construct composite and is not refitted per run. "
-                      + _items_note() + SON_NOTE,
+                      f"rather than a construct composite and is not refitted per run. The SD "
+                      f"ratio is the generated SD divided by the surveyed SD for the same "
+                      f"variable, stating the compression directly: below 1 is narrower "
+                      f"household-to-household variation than the survey, and social capital at "
+                      f"0.25 is a quarter of it. " + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
-                      top_groups=[(GEMMA_NAME, ["median [min, max]", "SD [min, max]"]),
-                                  (SONNET_NAME, ["median [min, max]", "SD [min, max]"])])
+                      top_groups=[(GEMMA_NAME, ["median", "SD", "SD ratio"]),
+                                  (SONNET_NAME, ["median", "SD", "SD ratio"])])
 
 
 # ---------------- structural paths, pooled and by group ----------------

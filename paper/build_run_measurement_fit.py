@@ -1,4 +1,19 @@
-"""Supplementary tables: reliability and model fit across ALL ten generation runs.
+"""DECOMMISSIONED 2026-08-16 -- this builder refuses to run. Kept as the record of an exhibit
+that was folded into another.
+
+WHAT IT WAS. A standalone supplementary table reporting reliability and model fit across all ten runs.
+
+WHY IT IS RETIRED. It reported statistics that already have their own exhibit, with the across-run
+range attached -- so the supplement carried each of those numbers twice and a reader had to match
+"alpha = 0.874" in one table against "[0.852, 0.877]" in another. Those ranges were folded into
+the reliability table and the model-fit table, which now carry their own [min, max] inline. One number, one place.
+
+The verdict-stability table was NOT folded in and survives: it reports how many of the ten runs
+agree on a path's sign-and-existence verdict, which is a count of categorical agreements and cannot
+be written as a range on a coefficient.
+
+The original docstring follows.
+Supplementary tables: reliability and model fit across ALL ten generation runs.
 
 Answers the reviewer question "did you check CFA/SEM for all ten?" -- previously the reliability
 and fit tables reported run 1 only. Each run is refitted independently and the table reports the
@@ -57,7 +72,17 @@ def _rng(med, lo, hi, nd=3):
     return f"{m:.{nd}f}" if a == b == m else f"{m:.{nd}f} [{a:.{nd}f}, {b:.{nd}f}]"
 
 
+
+def _refuse():
+    raise RuntimeError(
+        "Refusing to run paper/build_run_measurement_fit.py: DECOMMISSIONED 2026-08-16. Its content was folded into "
+        "the reliability table and the model-fit table. Running it would write a table that duplicates numbers already reported, "
+        "under a number paper/si_numbering.py no longer assigns.")
+
+
+
 def build():
+    _refuse()
     res = {}
     for arm, lab in ARMS_SHOWN:
         print(f"  computing {lab} across runs ...", flush=True)

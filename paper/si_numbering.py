@@ -83,17 +83,21 @@ ORDER = [
     ("structure_bygroup",
      "Group-specific standardized coefficients for the twelve decision-making paths"),
     # -- E. across-run robustness, new in this revision ------------------------------------------
-    # These stay at the end: they are robustness checks on everything above, not a dimension of the
-    # comparison, and nothing cites them yet.
+    # ONE table, not four. Three of the original four reported a statistic that already has its own
+    # exhibit -- reliability, model fit and the response distributions -- with the across-run range
+    # attached, so the supplement carried each of those numbers twice and a reader had to match
+    # "alpha = 0.874" in one table to "[0.852, 0.877]" in another. Those ranges now sit inline in
+    # the tables they belong to, and the duplicate exhibits are retired.
+    #
+    # Verdict stability survives because it is not a range: it reports how many of the ten runs
+    # agree on a path's SIGN-AND-EXISTENCE verdict, which is a count of categorical agreements and
+    # cannot be expressed as [min, max] on a coefficient.
     #
     # A NOTE ON MOVING ANYTHING ABOVE THIS LINE. The manuscript cites SI tables by number, and a
     # shifted citation does not fail -- it lands on the next table along and reads plausibly. The
     # 2026-08-16 insertion of the two LLM measurement tables at S12/S13 moved distribution_LLM,
     # structure and structure_bygroup from S12/S13/S14 to S14/S15/S16, and the manuscript's three
     # citations were updated in the same change. Do the same, or do not move them.
-    ("reliability_runs", "Reliability and convergent validity across all ten runs"),
-    ("modelfit_runs", "Model fit across all ten runs"),
-    ("run_range", "Run-to-run stability of the response distributions"),
     ("verdict_stability", "Agreement of the pathway comparisons across the ten runs"),
 ]
 
@@ -143,9 +147,6 @@ SI_CROSSWALK = [
     ("distribution_LLM",           "S12",      "S7"),
     ("structure",                  "S13",      "S8"),
     ("structure_bygroup",          "S14",      "S9"),
-    ("reliability_runs",           "",         "SY"),
-    ("modelfit_runs",              "",         "SZ"),
-    ("run_range",                  "",         "SX"),
     ("verdict_stability",          "",         "SW"),
 ]
 
