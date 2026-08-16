@@ -61,6 +61,7 @@ from floodllm.personas import load_survey
 from floodllm.datasets import build_survey_dataset, load_llm_dataset
 from floodllm.analysis.stats_providers import (
     STRUCTURE_MODELS, _fit_columns, model_spec, ARMS, FI, compute_levels_spread,
+    compute_structure_runs,
 )
 from floodllm.paths import ROOT
 from paper.build_table_docx import make_table, _edge
@@ -404,18 +405,56 @@ def distribution_llm():
 
 
 # ---------------- structural paths, pooled and by group ----------------
+def _runs_betas(arm):
+    """{path_num: row} of median-across-runs betas for an arm, with the [min, max] range.
+
+    Replaces a pre-computed pipeline CSV that carried ONE run's estimate and no range. The medians
+    barely move -- eleven of twelve paths shift by less than 0.035 -- but the range is the point:
+    on FE -> SP, run 1 drew -0.027, the WEAKEST of the ten, and reported the path as
+    nonsignificant, while the median over the ten is -0.092 and significant. One draw at the edge
+    of the range is enough to flip a verdict, and a single-run table gives the reader no way to
+    see that it happened.
+
+    A median over runs is safe here in a way it is NOT for the distributional tables: each run
+    yields ONE beta, so this is a median of ten scalars. Averaging households across runs -- which
+    is what the levels/spread tables must never do -- would shrink the between-household variance
+    the paper is measuring."""
+    return compute_structure_runs(arm, "fe").set_index("path_num")
+
+
+def _beta_and_range(row, src):
+    """('+0.401***', '[+0.392, +0.412]') for the LLM side; the range is blank for a single fit."""
+    if src == "human":
+        return _cell(row.human_beta, row.human_p), ""
+    return (_cell(row.ai_beta, row.ai_p),
+            f"[{row.ai_beta_min:+.3f}, {row.ai_beta_max:+.3f}]")
+
+
 def structure_pooled():
     paths = STRUCTURE_MODELS["fe"]["paths"]
-    df = pd.read_csv(ROOT / "outputs" / "gemma_vs_sonnet" / "tables" / "T4.3_structure.csv").sort_values("path_num")
+    g, s = _runs_betas(GEMMA), _runs_betas(SONNET)
+    n_runs = int(g["n_runs"].iloc[0])
     rows = []
-    for _, r in df.iterrows():
-        iv, dv = paths[int(r.path_num) - 1]   # index by path_num, not positional zip (resilient to reorder)
-        rows.append([f"P{int(r.path_num)}", f"{iv} → {dv}", _cell(r.human_beta, r.human_p), _cell(r.gemma_beta, r.gemma_p), _cell(r.sonnet_beta, r.sonnet_p)])
-    _write("SI_structure", ["Path", "Relation", "Human", "gemma", "sonnet"], rows)
+    for pn in range(1, len(paths) + 1):
+        iv, dv = paths[pn - 1]
+        gb, gr = _beta_and_range(g.loc[pn], "ai")
+        sb, sr = _beta_and_range(s.loc[pn], "ai")
+        hb, _ = _beta_and_range(g.loc[pn], "human")     # the human fit is the same in either frame
+        rows.append([f"P{pn}", f"{iv} → {dv}", hb, gb, gr, sb, sr])
+    _write("SI_structure", ["Path", "Relation", "Human", "gemma", "gemma range",
+                            "sonnet", "sonnet range"], rows)
     _render_two_level(rows, docx("structure"), label("structure"),
                       "Standardized structural path coefficients, surveyed versus LLM-generated households (pooled 12-path model).",
-                      "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human n = 937. Read by sign and existence; the human and LLM scales are not directly comparable." + SON_NOTE,
-                      left_cols=["Path", "Relation"], top_groups=[("Standardized path coefficient (β)", ["Human", "gemma4:12b", "claude-sonnet-4-6"])])
+                      f"beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human n = 937, "
+                      f"fitted once. Each LLM beta is the MEDIAN across {n_runs} independently "
+                      f"fitted runs and the bracket is the [minimum, maximum] across those runs; a "
+                      f"path whose range crosses zero, or whose range is wide relative to its "
+                      f"median, is not established by any single run. Read by sign and existence; "
+                      f"the human and LLM scales are not directly comparable." + SON_NOTE,
+                      left_cols=["Path", "Relation"],
+                      top_groups=[("Human", ["β"]),
+                                  ("gemma4:12b", ["β (median)", f"[min, max] of {n_runs}"]),
+                                  ("claude-sonnet-4-6", ["β (median)", f"[min, max] of {n_runs}"])])
 
 
 def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols, top_groups):
@@ -491,28 +530,55 @@ def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols,
 
 
 def structure_bygroup():
-    paths = {i + 1: (iv, dv) for i, (iv, dv) in enumerate(STRUCTURE_MODELS["fe"]["paths"])}
-    df = pd.read_csv(DATA / "T4.4C_structure_bygroup_4model.csv")
-    idx = {(r.group, int(r.path_num)): r for r in df.itertuples(index=False)}
+    """Per-group betas, on the same median-across-runs basis as the pooled table.
 
-    def cell(pn, grp, src):
+    It read a pipeline CSV holding one run's estimate. Within MG this matters more than it does
+    pooled: n = 148 is power-limited, a path can be non-estimable in some runs, and a single draw
+    there is the least reliable number in the supplement. The median is taken over the runs where
+    the path estimated, and the range shows how far the ten disagreed."""
+    from floodllm.analysis.stats_providers import compute_equity_runs
+
+    paths = {i + 1: (iv, dv) for i, (iv, dv) in enumerate(STRUCTURE_MODELS["fe"]["paths"])}
+
+    def by_group(arm):
+        d = compute_equity_runs(arm, "fe", ai_items=_arm_items(arm))
+        d = d[d["section"].eq("structure") & d["path_num"].notna()]
+        return {(r.group, int(r.path_num)): r for r in d.itertuples(index=False)}
+
+    g, s = by_group(GEMMA), by_group(SONNET)
+    n_runs = max((int(r.n_runs) for r in list(g.values()) + list(s.values())), default=1)
+
+    def cell(idx, pn, grp, src):
         r = idx.get((grp, pn))
-        return "n.e." if r is None else _cell(getattr(r, f"{src}_beta"), getattr(r, f"{src}_p"))
+        if r is None:
+            return "n.e."
+        if src == "human":
+            return _cell(r.human_beta, r.human_p)
+        base = _cell(r.ai_beta, r.ai_p)
+        if base == "n.e." or r.ai_beta_min != r.ai_beta_min:
+            return base
+        return f"{base} [{r.ai_beta_min:+.3f}, {r.ai_beta_max:+.3f}]"
 
     rows = []
     for pn in range(1, 13):
         iv, dv = paths[pn]
         rows.append([f"P{pn}", f"{iv} → {dv}",
-                     cell(pn, "MG", "human"), cell(pn, "NMG", "human"),
-                     cell(pn, "MG", "gemma"), cell(pn, "NMG", "gemma"),
-                     cell(pn, "MG", "sonnet"), cell(pn, "NMG", "sonnet")])
+                     cell(g, pn, "MG", "human"), cell(g, pn, "NMG", "human"),
+                     cell(g, pn, "MG", "ai"), cell(g, pn, "NMG", "ai"),
+                     cell(s, pn, "MG", "ai"), cell(s, pn, "NMG", "ai")])
     _write("SI_structure_bygroup", ["Path", "Relation", "Human_MG", "Human_NMG",
                                     "gemma_MG", "gemma_NMG", "sonnet_MG", "sonnet_NMG"], rows)
     _render_two_level(rows, docx("structure_bygroup"), label("structure_bygroup"),
                       "Standardized structural path coefficients by group (marginalized MG vs non-marginalized NMG), surveyed versus LLM-generated households.",
-                      "beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05; n.e. = non-estimable. Read by sign and existence. MG (n = 148) is power-limited, so its coefficients are indicative only." + SON_NOTE,
+                      f"beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05; n.e. = "
+                      f"non-estimable. Human fitted once; each LLM beta is the MEDIAN across the "
+                      f"{n_runs} runs in which the path estimated, with the [minimum, maximum] "
+                      f"across those runs in brackets. Read by sign and existence. MG (n = 148) is "
+                      f"power-limited, so its coefficients are indicative only and its ranges are "
+                      f"correspondingly wider." + SON_NOTE,
                       left_cols=["Path", "Relation"],
-                      top_groups=[("Human", ["MG", "NMG"]), ("gemma4:12b", ["MG", "NMG"]), ("claude-sonnet-4-6", ["MG", "NMG"])])
+                      top_groups=[("Human", ["MG", "NMG"]), ("gemma4:12b", ["MG", "NMG"]),
+                                  ("claude-sonnet-4-6", ["MG", "NMG"])])
 
 
 # ---------------- model configuration ----------------
