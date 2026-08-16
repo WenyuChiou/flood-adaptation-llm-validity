@@ -199,15 +199,29 @@ def measurement_human():
     for c in CONS:
         items = [i for i in ITEMS[c] if i in cols]
         a, cr, ave = met[c]
-        for k, it in enumerate(items):
-            rows.append([FULL[c].title() if k == 0 else "", it, f"{loading(it, c):.2f}",
+        for it in items:
+            # Construct name and reliability are repeated on EVERY row, as the submitted
+            # supplement has them. Putting them only on a construct's first row reads better in
+            # one piece and breaks the moment the table splits across pages: the continued half
+            # opens with blank construct and alpha columns and the reader cannot tell what they
+            # are looking at. The repetition is what makes each row self-contained.
+            # "Social capital (SC)", as the submitted supplement writes it. The abbreviation is
+            # what every other exhibit and the manuscript itself use for the construct, so dropping
+            # it here made this the one table a reader had to translate.
+            rows.append([f"{FULL[c][0].upper() + FULL[c][1:].lower()} ({c})", it,
+                         f"{loading(it, c):.2f}",
                          f"{sub[it].mean():.2f}", f"{sub[it].std(ddof=1):.2f}",
-                         f"{a:.3f}" if k == 0 else "", f"{cr:.3f}" if k == 0 else "", f"{ave:.3f}" if k == 0 else ""])
+                         f"{a:.3f}", f"{cr:.3f}", f"{ave:.3f}"])
     _write("SI_measurement_human", ["Construct", "Survey item", "Loading", "Mean", "SD", "alpha", "CR", "AVE"], rows)
-    _render_two_level(rows, docx("measurement_human"), label("measurement_human"),
+    # Split where the submitted supplement splits it -- after the 20th item -- so the two versions
+    # align row for row and the difference between them can be shown as revisions.
+    _render_split(rows, docx("measurement_human"), label("measurement_human"),
                       "Measurement model of the surveyed constructs: standardized factor loadings, item mean and SD, and construct reliability (n = 937).",
                       "Loadings from confirmatory factor analysis after removing low-loading items; alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted. Coping perception AVE (0.40) is below the 0.50 convergent-validity threshold; its coefficients are read with that caveat.",
-                      left_cols=["Construct", "Survey item"], top_groups=[("Item statistics", ["Loading", "Mean", "SD"]), ("Construct reliability", ["α", "CR", "AVE"])])
+                      left_cols=["Construct", "Survey item"],
+                      top_groups=[("Item statistics", ["Loading", "Mean", "SD"]),
+                                  ("Construct reliability", ["α", "CR", "AVE"])],
+                      split_after=20)
 
 
 def measurement_llm_items():
@@ -522,6 +536,41 @@ def structure_pooled():
                       top_groups=[("Human", ["β"]),
                                   ("gemma4:12b", ["β", f"[min, max] of {n_runs}"]),
                                   ("claude-sonnet-4-6", ["β", f"[min, max] of {n_runs}"])])
+
+
+def _render_split(rows, out_path, table_label, caption, footnote, left_cols, top_groups,
+                  split_after):
+    """Two tables under one caption, the second repeating the header and marked "(continued)".
+
+    Renders each half with the existing single-table renderer and splices the second document's
+    body into the first, rather than restructuring that renderer. It is the one piece of table
+    plumbing every exhibit depends on; a long table paginating badly is not worth the risk of
+    breaking it, and an attempt to thread a split through it left the function half-indented.
+
+    The break point matches the submitted supplement's, so the two versions stay comparable row for
+    row -- which is what makes a tracked-changes diff possible at all."""
+    import tempfile
+    from copy import deepcopy
+    from pathlib import Path
+
+    from docx import Document
+
+    head, tail = rows[:split_after], rows[split_after:]
+    with tempfile.TemporaryDirectory() as td:
+        a = Path(td) / "a.docx"
+        b = Path(td) / "b.docx"
+        _render_two_level(head, a, table_label, caption, "", left_cols, top_groups)
+        _render_two_level(tail, b, f"{table_label} (continued)", caption, footnote,
+                          left_cols, top_groups)
+        doc, second = Document(str(a)), Document(str(b))
+        doc.add_paragraph()
+        for child in second.element.body.iterchildren():
+            if child.tag.endswith("}sectPr"):
+                continue
+            doc.element.body.append(deepcopy(child))
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        doc.save(out_path)
+    return out_path.name
 
 
 def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols, top_groups):
