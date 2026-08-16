@@ -905,12 +905,20 @@ def retention():
         lam_h = "—" if r.human_loading != r.human_loading else f"{r.human_loading:.3f}"
         lam_g = "n.e." if r.gen_loading_median != r.gen_loading_median else (
             f"{r.gen_loading_median:.3f}")
+        # The frontier-model columns are present and EMPTY. It has not been elicited on the full
+        # instrument, so it has no retained set of its own; leaving the columns out would mean
+        # restructuring the exhibit when it is, and filling them from its 24-item arm would report
+        # a retained set that is the human's by construction -- every human item trivially "kept",
+        # which is the circularity this table exists to expose.
         rows.append([r.construct, r.item,
                      lam_h, "kept" if r.human_kept else "dropped",
                      lam_g, f"{int(r.gen_kept_runs)}/{n_runs}",
+                     "", "",
                      r.verdict])
     _write("SI_retention", ["Construct", "Item", "human loading", "human verdict",
-                            "LLM loading (median)", "LLM runs retained", "Agreement"], rows)
+                            "LLM loading (median)", "LLM runs retained",
+                            "frontier loading (median)", "frontier runs retained",
+                            "Agreement"], rows)
 
     agree = int((table.verdict == "both").sum())
     h_only = int((table.verdict == "human only").sum())
@@ -934,10 +942,15 @@ def retention():
                       f"{unstable} were retained in some runs and not others. A dropped item's "
                       f"loading is the value it was estimated at when the criterion dropped it, "
                       f"which is why it was dropped; n.e. = the loading could not be estimated at "
-                      f"all.",
+                      f"all. The frontier-model columns are left blank: it has not been elicited "
+                      f"on the full instrument, so it has no measurement model of its own to "
+                      f"report here, and its 24-item arm would return the surveyed households' "
+                      f"retained set by construction. The Agreement column compares the surveyed "
+                      f"households with gemma4:12b only.",
                       left_cols=["Construct", "Item"],
                       top_groups=[("Surveyed households", ["λ", "Verdict"]),
                                   ("gemma4:12b", ["λ (median)", "Runs retained"]),
+                                  ("Frontier model", ["λ (median)", "Runs retained"]),
                                   # a group name is rendered with a straddle rule under it, so an
                                   # empty name would print a rule under a blank header cell
                                   ("Comparison", ["Agreement"])])
