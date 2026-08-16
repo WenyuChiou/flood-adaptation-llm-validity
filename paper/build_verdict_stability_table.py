@@ -48,6 +48,49 @@ WORD = {"match": "same direction", "reversal": "opposite direction",
         "direction-ok": "same direction (weak)", "—": "absent in both", "n/a": "not estimable"}
 
 
+def _minority_note():
+    """Name any path where the REPORTED run is not in the majority of the ten.
+
+    The structural tables report one generated dataset; this one reports how many runs agreed on a
+    verdict. Where those disagree, the supplement says two different things about the same path in
+    two places -- one table showing a coefficient that is not significant, the other showing that
+    most runs found it. Both are correct and the reader has no way to connect them, so the pairing
+    is stated here rather than left to be noticed."""
+    import csv as _csv
+    import io as _io
+
+    from paper.si_numbering import csv as si_csv, label as _label
+
+    try:
+        struct = {r["Path"]: r for r in _csv.DictReader(
+            _io.open(si_csv("structure"), encoding="utf-8"))}
+        verd = {r["Path"]: r for r in _csv.DictReader(
+            _io.open(si_csv("verdict_stability"), encoding="utf-8"))}
+    except OSError:
+        return ""                                   # built out of order; nothing to cross-check yet
+
+    out = []
+    for path, v in verd.items():
+        agree = v.get("Gemma 4:12B runs agreeing", "")
+        if "/" not in agree:
+            continue
+        k, n = (int(x) for x in agree.split("/"))
+        if k == n:
+            continue
+        cell = struct.get(path, {}).get("gemma", "")
+        reported_sig = "*" in cell
+        majority_present = "present" in v.get("Gemma 4:12B comparison", "")
+        if reported_sig != majority_present:
+            out.append(f"{path} ({v.get('Relationship', '').strip()}): the reported run gives "
+                       f"{cell.strip()}, while {agree} runs return "
+                       f"\"{v.get('Gemma 4:12B comparison', '').strip()}\"")
+    if not out:
+        return ""
+    return (f" The reported dataset is in the MINORITY on {'; '.join(out)} -- so "
+            f"{_label('structure')} and this table describe the same path differently, and neither "
+            f"is wrong. That is what a single run can do, and why the range is reported beside it.")
+
+
 def build():
     res = {}
     for arm, lab in ARMS_SHOWN:
@@ -88,6 +131,7 @@ def build():
     if unstable:
         note += (" Not unanimous: " + "; ".join(unstable) +
                  ". Paths that do not agree across all runs are not interpreted as established.")
+    note += _minority_note()
     _render_two_level(
         rows, si_docx(KEY), label(KEY), caption, note,
         ["Path", "Relationship", "Human β"],
