@@ -584,30 +584,29 @@ def distribution_llm():
     hum = _human_levels()
 
     def cell(v, arm_band, c, stat):
-        """A statistic with its ten-run [min, max].
+        """A statistic with its ten-run [min, max], ALWAYS shown.
 
-        The bracket is dropped when the ten runs all landed on the same value, which happens for
-        most medians: a five-point item's composite median is coarse, so it is genuinely identical
-        run to run. Printing "3.75 [3.75, 3.75]" three times a column is noise that hides the one
-        construct where the median DOES move (threat perception, 3.33 to 3.50). It is also dropped
-        for FI, which is a single item and is not refitted per run."""
+        An earlier version omitted the bracket where the ten runs agreed, to keep
+        "3.75 [3.75, 3.75]" from filling a column. That made absence carry meaning, which only
+        works if the reader knows the convention -- and a missing bracket reads as "not computed"
+        at least as readily as "did not vary". Printing it every time says the same thing without
+        requiring the footnote to be read first.
+
+        FI is the one exception and keeps a bare value: it is a single elicited item rather than a
+        construct composite, so it is not refitted per run and has no range to report."""
         b = (arm_band.get(c) or {}).get(stat)
-        if b is None or b[0] != b[0] or abs(b[1] - b[0]) < 5e-3:
+        if b is None or b[0] != b[0]:
             return f"{v:.2f}"
         return f"{v:.2f} [{b[0]:.2f}, {b[1]:.2f}]"
 
     rows = []
     for c in CONS + [FI]:
         gm, gs = g[c]; sm, ss = s[c]
-        def ratio(b):
-            r = b.get(c) or {}
-            return "" if "ratio_v" not in r else _banded(r["ratio_v"], r.get("ratio"), "{:.2f}", 5e-3)
         rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
-                     cell(gm, gband, c, "median"), cell(gs, gband, c, "sd"), ratio(gband),
-                     cell(sm, sband, c, "median"), cell(ss, sband, c, "sd"), ratio(sband)])
+                     cell(gm, gband, c, "median"), cell(gs, gband, c, "sd"),
+                     cell(sm, sband, c, "median"), cell(ss, sband, c, "sd")])
     _write("SI_distribution_LLM",
-           ["Variable", "Gemma median", "Gemma SD", "Gemma SD ratio",
-            "Sonnet median", "Sonnet SD", "Sonnet SD ratio"], rows)
+           ["Variable", "Gemma median", "Gemma SD", "Sonnet median", "Sonnet SD"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Overall response distributions of the decision factors and flood insurance "
                       "willingness in the LLM-generated households, with the across-run range.",
@@ -620,19 +619,15 @@ def distribution_llm():
                       f"{hum[FI][1]:.2f} (FI): the generated responses vary far less between "
                       f"households on four of five constructs, most sharply on social capital. "
                       f"Each bracket is the smallest and largest value that statistic took across "
-                      f"the ten independent runs, so neither the levels nor the compression depend "
-                      f"on which run is reported. A statistic shown WITHOUT a bracket took the same "
-                      f"value in all ten: most medians do, because a composite of five-point items "
-                      f"is coarse, and the one that moves is threat perception. Flood insurance "
-                      f"willingness carries no bracket at all because it is a single elicited item "
-                      f"rather than a construct composite and is not refitted per run. The SD "
-                      f"ratio is the generated SD divided by the surveyed SD for the same "
-                      f"variable, stating the compression directly: below 1 is narrower "
-                      f"household-to-household variation than the survey, and social capital at "
-                      f"0.25 is a quarter of it. " + _items_note() + SON_NOTE,
+                      f"the ten independent runs, so neither the levels nor the spreads depend on "
+                      f"which run is reported. Most medians are identical in all ten -- a "
+                      f"composite of five-point items is coarse -- and threat perception is the "
+                      f"one that moves. Flood insurance willingness carries no bracket because it "
+                      f"is a single elicited item rather than a construct composite and is not "
+                      f"refitted per run. " + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
-                      top_groups=[(GEMMA_NAME, ["median", "SD", "SD ratio"]),
-                                  (SONNET_NAME, ["median", "SD", "SD ratio"])])
+                      top_groups=[(GEMMA_NAME, ["median [min, max]", "SD [min, max]"]),
+                                  (SONNET_NAME, ["median [min, max]", "SD [min, max]"])])
 
 
 # ---------------- structural paths, pooled and by group ----------------
