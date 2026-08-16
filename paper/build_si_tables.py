@@ -521,11 +521,13 @@ def distribution_llm():
         med[FI] = (float(np.median(fi)), float(np.std(fi, ddof=1)))
         return med, band
     (g, gband), (s, sband) = per_model(GEMMA), per_model(SONNET)
-    # The HUMAN column is not optional. The submitted version carries it, and the manuscript's
-    # sentence -- neither LLM "reproduced the decision-factor levels or response variability
-    # observed in the human survey responses" -- cannot be checked against a table that shows only
-    # the LLMs. Dropping it left the reader nothing to compare against.
+    # The surveyed households are deliberately NOT tabulated here (author decision 2026-08-16):
+    # Fig. 7 plots both sources together and is where the comparison is made, so this table carries
+    # the generated values to a precision the figure cannot be read to. Their SDs are still quoted
+    # in the footnote -- without them the compression claim has no referent on the page at all, and
+    # the reader would have to hold the figure in mind to read a column of bare numbers.
     hum = _human_levels()
+
     def sd_cell(v, arm_band, c):
         """SD, with the ten-run [min, max] where the construct has one (FI is not refitted)."""
         b = arm_band.get(c)
@@ -535,35 +537,31 @@ def distribution_llm():
 
     rows = []
     for c in CONS + [FI]:
-        gm, gs = g[c]; sm, ss = s[c]; hm, hs = hum[c]
+        gm, gs = g[c]; sm, ss = s[c]
         rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
-                     f"{hm:.2f}", f"{hs:.2f}",
                      f"{gm:.2f}", sd_cell(gs, gband, c),
                      f"{sm:.2f}", sd_cell(ss, sband, c)])
     _write("SI_distribution_LLM",
-           ["Variable", "Human median", "Human SD", "Gemma median", "Gemma SD [min, max]",
+           ["Variable", "Gemma median", "Gemma SD [min, max]",
             "Sonnet median", "Sonnet SD [min, max]"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Overall response distributions of the decision factors and flood insurance "
-                      "willingness, surveyed households versus LLM-generated households.",
-                      "Median and SD of each household's construct composite, computed on the "
-                      "item set each source's own measurement model retains. This is the numeric "
-                      "form of Fig. 7, which plots the same distributions: the figure shows their "
-                      "shape, the table gives the values the figure cannot be read to. Read the SD "
-                      "columns against each other rather than the medians -- the medians are close "
-                      "and the spreads are not, and a reader comparing medians alone would "
-                      "conclude the two sources broadly agree. The generated responses vary far "
-                      "less between households than the surveyed ones on four of five constructs, "
-                      "most sharply on social capital (0.18 against 0.71). The bracket on each "
-                      "generated SD is the smallest and largest value that statistic took across "
-                      "the ten independent runs, so the compression can be seen not to depend on "
-                      "which run is reported. Flood insurance willingness carries no bracket: it "
-                      "is a single elicited item rather than a construct composite and is not "
-                      "refitted per run. "
-                      + _items_note() + SON_NOTE,
+                      "willingness in the LLM-generated households, with the across-run range.",
+                      f"Median and SD of each generated household's construct composite, computed "
+                      f"on the item set each model's own measurement model retains. The surveyed "
+                      f"households are plotted alongside these in Fig. 7, which is where the "
+                      f"comparison is made; this table supplies the generated values to a "
+                      f"precision the figure cannot be read to. For reference, the surveyed SDs "
+                      f"are {', '.join(f'{hum[c][1]:.2f} ({c})' for c in CONS)} and "
+                      f"{hum[FI][1]:.2f} (FI): the generated responses vary far less between "
+                      f"households on four of five constructs, most sharply on social capital. "
+                      f"The bracket on each SD is the smallest and largest value that statistic "
+                      f"took across the ten independent runs, so the compression does not depend "
+                      f"on which run is reported. Flood insurance willingness carries no bracket "
+                      f"because it is a single elicited item rather than a construct composite and "
+                      f"is not refitted per run. " + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
-                      top_groups=[("Human survey", ["median", "SD"]),
-                                  (GEMMA_NAME, ["median", "SD [min, max]"]),
+                      top_groups=[(GEMMA_NAME, ["median", "SD [min, max]"]),
                                   (SONNET_NAME, ["median", "SD [min, max]"])])
 
 
