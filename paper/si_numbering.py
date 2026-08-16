@@ -83,6 +83,8 @@ ORDER = [
     # Retention was briefly placed in the measurement block (it defines the item set S9-S11 are
     # computed under, which reads better); that cost three wrong citations, and the author chose to
     # keep the manuscript intact instead (2026-08-14).
+    ("measurement_LLM_items",
+     "Measurement model of the LLM-generated constructs, item level"),
     ("retention", "Per-source item retention: what each measurement model keeps"),
     ("reliability_runs", "Reliability and convergent validity across all ten runs"),
     ("modelfit_runs", "Model fit across all ten runs"),
@@ -134,6 +136,7 @@ SI_CROSSWALK = [
     ("distribution_LLM",           "S12",      "S7"),
     ("structure",                  "S13",      "S8"),
     ("structure_bygroup",          "S14",      "S9"),
+    ("measurement_LLM_items",      "",         ""),
     ("retention",                  "",         "S16"),
     ("reliability_runs",           "",         "SY"),
     ("modelfit_runs",              "",         "SZ"),

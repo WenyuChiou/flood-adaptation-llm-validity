@@ -210,6 +210,62 @@ def measurement_human():
                       left_cols=["Construct", "Survey item"], top_groups=[("Item statistics", ["Loading", "Mean", "SD"]), ("Construct reliability", ["α", "CR", "AVE"])])
 
 
+def measurement_llm_items():
+    """The item-level counterpart of the human measurement table, for the LLM side.
+
+    The supplement reported the human measurement model item by item -- loading, mean, SD -- and
+    the LLM side only at construct level. So a reader could see WHICH human items carry each
+    construct and only that the LLM's constructs were reliable, never on what. This closes that
+    asymmetry, on the items gemma's own CFA retains.
+
+    gemma only. sonnet was elicited on the human 24 and never re-purified, so an item-level table
+    for it would show the human measurement model's loadings computed on generated responses --
+    the circularity the per-source design exists to remove, reintroduced one table later."""
+    items = _arm_items(GEMMA)
+    df = load_llm_dataset(ARMS[GEMMA]["singlerun_csv"])
+    m, sub, cols, loading = _cfa(df, items=items)
+    met, _ = R.metrics(df, items_by_con=items)
+
+    dropped = {c: [i for i in ASKED[c] if i not in items[c]] for c in CONS}
+    rows = []
+    for c in CONS:
+        keep = [i for i in items[c] if i in cols]
+        a, cr, ave = met[c]
+        for k, it in enumerate(keep):
+            rows.append([FULL[c].title() if k == 0 else "", it, f"{loading(it, c):.2f}",
+                         f"{sub[it].mean():.2f}", f"{sub[it].std(ddof=1):.2f}",
+                         f"{a:.3f}" if k == 0 else "", f"{cr:.3f}" if k == 0 else "",
+                         f"{ave:.3f}" if k == 0 else ""])
+    _write("SI_measurement_LLM_items",
+           ["Construct", "Survey item", "Loading", "Mean", "SD", "alpha", "CR", "AVE"], rows)
+
+    n_keep = sum(len(v) for v in items.values())
+    n_drop = sum(len(v) for v in dropped.values())
+    per_con = "; ".join(f"{c} {len(dropped[c])}" for c in CONS if dropped[c])
+    _render_two_level(rows, docx("measurement_LLM_items"), label("measurement_LLM_items"),
+                      "Measurement model of the LLM-generated constructs: standardized factor "
+                      "loadings, item mean and SD, and construct reliability (gemma4:12b, "
+                      "n = 937).",
+                      f"The counterpart of the surveyed households' measurement table, computed on "
+                      f"the {n_keep} of {len(ASKED[CONS[0]]) and sum(len(v) for v in ASKED.values())} "
+                      f"fielded items that gemma4:12b's OWN confirmatory factor analysis retains "
+                      f"under the criterion the manuscript states (standardized loading >= 0.40, "
+                      f"iteratively dropping the lowest sub-threshold item). {n_drop} items were "
+                      f"dropped ({per_con}); which items, and how they compare with the surveyed "
+                      f"households' retained set, is reported separately. alpha = Cronbach's alpha, "
+                      f"CR = composite reliability, AVE = average variance extracted. Reliability "
+                      f"here EXCEEDS the surveyed households' on four of five constructs, which is "
+                      f"not a quality advantage: unusually high internal consistency is what "
+                      f"compressed, more uniform responding produces, and it sits alongside a "
+                      f"measurement model that does not fit. Shown for gemma4:12b only -- "
+                      f"claude-sonnet-4-6 was elicited on the human-retained items and never "
+                      f"re-purified, so an item-level table for it would report the human "
+                      f"measurement model rather than its own.",
+                      left_cols=["Construct", "Survey item"],
+                      top_groups=[("Item statistics", ["Loading", "Mean", "SD"]),
+                                  ("Construct reliability", ["α", "CR", "AVE"])])
+
+
 def modelfit_human():
     hs = build_survey_dataset(grouping="mgnmg")
     mdesc = "\n".join(f"{c} =~ {' + '.join([i for i in ITEMS[c] if i in hs.columns])}" for c in CONS)
@@ -774,6 +830,7 @@ def _build_all():
     # LAST, matching its position in ORDER. It is also the only table here that needs the arm to be
     # COMPLETE, so building it last means a partial arm still yields every table that does not
     # depend on the retained set, instead of aborting a third of the way through.
+    attempt(measurement_llm_items, "measurement_LLM_items")
     attempt(retention, "retention")
     return built, skipped
 
