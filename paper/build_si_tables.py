@@ -79,6 +79,12 @@ ASKED = config.CONSTRUCT_ITEMS_FULL
 DATA = ROOT / "outputs" / "cross_model_si"
 OUTD = ROOT / "paper" / "SM" / "tables" / "_data"   # CSV side; the DOCX side is si_numbering.OUT
 GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
+# Display names EXACTLY as the manuscript writes them: it says "Gemma 4:12B" ten times and
+# "Sonnet 4.6" eight, and never the technical identifiers. A reader matching a table to the text
+# should not have to work out that gemma4:12b and Gemma 4:12B are the same model. The identifiers
+# survive in one place -- the configuration table -- where the identifier IS the datum.
+GEMMA_NAME, SONNET_NAME = "Gemma 4:12B", "Sonnet 4.6"
+CONSTRUCT_LABEL = {c: f"{FULL[c][0].lower() + FULL[c][1:].lower()} ({c})" for c in CONS}
 RUNS_REQUIRED = 10
 
 # gemma is reported from the survey-faithful arm: all 37 items as fielded, tenure-routed, purified
@@ -422,13 +428,13 @@ def measurement_llm(dfs):
                       + _validity_note(met["gemma"], "gemma4:12b") + ". "
                       + _validity_note(met["sonnet"], "claude-sonnet-4-6") + ". "
                       + _items_note() + SON_NOTE,
-                      left_cols=["Construct"], top_groups=[("gemma4:12b", ["α", "CR", "AVE"]), ("claude-sonnet-4-6", ["α", "CR", "AVE"])])
+                      left_cols=["Construct"], top_groups=[(GEMMA_NAME, ["α", "CR", "AVE"]), (SONNET_NAME, ["α", "CR", "AVE"])])
 
 
 def modelfit_llm(dfs):
     it = _llm_items()
     rows = []
-    name = {"gemma": "gemma4:12b", "sonnet": "claude-sonnet-4-6"}
+    name = {"gemma": GEMMA_NAME, "sonnet": SONNET_NAME}
     for k, d in dfs.items():
         items = it[k] or ITEMS
         mdesc = "\n".join(f"{c} =~ {' + '.join([i for i in items[c] if i in d.columns])}" for c in CONS)
@@ -465,10 +471,29 @@ def htmt_llm(dfs):
                       + _htmt_note(hg, "gemma4:12b") + "; " + _htmt_note(hs, "claude-sonnet-4-6") + "."
                       + _negative_pairs(hg, "gemma4:12b") + _negative_pairs(hs, "claude-sonnet-4-6")
                       + " " + _items_note() + SON_NOTE,
-                      left_cols=["Construct pair"], top_groups=[("HTMT ratio", ["gemma4:12b", "claude-sonnet-4-6"])])
+                      left_cols=["Construct pair"], top_groups=[("HTMT ratio", [GEMMA_NAME, SONNET_NAME])])
 
 
 # ---------------- LLM distribution ----------------
+def _human_levels():
+    """{construct: (median, SD)} for the surveyed households, on the human-retained items.
+
+    The reference the LLM columns are compared against. Computed from the same survey frame the
+    measurement tables use, so the two cannot disagree about what the human distribution is."""
+    df = build_survey_dataset(grouping="mgnmg")
+    out = {}
+    for c in CONS:
+        cols = [i for i in ITEMS[c] if i in df.columns]
+        sc = df[cols].apply(pd.to_numeric, errors="coerce").mean(axis=1).dropna()
+        out[c] = (float(np.median(sc)), float(sc.std(ddof=1)))
+    fi = pd.to_numeric(df[FI], errors="coerce").dropna() if FI in df.columns else None
+    if fi is None or fi.empty:
+        raise RuntimeError(f"the human frame has no usable {FI} column, so the reference "
+                           f"distribution for flood insurance cannot be reported")
+    out[FI] = (float(np.median(fi)), float(fi.std(ddof=1)))
+    return out
+
+
 def distribution_llm():
     def per_model(arm):
         # ai_items is NOT optional for a full-instrument arm. Omitting it scores the model's
@@ -488,15 +513,26 @@ def distribution_llm():
         med[FI] = (float(np.median(fi)), float(np.std(fi, ddof=1)))
         return med
     g, s = per_model(GEMMA), per_model(SONNET)
+    # The HUMAN column is not optional. The submitted version carries it, and the manuscript's
+    # sentence -- neither LLM "reproduced the decision-factor levels or response variability
+    # observed in the human survey responses" -- cannot be checked against a table that shows only
+    # the LLMs. Dropping it left the reader nothing to compare against.
+    hum = _human_levels()
     rows = []
     for c in CONS + [FI]:
-        gm, gs = g[c]; sm, ss = s[c]
-        rows.append(["FI" if c == FI else c, f"{gm:.2f}", f"{gs:.2f}", f"{sm:.2f}", f"{ss:.2f}"])
-    _write("SI_distribution_LLM", ["Construct", "gemma median", "gemma SD", "sonnet median", "sonnet SD"], rows)
+        gm, gs = g[c]; sm, ss = s[c]; hm, hs = hum[c]
+        rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
+                     f"{hm:.2f}", f"{hs:.2f}", f"{gm:.2f}", f"{gs:.2f}", f"{sm:.2f}", f"{ss:.2f}"])
+    _write("SI_distribution_LLM",
+           ["Variable", "Human median", "Human SD", "Gemma median", "Gemma SD",
+            "Sonnet median", "Sonnet SD"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Construct-level distribution of the LLM-generated households: median and SD (including flood-insurance intention, FI).",
                       "median and SD of each household's construct composite for the LLM-generated households. The surveyed reference distribution is shown in Fig. 6." + SON_NOTE,
-                      left_cols=["Construct"], top_groups=[("gemma4:12b", ["median", "SD"]), ("claude-sonnet-4-6", ["median", "SD"])])
+                      left_cols=["Variable"],
+                      top_groups=[("Human survey", ["median", "SD"]),
+                                  (GEMMA_NAME, ["median", "SD"]),
+                                  (SONNET_NAME, ["median", "SD"])])
 
 
 # ---------------- structural paths, pooled and by group ----------------
@@ -559,8 +595,8 @@ def structure_pooled():
                       f"LLM scales are not directly comparable." + SON_NOTE,
                       left_cols=["Path", "Relation"],
                       top_groups=[("Human", ["β"]),
-                                  ("gemma4:12b", ["β", f"[min, max] of {n_runs}"]),
-                                  ("claude-sonnet-4-6", ["β", f"[min, max] of {n_runs}"])])
+                                  (GEMMA_NAME, ["β", f"[min, max] of {n_runs}"]),
+                                  (SONNET_NAME, ["β", f"[min, max] of {n_runs}"])])
 
 
 def _render_split(rows, out_path, table_label, caption, footnote, left_cols, top_groups,
@@ -732,8 +768,8 @@ def structure_bygroup():
                       f"correspondingly wider -- which is visible in the brackets rather than only "
                       f"asserted here." + SON_NOTE,
                       left_cols=["Path", "Relation"],
-                      top_groups=[("Human", ["MG", "NMG"]), ("gemma4:12b", ["MG", "NMG"]),
-                                  ("claude-sonnet-4-6", ["MG", "NMG"])])
+                      top_groups=[("Human", ["MG", "NMG"]), (GEMMA_NAME, ["MG", "NMG"]),
+                                  (SONNET_NAME, ["MG", "NMG"])])
 
 
 # ---------------- model configuration ----------------
@@ -949,7 +985,7 @@ def retention():
                       f"households with gemma4:12b only.",
                       left_cols=["Construct", "Item"],
                       top_groups=[("Surveyed households", ["λ", "Verdict"]),
-                                  ("gemma4:12b", ["λ (median)", "Runs retained"]),
+                                  (GEMMA_NAME, ["λ (median)", "Runs retained"]),
                                   ("Frontier model", ["λ (median)", "Runs retained"]),
                                   # a group name is rendered with a straddle rule under it, so an
                                   # empty name would print a rule under a blank header cell
