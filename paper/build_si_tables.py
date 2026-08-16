@@ -529,11 +529,16 @@ def distribution_llm():
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Overall response distributions of the decision factors and flood insurance "
                       "willingness, surveyed households versus LLM-generated households.",
-                      "Median and SD of each household's construct composite, computed on the item "
-                      "set each source's own measurement model retains. Read the SD columns "
-                      "against each other rather than the medians: the generated responses vary "
-                      "far less between households than the surveyed ones on four of five "
-                      "constructs, most sharply on social capital. " + _items_note() + SON_NOTE,
+                      "Median and SD of each household's construct composite, computed on the "
+                      "item set each source's own measurement model retains. This is the numeric "
+                      "form of Fig. 7, which plots the same distributions: the figure shows their "
+                      "shape, the table gives the values the figure cannot be read to. Read the SD "
+                      "columns against each other rather than the medians -- the medians are close "
+                      "and the spreads are not, and a reader comparing medians alone would "
+                      "conclude the two sources broadly agree. The generated responses vary far "
+                      "less between households than the surveyed ones on four of five constructs, "
+                      "most sharply on social capital (0.18 against 0.71). "
+                      + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
                       top_groups=[("Human survey", ["median", "SD"]),
                                   (GEMMA_NAME, ["median", "SD"]),
