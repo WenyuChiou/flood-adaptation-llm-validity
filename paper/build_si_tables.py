@@ -510,7 +510,8 @@ def distribution_llm():
         # class of statistic was presented two different ways and its band lived in a separate
         # exhibit a reader had to match up by eye.
         from floodllm.analysis.stats_providers import compute_levels_spread_runs
-        band = {r.construct: (r.ai_sd_min, r.ai_sd_max)
+        band = {r.construct: {"median": (r.ai_median_min, r.ai_median_max),
+                              "sd": (r.ai_sd_min, r.ai_sd_max)}
                 for r in compute_levels_spread_runs(arm, ai_items=items).itertuples(index=False)}
         ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
         # arms disagree on the outcome column name; presence is not enough (an all-NaN column
@@ -528,10 +529,16 @@ def distribution_llm():
     # the reader would have to hold the figure in mind to read a column of bare numbers.
     hum = _human_levels()
 
-    def sd_cell(v, arm_band, c):
-        """SD, with the ten-run [min, max] where the construct has one (FI is not refitted)."""
-        b = arm_band.get(c)
-        if b is None or b[0] != b[0]:
+    def cell(v, arm_band, c, stat):
+        """A statistic with its ten-run [min, max].
+
+        The bracket is dropped when the ten runs all landed on the same value, which happens for
+        most medians: a five-point item's composite median is coarse, so it is genuinely identical
+        run to run. Printing "3.75 [3.75, 3.75]" three times a column is noise that hides the one
+        construct where the median DOES move (threat perception, 3.33 to 3.50). It is also dropped
+        for FI, which is a single item and is not refitted per run."""
+        b = (arm_band.get(c) or {}).get(stat)
+        if b is None or b[0] != b[0] or abs(b[1] - b[0]) < 5e-3:
             return f"{v:.2f}"
         return f"{v:.2f} [{b[0]:.2f}, {b[1]:.2f}]"
 
@@ -539,11 +546,11 @@ def distribution_llm():
     for c in CONS + [FI]:
         gm, gs = g[c]; sm, ss = s[c]
         rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
-                     f"{gm:.2f}", sd_cell(gs, gband, c),
-                     f"{sm:.2f}", sd_cell(ss, sband, c)])
+                     cell(gm, gband, c, "median"), cell(gs, gband, c, "sd"),
+                     cell(sm, sband, c, "median"), cell(ss, sband, c, "sd")])
     _write("SI_distribution_LLM",
-           ["Variable", "Gemma median", "Gemma SD [min, max]",
-            "Sonnet median", "Sonnet SD [min, max]"], rows)
+           ["Variable", "Gemma median [min, max]", "Gemma SD [min, max]",
+            "Sonnet median [min, max]", "Sonnet SD [min, max]"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Overall response distributions of the decision factors and flood insurance "
                       "willingness in the LLM-generated households, with the across-run range.",
@@ -555,14 +562,17 @@ def distribution_llm():
                       f"are {', '.join(f'{hum[c][1]:.2f} ({c})' for c in CONS)} and "
                       f"{hum[FI][1]:.2f} (FI): the generated responses vary far less between "
                       f"households on four of five constructs, most sharply on social capital. "
-                      f"The bracket on each SD is the smallest and largest value that statistic "
-                      f"took across the ten independent runs, so the compression does not depend "
-                      f"on which run is reported. Flood insurance willingness carries no bracket "
-                      f"because it is a single elicited item rather than a construct composite and "
-                      f"is not refitted per run. " + _items_note() + SON_NOTE,
+                      f"Each bracket is the smallest and largest value that statistic took across "
+                      f"the ten independent runs, so neither the levels nor the compression depend "
+                      f"on which run is reported. A statistic shown WITHOUT a bracket took the same "
+                      f"value in all ten: most medians do, because a composite of five-point items "
+                      f"is coarse, and the one that moves is threat perception. Flood insurance "
+                      f"willingness carries no bracket at all because it is a single elicited item "
+                      f"rather than a construct composite and is not refitted per run. "
+                      + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
-                      top_groups=[(GEMMA_NAME, ["median", "SD [min, max]"]),
-                                  (SONNET_NAME, ["median", "SD [min, max]"])])
+                      top_groups=[(GEMMA_NAME, ["median [min, max]", "SD [min, max]"]),
+                                  (SONNET_NAME, ["median [min, max]", "SD [min, max]"])])
 
 
 # ---------------- structural paths, pooled and by group ----------------
