@@ -502,8 +502,16 @@ def distribution_llm():
         # constructs under the same names, and this one would carry the circularity the per-source
         # design exists to remove. It was omitted; passing it also (correctly) puts this table
         # behind the completeness gate, since its numbers now depend on the retained set.
-        ls = compute_levels_spread(arm, ai_items=_arm_items(arm))
+        items = _arm_items(arm)
+        ls = compute_levels_spread(arm, ai_items=items)
         med = {r.construct: (r.ai_median, r.ai_sd) for r in ls.itertuples(index=False)}
+        # The reported number is the run the whole supplement reports; the ten runs give it a
+        # band. The path tables already carry theirs inline and this one did not, so the same
+        # class of statistic was presented two different ways and its band lived in a separate
+        # exhibit a reader had to match up by eye.
+        from floodllm.analysis.stats_providers import compute_levels_spread_runs
+        band = {r.construct: (r.ai_sd_min, r.ai_sd_max)
+                for r in compute_levels_spread_runs(arm, ai_items=items).itertuples(index=False)}
         ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
         # arms disagree on the outcome column name; presence is not enough (an all-NaN column
         # of the preferred name would win and the median would be computed on nothing)
@@ -511,21 +519,30 @@ def distribution_llm():
                       if c in ai.columns and ai[c].notna().any())
         fi = pd.to_numeric(ai[fi_col], errors="coerce").dropna()
         med[FI] = (float(np.median(fi)), float(np.std(fi, ddof=1)))
-        return med
-    g, s = per_model(GEMMA), per_model(SONNET)
+        return med, band
+    (g, gband), (s, sband) = per_model(GEMMA), per_model(SONNET)
     # The HUMAN column is not optional. The submitted version carries it, and the manuscript's
     # sentence -- neither LLM "reproduced the decision-factor levels or response variability
     # observed in the human survey responses" -- cannot be checked against a table that shows only
     # the LLMs. Dropping it left the reader nothing to compare against.
     hum = _human_levels()
+    def sd_cell(v, arm_band, c):
+        """SD, with the ten-run [min, max] where the construct has one (FI is not refitted)."""
+        b = arm_band.get(c)
+        if b is None or b[0] != b[0]:
+            return f"{v:.2f}"
+        return f"{v:.2f} [{b[0]:.2f}, {b[1]:.2f}]"
+
     rows = []
     for c in CONS + [FI]:
         gm, gs = g[c]; sm, ss = s[c]; hm, hs = hum[c]
         rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
-                     f"{hm:.2f}", f"{hs:.2f}", f"{gm:.2f}", f"{gs:.2f}", f"{sm:.2f}", f"{ss:.2f}"])
+                     f"{hm:.2f}", f"{hs:.2f}",
+                     f"{gm:.2f}", sd_cell(gs, gband, c),
+                     f"{sm:.2f}", sd_cell(ss, sband, c)])
     _write("SI_distribution_LLM",
-           ["Variable", "Human median", "Human SD", "Gemma median", "Gemma SD",
-            "Sonnet median", "Sonnet SD"], rows)
+           ["Variable", "Human median", "Human SD", "Gemma median", "Gemma SD [min, max]",
+            "Sonnet median", "Sonnet SD [min, max]"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Overall response distributions of the decision factors and flood insurance "
                       "willingness, surveyed households versus LLM-generated households.",
@@ -537,12 +554,17 @@ def distribution_llm():
                       "and the spreads are not, and a reader comparing medians alone would "
                       "conclude the two sources broadly agree. The generated responses vary far "
                       "less between households than the surveyed ones on four of five constructs, "
-                      "most sharply on social capital (0.18 against 0.71). "
+                      "most sharply on social capital (0.18 against 0.71). The bracket on each "
+                      "generated SD is the smallest and largest value that statistic took across "
+                      "the ten independent runs, so the compression can be seen not to depend on "
+                      "which run is reported. Flood insurance willingness carries no bracket: it "
+                      "is a single elicited item rather than a construct composite and is not "
+                      "refitted per run. "
                       + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
                       top_groups=[("Human survey", ["median", "SD"]),
-                                  (GEMMA_NAME, ["median", "SD"]),
-                                  (SONNET_NAME, ["median", "SD"])])
+                                  (GEMMA_NAME, ["median", "SD [min, max]"]),
+                                  (SONNET_NAME, ["median", "SD [min, max]"])])
 
 
 # ---------------- structural paths, pooled and by group ----------------
