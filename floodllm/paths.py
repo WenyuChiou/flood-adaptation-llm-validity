@@ -137,13 +137,30 @@ ARMS = {
         "usage_json": "outputs/full37_sonnet/usage_sonnet_full37_itemwise_nothink_fullscale.json",
         "run_meta_dir": "outputs/full37_sonnet/run_meta",
         # Identical to gemma_full37 below the model: same instrument, same wording, same prompt
-        # variant, same ordering, same output cap. The two arms differ ONLY in model and paths, so
-        # any difference in their results is the model rather than the questionnaire.
+        # variant, same ordering, same output cap. The two arms differ ONLY in model, sampling and
+        # paths, so any difference in their results is the model rather than the questionnaire.
         "full_instrument": True,
         "prompt_variant": "itemwise_nothink_fullscale",
         "run_major": True,
         "num_predict": 256,
         "item_text": "administered",
+        # MODEL CHOICE: claude-sonnet-4-6, and deliberately NOT a later release (decided
+        # 2026-08-16). The manuscript casts this arm as "a representative for frontier cloud-based
+        # models" in a CONTROLLED two-arm comparison, and later Claude models cannot be controlled:
+        # Sonnet 5 fixes temperature at 1 and refuses top_p and top_k outright (verified by calling
+        # it, 2026-08-13). Running the frontier arm at a temperature nobody chose, differing from
+        # the local arm's 0.7, would confound the model with the sampling regime -- and it would
+        # land on the paper's headline finding, because between-household variance compression is
+        # exactly what temperature governs. "This model compresses less" and "this model ran hotter"
+        # would be indistinguishable.
+        "model": "claude-sonnet-4-6",
+        "backend": "anthropic",
+        # Matched to gemma4:12b on the two axes Sonnet 4.6 allows. top_p is NOT set, and cannot be:
+        # sending temperature and top_p together returns 400, "`temperature` and `top_p` cannot both
+        # be specified for this model" (verified 2026-08-14). One unmatched axis with an API-level
+        # reason is reportable; three unmatched axes with no control are not.
+        "temperature": 0.7,
+        "top_k": 64,
         "frozen": False,
     },
 }
