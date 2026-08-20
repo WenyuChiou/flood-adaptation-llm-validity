@@ -403,8 +403,18 @@ def _htmt_note(h, name):
 
 
 def _fit_note(rows, name):
-    """The Overall-group CFA and SEM fit for one model, read back off the rendered rows."""
+    """The Overall-group CFA and SEM fit for one model, read back off the rendered rows.
+
+    `name` is matched against the FIRST COLUMN of the rendered rows, which holds the display label
+    the table's own header uses. Called with the raw model identifier instead, the lookup matched
+    nothing and the footnote rendered as the bare sentence "gemma4:12b overall: ." -- an empty
+    claim in a published supplement, which no test could catch because the string was non-empty."""
     got = {r[1]: r for r in rows if r[0] == name and r[2] == "Overall"}
+    if not got:
+        raise ValueError(
+            f"no Overall rows for {name!r}; the rendered rows label the models "
+            f"{sorted({r[0] for r in rows})}. Match the label the table prints, or the footnote "
+            f"reports fit for a model that is not in it.")
     parts = []
     for mlab in ("CFA", "SEM"):
         r = got.get(mlab)
@@ -465,8 +475,8 @@ def measurement_llm(dfs):
                       "from the single generated dataset reported throughout, with the [minimum, "
                       "maximum] across the ten independent runs where those differed at the printed "
                       "precision; a bare value took the same figure in all ten. "
-                      + _validity_note(met["gemma"], "gemma4:12b") + ". "
-                      + _validity_note(met["sonnet"], "claude-sonnet-4-6") + ". "
+                      + _validity_note(met["gemma"], GEMMA_NAME) + ". "
+                      + _validity_note(met["sonnet"], SONNET_NAME) + ". "
                       + _items_note() + SON_NOTE,
                       left_cols=["Construct"], top_groups=[(GEMMA_NAME, ["α", "CR", "AVE"]), (SONNET_NAME, ["α", "CR", "AVE"])])
 
@@ -505,7 +515,7 @@ def modelfit_llm(dfs):
                       f"single generated dataset reported throughout, bracketed with the [minimum, "
                       f"maximum] across the ten independent runs where those differed at the "
                       f"printed precision. "
-                      + _fit_note(rows, "gemma4:12b") + ". " + _fit_note(rows, "claude-sonnet-4-6") + ". "
+                      + _fit_note(rows, GEMMA_NAME) + ". " + _fit_note(rows, SONNET_NAME) + ". "
                       + _items_note() + SON_NOTE,
                       left_cols=["LLM", "Model", "Group"], top_groups=[("Model fit", ["χ²/df", "CFI", "TLI", "RMSEA"])])
 
@@ -521,8 +531,8 @@ def htmt_llm(dfs):
                       "Discriminant validity of the LLM-generated constructs: heterotrait-monotrait (HTMT) ratios.",
                       "HTMT below 0.85 indicates discriminant validity; ratios are reported as "
                       "absolute values. "
-                      + _htmt_note(hg, "gemma4:12b") + "; " + _htmt_note(hs, "claude-sonnet-4-6") + "."
-                      + _negative_pairs(hg, "gemma4:12b") + _negative_pairs(hs, "claude-sonnet-4-6")
+                      + _htmt_note(hg, GEMMA_NAME) + "; " + _htmt_note(hs, SONNET_NAME) + "."
+                      + _negative_pairs(hg, GEMMA_NAME) + _negative_pairs(hs, SONNET_NAME)
                       + " " + _items_note() + SON_NOTE,
                       left_cols=["Construct pair"], top_groups=[("HTMT ratio", [GEMMA_NAME, SONNET_NAME])])
 
