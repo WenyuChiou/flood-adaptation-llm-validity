@@ -7,7 +7,7 @@ outputs/ -> regenerable contract the paper README assumes.
   Fig 7  fig_levels_spread_3way    pooled construct distributions + FI (variance compression)
   Fig 8  fig_structure_2panel      path-coefficient concordance, gemma | sonnet
   Fig 9  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
-  Fig 10 fig_structure_bygroup     MG vs NMG by-group structure concordance (also copied to SI)
+  Fig 10 fig_structure_bygroup     MG vs NMG by-group structure concordance
 
 These last two were listed the other way round until 2026-08-20, against the manuscript, which
 reaches the by-group DISTRIBUTIONS at Fig. 9 and the by-group PATHS at Fig. 10. Nothing broke --
@@ -16,7 +16,7 @@ draws which exhibit, and it sent them to the wrong one. The numbers live in the 
 list only records where they land.
 
 Run:  PYTHONPATH=. python -m floodllm.figures.cross_model_3way
-Writes PNG+PDF to outputs/gemma_vs_sonnet/figures/ and syncs to paper/main/figures/.
+Writes PNG to outputs/gemma_vs_sonnet/figures/ and syncs to paper/main/figures/.
 
 Two knobs gather the layout choices the paper iterates on:
   FS_VIOLIN/FS_STRUCT/FS_STRUCT_BG -> type sizes, one dict per figure (canvas size and panel
@@ -52,7 +52,10 @@ F.apply_style()
 
 OUT = ROOT / "outputs" / "gemma_vs_sonnet" / "figures"
 PAPER = ROOT / "paper" / "main" / "figures"
-SM = ROOT / "paper" / "SM" / "figures"
+# No SM constant. This module used to declare one, and its finish message told the author that Fig 9
+# had been copied into the supplement -- which it never did: nothing ever assigned to it, and the
+# supplement carries no images at all (build_sm_document assembles twenty table and text exhibits;
+# the .docx has no media entries). The stale claim outlived the design that motivated it.
 # The arms these figures report, and the names their captions use.
 #
 # GEMMA moved to the survey-faithful arm on 2026-08-20, when its ten runs finished. The old
@@ -369,7 +372,8 @@ def main(gemma=GEMMA, sonnet=SONNET, dest=None):
     fig_structure(gemma, sonnet, dest)
     fig_bygroup(gemma, sonnet, dest)
     fig_structure_bygroup(gemma, sonnet, dest)
-    print("rebuilt Fig 7/8/10 (paper/main) + Fig 9 fig_structure_bygroup (paper/main + SM); source: outputs/gemma_vs_sonnet/figures")
+    print(f"rebuilt Fig 7-10 for {GEMMA_NAME} ({gemma}) vs {SONNET_NAME} ({sonnet}) "
+          f"-> {PAPER.relative_to(ROOT)}; source: {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
