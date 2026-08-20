@@ -1,4 +1,4 @@
-"""Cross-model 3-way main-text figures (Human | gemma4:12b | claude-sonnet-4-6).
+"""Cross-model 3-way main-text figures (Human | Gemma 4:12B | Claude Sonnet 4.6).
 
 Consolidates the three comparison figures into one reproducible builder. They were
 previously generated ad-hoc (no committed source); this module restores the
@@ -47,7 +47,27 @@ F.apply_style()
 OUT = ROOT / "outputs" / "gemma_vs_sonnet" / "figures"
 PAPER = ROOT / "paper" / "main" / "figures"
 SM = ROOT / "paper" / "SM" / "figures"
-GEMMA, SONNET = "nothink", "sonnet46_nothink"
+# The arms these figures report, and the names their captions use.
+#
+# GEMMA moved to the survey-faithful arm on 2026-08-20, when its ten runs finished. The old
+# "nothink" arm answered the 24 items the HUMAN measurement model had already retained, which
+# hands the model a purified instrument no respondent ever saw; gemma_full37 answers all 37 items
+# as fielded and is scored on the 23 its own CFA keeps. Every SI table already reported that arm,
+# so leaving the figures on "nothink" meant Fig 7-10 and Tables S9-S16 described different data
+# under the same model name -- the failure this repo keeps finding, and the reason the arm is
+# named in one place.
+#
+# SONNET deliberately stays on the earlier arm: it was elicited on the human-retained 24, so it is
+# NOT on the same footing, and the captions and the SI footnotes say so. sonnet_full37 is
+# configured and has not been run.
+#
+# The item set is NOT passed here. compute_levels_spread / compute_equity / compute_structure_runs
+# resolve it per arm through stats_providers._arm_item_set, so a full-instrument arm is scored on
+# its own retained items even when the caller says nothing.
+GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
+# Prose names, matching the manuscript's figure captions. The raw identifiers belong in Table S5,
+# where the exact model string is the point.
+GEMMA_NAME, SONNET_NAME = "Gemma 4:12B", "Claude Sonnet 4.6"
 
 
 def _fi_colname(df):
@@ -92,8 +112,8 @@ FI_GAP_SPREAD = 0.18    # Fig 7 (base construct spacing = 1.0)
 FI_GAP_BYGROUP = 0.15   # Fig 9 (base construct spacing = X below)
 
 LEG = [Patch(fc=CH[0], ec=CH[1], label="Human"),
-       Patch(fc=CG[0], ec=CG[1], ls="--", label="gemma4:12b"),
-       Patch(fc=CS[0], ec=CS[1], ls="--", label="claude-sonnet-4-6")]
+       Patch(fc=CG[0], ec=CG[1], ls="--", label=GEMMA_NAME),
+       Patch(fc=CS[0], ec=CS[1], ls="--", label=SONNET_NAME)]
 
 
 def hv(ax, d, pos, side, face, edge, alpha, medoff, dashed=False, w=0.8):
@@ -252,8 +272,8 @@ def fig_structure(gemma=GEMMA, sonnet=SONNET, dest=None):
         return shapes
 
     fig, axes = plt.subplots(1, 2, figsize=(210 * F.MM, 120 * F.MM))
-    shapes = panel(axes[0], compute_structure_runs(gemma, "fe"), "gemma4:12b")
-    shapes |= panel(axes[1], compute_structure_runs(sonnet, "fe"), "claude-sonnet-4-6")
+    shapes = panel(axes[0], compute_structure_runs(gemma, "fe"), GEMMA_NAME)
+    shapes |= panel(axes[1], compute_structure_runs(sonnet, "fe"), SONNET_NAME)
     for j, ax in enumerate(axes):
         ax.text(-0.02, 1.04, f"({chr(97 + j)})", transform=ax.transAxes, fontsize=FS_STRUCT["panel"],
                 fontweight="bold", va="bottom", ha="left")
@@ -326,8 +346,8 @@ def fig_structure_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
         n = int(st(eqg, grp)["human_n"].iloc[0])
         axes[0, c].set_title(f"{grp} (n={n})", fontsize=FS_STRUCT_BG["title"], fontweight="bold")
         axes[1, c].set_xlabel("Human β", fontsize=FS_STRUCT_BG["label"])
-    axes[0, 0].set_ylabel("gemma4:12b\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
-    axes[1, 0].set_ylabel("claude-sonnet-4-6\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
+    axes[0, 0].set_ylabel(f"{GEMMA_NAME}\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
+    axes[1, 0].set_ylabel(f"{SONNET_NAME}\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
     sh = [plt.Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=8, mfc="#cfcfcf", mec="#222", mew=0.6, label=l)
           for k, l in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes]
     co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]

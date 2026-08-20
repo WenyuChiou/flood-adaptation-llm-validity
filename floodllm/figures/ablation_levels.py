@@ -59,11 +59,19 @@ PAPER = ROOT / "paper" / "main" / "figures"
 # all three rows are the same model (gemma4:12b), cues stripped. The model name is kept OFF the
 # figure (author preference) -- it lives in the docstring + caption instead.
 # top -> bottom: most-stripped first, the intact protocol last as the reference row
+#
+# THE REFERENCE ROW IS NOT FIG 7'S ARM, and stopped being it on 2026-08-20. All three rows here are
+# the 24-item "nothink" family, so the contrast this figure makes -- what changes when a cue is
+# removed -- holds every other thing fixed, which is the whole point of an ablation. Fig 7 moved to
+# gemma_full37, which asks all 37 items as fielded; re-eliciting the two stripped arms on that
+# instrument would cost ~5 days of GPU time and would not sharpen the within-family contrast at all.
+# So the two figures deliberately report different arms, and the caption has to say so rather than
+# let a reader carry a distribution across from Fig 7 and find it moved.
 ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
 ARM_COL = {
     "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # Shared context      (green)
     "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # Profile without FE  (amber)
-    "nothink":               ("#9ecae1", "#1f6fb4"),   # Profile with FE     (blue = main gemma arm, Fig 7)
+    "nothink":               ("#9ecae1", "#1f6fb4"),   # Profile with FE     (this family's reference)
 }
 ARM_LABEL = {   # Labels name what the prompt still CARRIES, not what was removed. Stripping every
                 # household attribute leaves only the basin-resident context that EVERY household
