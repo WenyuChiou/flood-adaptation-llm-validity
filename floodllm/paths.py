@@ -163,4 +163,65 @@ ARMS = {
         "top_k": 64,
         "frozen": False,
     },
+    # The two cue ablations, RE-CUT on the survey-faithful instrument (configured 2026-08-20; NOT
+    # RUN -- both checkpoints are absent and nothing may launch them without the author's go).
+    #
+    # WHY THEY EXIST. The Discussion figure's three panels are gemma_noperp_nothink /
+    # gemma_noflood_nothink / nothink, all elicited on the 24 items the HUMAN CFA left standing.
+    # Handing the model the human's surviving items is the circularity the per-source design was
+    # built to remove, and the Results section now rejects it outright -- so the Discussion rests on
+    # a design its own paper argues against, and the figure's reference panel is no longer the arm
+    # Fig. 7 draws. Same model, same prompt, same everything except the instrument, which is the
+    # one thing that must not differ.
+    #
+    # HOW THEY MUST BE SCORED, and this is the part that will bite. Every other full_instrument arm
+    # is scored on the set its OWN CFA retains, resolved automatically by
+    # stats_providers._arm_item_set. That is wrong here and the default will do it anyway. An
+    # ablation compares panels: if each panel carries its own retained set, a difference between
+    # panels is a cue effect confounded with an item-set effect, and the figure stops answering its
+    # question. All three panels must be scored on ONE fixed set -- gemma_full37's retained 23, the
+    # measurement model this model produces under the intact protocol -- passed explicitly by the
+    # figure builder.
+    #
+    # The no_persona arm cannot be purified at all, which is worth knowing before someone tries.
+    # On the 24-item cut, 6 of its 24 items took a single value across all 937 households and its
+    # own CFA fails with "Eigenvalues did not converge": strip the household attributes and the
+    # generated responses carry too little variance to estimate a measurement model. That is a
+    # result for Sec 5.1, not only a technical note.
+    #
+    # COST, measured off gemma_full37's usage record rather than estimated: 6,437 calls and 6.35 h
+    # of wall clock per run. One run each, which is what the figure reports and what its caption
+    # already claims, is ~13 h for both. Ten runs each would be ~5.3 days and buys an across-run
+    # band the Discussion does not report.
+    "gemma_noperp_full37": {
+        "checkpoint": "outputs/full37_ablations/gemma_noperp/llm_checkpoint_gemma_noperp_full37_itemwise_nothink_fullscale.jsonl",
+        "runavg_csv": "outputs/full37_ablations/gemma_noperp/llm_sem_data_gemma_noperp_full37_itemwise_nothink_fullscale.csv",
+        "singlerun_csv": "outputs/full37_ablations/gemma_noperp/single_run/llm_sem_data_gemma_noperp_full37.csv",
+        "singlerun_tag": "gemmanoperpf37",
+        "usage_json": "outputs/full37_ablations/gemma_noperp/usage_gemma_noperp_full37_itemwise_nothink_fullscale.json",
+        "run_meta_dir": "outputs/full37_ablations/gemma_noperp/run_meta",
+        # Identical to gemma_full37 below the persona, so the panel difference is the cue.
+        "full_instrument": True,
+        "prompt_variant": "itemwise_nothink_fullscale",
+        "run_major": True,
+        "num_predict": 256,
+        "item_text": "administered",
+        "ablation": "no_persona",
+        "frozen": False,
+    },
+    "gemma_noflood_full37": {
+        "checkpoint": "outputs/full37_ablations/gemma_noflood/llm_checkpoint_gemma_noflood_full37_itemwise_nothink_fullscale.jsonl",
+        "runavg_csv": "outputs/full37_ablations/gemma_noflood/llm_sem_data_gemma_noflood_full37_itemwise_nothink_fullscale.csv",
+        "singlerun_csv": "outputs/full37_ablations/gemma_noflood/single_run/llm_sem_data_gemma_noflood_full37.csv",
+        "singlerun_tag": "gemmanofloodf37",
+        "usage_json": "outputs/full37_ablations/gemma_noflood/usage_gemma_noflood_full37_itemwise_nothink_fullscale.json",
+        "run_meta_dir": "outputs/full37_ablations/gemma_noflood/run_meta",
+        "full_instrument": True,
+        "prompt_variant": "itemwise_nothink_fullscale",
+        "run_major": True,
+        "num_predict": 256,
+        "item_text": "administered",
+        "ablation": "no_flood",
+        "frozen": False,
+    },
 }
