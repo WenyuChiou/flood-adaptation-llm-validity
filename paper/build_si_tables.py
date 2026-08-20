@@ -573,9 +573,12 @@ def distribution_llm():
         # class of statistic was presented two different ways and its band lived in a separate
         # exhibit a reader had to match up by eye.
         from floodllm.analysis.stats_providers import compute_levels_spread_runs
+        # Median and SD only. The SD ratio was carried here too and rendered nowhere -- the
+        # manuscript compares the two sources on means and standard deviations, not on a ratio
+        # (author direction), so a ratio computed beside them invites a later edit to print a
+        # statistic the paper does not use.
         band = {r.construct: {"median": (r.ai_median_min, r.ai_median_max),
-                              "sd": (r.ai_sd_min, r.ai_sd_max),
-                              "ratio": (r.sd_ratio_min, r.sd_ratio_max), "ratio_v": r.sd_ratio}
+                              "sd": (r.ai_sd_min, r.ai_sd_max)}
                 for r in compute_levels_spread_runs(arm, ai_items=items).itertuples(index=False)}
         ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
         # arms disagree on the outcome column name; presence is not enough (an all-NaN column
