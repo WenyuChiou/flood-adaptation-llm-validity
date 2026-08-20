@@ -567,26 +567,30 @@ def distribution_llm():
         # behind the completeness gate, since its numbers now depend on the retained set.
         items = _arm_items(arm)
         ls = compute_levels_spread(arm, ai_items=items)
-        med = {r.construct: (r.ai_median, r.ai_sd) for r in ls.itertuples(index=False)}
+        # MEAN, not median (author direction 2026-08-20). The manuscript compares the surveyed and
+        # generated responses on means and standard deviations, and Fig. 7 draws a mean line with a
+        # mean +/- 1 SD whisker; a table of medians beside that prose and that figure makes the
+        # reader convert between two centre statistics to check one claim.
+        med = {r.construct: (r.ai_mean, r.ai_sd) for r in ls.itertuples(index=False)}
         # The reported number is the run the whole supplement reports; the ten runs give it a
         # band. The path tables already carry theirs inline and this one did not, so the same
         # class of statistic was presented two different ways and its band lived in a separate
         # exhibit a reader had to match up by eye.
         from floodllm.analysis.stats_providers import compute_levels_spread_runs
-        # Median and SD only. The SD ratio was carried here too and rendered nowhere -- the
+        # Mean and SD only. The SD ratio was carried here too and rendered nowhere -- the
         # manuscript compares the two sources on means and standard deviations, not on a ratio
         # (author direction), so a ratio computed beside them invites a later edit to print a
         # statistic the paper does not use.
-        band = {r.construct: {"median": (r.ai_median_min, r.ai_median_max),
+        band = {r.construct: {"mean": (r.ai_mean_min, r.ai_mean_max),
                               "sd": (r.ai_sd_min, r.ai_sd_max)}
                 for r in compute_levels_spread_runs(arm, ai_items=items).itertuples(index=False)}
         ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
         # arms disagree on the outcome column name; presence is not enough (an all-NaN column
-        # of the preferred name would win and the median would be computed on nothing)
+        # of the preferred name would win and the mean would be computed on nothing)
         fi_col = next(c for c in config.INSURANCE_LLM_COLS
                       if c in ai.columns and ai[c].notna().any())
         fi = pd.to_numeric(ai[fi_col], errors="coerce").dropna()
-        med[FI] = (float(np.median(fi)), float(np.std(fi, ddof=1)))
+        med[FI] = (float(np.mean(fi)), float(np.std(fi, ddof=1)))
         return med, band
     (g, gband), (s, sband) = per_model(GEMMA), per_model(SONNET)
     # The surveyed households are deliberately NOT tabulated here (author decision 2026-08-16):
@@ -616,14 +620,19 @@ def distribution_llm():
     for c in CONS + [FI]:
         gm, gs = g[c]; sm, ss = s[c]
         rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
-                     cell(gm, gband, c, "median"), cell(gs, gband, c, "sd"),
-                     cell(sm, sband, c, "median"), cell(ss, sband, c, "sd")])
+                     cell(gm, gband, c, "mean"), cell(gs, gband, c, "sd"),
+                     cell(sm, sband, c, "mean"), cell(ss, sband, c, "sd")])
+    # How far the reported mean could have moved had a different run been reported. COMPUTED, not
+    # asserted: the sentence this feeds used to say the medians were identical in all ten runs,
+    # which was true of medians and would have been quietly false the moment the statistic changed.
+    widest = max((b[1] - b[0]) for arm_band in (gband, sband)
+                 for b in (v["mean"] for v in arm_band.values()))
     _write("SI_distribution_LLM",
-           ["Variable", "Gemma median", "Gemma SD", "Sonnet median", "Sonnet SD"], rows)
+           ["Variable", "Gemma mean", "Gemma SD", "Sonnet mean", "Sonnet SD"], rows)
     _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
                       "Overall response distributions of the decision factors and flood insurance "
                       "willingness in the LLM-generated households, with the across-run range.",
-                      f"Median and SD of each generated household's construct composite, computed "
+                      f"Mean and SD of each generated household's construct composite, computed "
                       f"on the item set each model's own measurement model retains. The surveyed "
                       f"households are plotted alongside these in Fig. 7, which is where the "
                       f"comparison is made; this table supplies the generated values to a "
@@ -633,14 +642,13 @@ def distribution_llm():
                       f"households on four of five constructs, most sharply on social capital. "
                       f"Each bracket is the smallest and largest value that statistic took across "
                       f"the ten independent runs, so neither the levels nor the spreads depend on "
-                      f"which run is reported. Most medians are identical in all ten -- a "
-                      f"composite of five-point items is coarse -- and threat perception is the "
-                      f"one that moves. Flood insurance willingness carries no bracket because it "
-                      f"is a single elicited item rather than a construct composite and is not "
-                      f"refitted per run. " + _items_note() + SON_NOTE,
+                      f"which run is reported: no mean moves by more than {widest:.2f} of a scale "
+                      f"point across all ten. Flood insurance willingness carries no bracket "
+                      f"because it is a single elicited item rather than a construct composite and "
+                      f"is not refitted per run. " + _items_note() + SON_NOTE,
                       left_cols=["Variable"],
-                      top_groups=[(GEMMA_NAME, ["median [min, max]", "SD [min, max]"]),
-                                  (SONNET_NAME, ["median [min, max]", "SD [min, max]"])])
+                      top_groups=[(GEMMA_NAME, ["mean [min, max]", "SD [min, max]"]),
+                                  (SONNET_NAME, ["mean [min, max]", "SD [min, max]"])])
 
 
 # ---------------- structural paths, pooled and by group ----------------

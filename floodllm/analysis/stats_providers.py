@@ -389,6 +389,7 @@ def compute_levels_spread_runs(arm, min_n=937, ai_items=None):
         df["sd_ratio_min"], df["sd_ratio_max"] = df["sd_ratio"], df["sd_ratio"]
         df["ai_sd_min"], df["ai_sd_max"], df["n_runs"] = df["ai_sd"], df["ai_sd"], 1
         df["ai_median_min"], df["ai_median_max"] = df["ai_median"], df["ai_median"]
+        df["ai_mean_min"], df["ai_mean_max"] = df["ai_mean"], df["ai_mean"]
         return df
     from floodllm.datasets import single_run_frame
 
@@ -442,6 +443,12 @@ def compute_levels_spread_runs(arm, min_n=937, ai_items=None):
             "ai_sd_max": float(max(per[c]["sd"])),
             "ai_median_min": float(min(per[c]["median"])),
             "ai_median_max": float(max(per[c]["median"])),
+            # The MEAN band is what Table S14 reports (author direction 2026-08-20): the
+            # manuscript compares the two sources on means and standard deviations, so the table
+            # beside that prose has to bracket the same statistic the prose quotes. The median
+            # band stays because compute_levels_spread_runs is not S14's private helper.
+            "ai_mean_min": float(min(per[c]["mean"])),
+            "ai_mean_max": float(max(per[c]["mean"])),
         })
     return pd.DataFrame(rows)
 

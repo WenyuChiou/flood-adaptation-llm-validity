@@ -6,8 +6,14 @@ outputs/ -> regenerable contract the paper README assumes.
 
   Fig 7  fig_levels_spread_3way    pooled construct distributions + FI (variance compression)
   Fig 8  fig_structure_2panel      path-coefficient concordance, gemma | sonnet
-  Fig 9  fig_structure_bygroup     MG vs NMG by-group structure concordance (also copied to SI)
-  Fig 10  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
+  Fig 9  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
+  Fig 10 fig_structure_bygroup     MG vs NMG by-group structure concordance (also copied to SI)
+
+These last two were listed the other way round until 2026-08-20, against the manuscript, which
+reaches the by-group DISTRIBUTIONS at Fig. 9 and the by-group PATHS at Fig. 10. Nothing broke --
+no filename carries a number -- but the docstring is what a reader consults to find which function
+draws which exhibit, and it sent them to the wrong one. The numbers live in the manuscript; this
+list only records where they land.
 
 Run:  PYTHONPATH=. python -m floodllm.figures.cross_model_3way
 Writes PNG+PDF to outputs/gemma_vs_sonnet/figures/ and syncs to paper/main/figures/.
