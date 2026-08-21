@@ -20,8 +20,9 @@ reuses the Fig 7 grammar (floodllm.figures.cross_model_3way.hv / _star): same ha
 same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion figure reads
 as the same instrument as the Section 4 results.
 
-The point it makes: the Profile-with-FE row (bottom, the intact main-model protocol, = the gemma
-row of Fig 7) keeps threat perception roughly calibrated and holds the widest AI spread;
+The point it makes: the Profile-with-FE row (bottom, the intact main-model protocol; it is the same
+arm Fig 7 draws once FAMILY is "full37") keeps threat perception roughly calibrated and holds the
+widest AI spread;
 stripping EITHER the household attributes OR the FE cues drives threat perception to the ceiling and
 collapses the between-household spread further -- i.e. the compression is not a missing-cue
 artefact that a richer prompt removes, it is protocol-level. The intact row sits last as the
@@ -47,7 +48,7 @@ from matplotlib.patches import Patch
 from floodllm.datasets import build_survey_dataset
 from floodllm.analysis.stats_providers import CONS, FI, ARMS, compute_levels_spread
 from floodllm.figures import style as F
-from floodllm.figures.cross_model_3way import hv, _star, CH  # shared Fig 7 grammar (keep in sync)
+from floodllm.figures.cross_model_3way import hv, _star, CH, _fi_col  # shared Fig 7 grammar (keep in sync)
 from floodllm.paths import ROOT
 
 warnings.filterwarnings("ignore")
@@ -56,32 +57,75 @@ F.apply_style()
 OUT = ROOT / "outputs" / "ablations" / "figures"
 PAPER = ROOT / "paper" / "main" / "figures"
 
-# all three rows are the same model (gemma4:12b), cues stripped. The model name is kept OFF the
+# All three rows are the same model (gemma4:12b) with cues stripped. The model name is kept OFF the
 # figure (author preference) -- it lives in the docstring + caption instead.
-# top -> bottom: most-stripped first, the intact protocol last as the reference row
+# top -> bottom: most-stripped first, the intact protocol last as the reference row.
 #
-# THE REFERENCE ROW IS NOT FIG 7'S ARM, and stopped being it on 2026-08-20. All three rows here are
-# the 24-item "nothink" family, so the contrast this figure makes -- what changes when a cue is
-# removed -- holds every other thing fixed, which is the whole point of an ablation. Fig 7 moved to
-# gemma_full37, which asks all 37 items as fielded; re-eliciting the two stripped arms on that
-# instrument would cost ~5 days of GPU time and would not sharpen the within-family contrast at all.
-# So the two figures deliberately report different arms, and the caption has to say so rather than
-# let a reader carry a distribution across from Fig 7 and find it moved.
-ARMS_ORDER = ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"]
-ARM_COL = {
-    "gemma_noperp_nothink":  ("#a1d99b", "#2b8a3e"),   # Shared context      (green)
-    "gemma_noflood_nothink": ("#fdae6b", "#b8560f"),   # Profile without FE  (amber)
-    "nothink":               ("#9ecae1", "#1f6fb4"),   # Profile with FE     (this family's reference)
+# WHICH FAMILY. "24item" is the arms elicited in June/July on the 24 items the HUMAN CFA left
+# standing. That is the instrument the paper's own Methods now rejects -- handing the model the
+# human's surviving items is the circularity the per-source design removes -- so the Discussion
+# would rest on a design Sec 4 argues against. "full37" is the re-cut: the same three prompts asked
+# over all 37 fielded items, so the reference row IS the arm Fig 7 draws and a reader can carry a
+# distribution across.
+#
+# FLIP THIS the day the two re-cut arms are elicited (author decision 2026-08-20; ~13 h, one run
+# each). It is a constant rather than an existence check on purpose: a figure that quietly draws
+# whichever data happens to be on disk is how the manuscript ended up shipping two "gemma" figures
+# built from different arms.
+FAMILY = "24item"
+
+FAMILIES = {
+    "24item": ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"],
+    "full37": ["gemma_noperp_full37", "gemma_noflood_full37", "gemma_full37"],
 }
-ARM_LABEL = {   # Labels name what the prompt still CARRIES, not what was removed. Stripping every
-                # household attribute leaves only the basin-resident context that EVERY household
-                # shares -> "Shared context". The other two keep the household profile and differ
-                # only in the flood-experience (FE) block. (The internal arm key "no_persona" is a
-                # legacy id -- the persona role is retained in all three rows.)
-    "gemma_noperp_nothink":  "Shared context",
-    "gemma_noflood_nothink": "Profile without FE",
-    "nothink":               "Profile with FE",
-}
+ARMS_ORDER = FAMILIES[FAMILY]
+
+# Keyed by ROW, not by arm name, so switching family does not need two parallel dicts to agree.
+# Labels name what the prompt still CARRIES, not what was removed. Stripping every household
+# attribute leaves only the basin-resident context that EVERY household shares -> "Shared context";
+# the persona ROLE is retained, so the internal arm key "no_persona" is a legacy id. The other two
+# keep the household profile and differ only in the flood cues.
+ROW_COL = [("#a1d99b", "#2b8a3e"),    # Shared context      (green)
+           ("#fdae6b", "#b8560f"),    # Profile without FE  (amber)
+           ("#9ecae1", "#1f6fb4")]    # Profile with FE     (blue = the intact protocol)
+ROW_LABEL = ["Shared context", "Profile without FE", "Profile with FE"]
+
+
+def _fixed_items():
+    """The ONE item set all three rows are scored on (author decision 2026-08-20: option A).
+
+    An ablation compares PANELS. Purifying each row on its own responses -- which is what
+    stats_providers._arm_item_set does by default for a full-instrument arm, and therefore what
+    this figure would silently get if it passed nothing -- gives each panel a different item set,
+    so a difference between panels is a cue effect confounded with an item-set effect. Fixing the
+    set leaves the cue as the only thing that varies.
+
+    The set is the intact arm's: the measurement model this model produces under the full protocol.
+    Not the human's retained set -- that is the circularity the per-source design exists to remove,
+    and it is only what the 24-item family is scored on because those arms were never asked
+    anything else.
+
+    Whether each row could sustain its OWN measurement model is a separate question and a reportable
+    result; see report_own_cfa()."""
+    if FAMILY == "24item":
+        return None                                # the published human set these arms were asked
+    from floodllm.analysis.retention import retained_items
+
+    return retained_items("gemma_full37")
+
+
+def _require_elicited():
+    """Refuse to draw before the arms exist, naming what is missing.
+
+    Without this the figure would fail deep inside pandas on a missing CSV, or -- worse, if a
+    partial checkpoint were present -- draw a panel from a fraction of the sample and look fine."""
+    missing = [a for a in ARMS_ORDER if not (ROOT / ARMS[a]["checkpoint"]).exists()]
+    if missing:
+        raise FileNotFoundError(
+            f"FAMILY={FAMILY!r} needs arms that have not been elicited: {', '.join(missing)}.\n"
+            f"    Run them (sequentially, never concurrently), then rebuild:\n"
+            + "\n".join(f"      python -m floodllm elicit --arm {a} --model gemma4:12b "
+                        f"--runs 1 --resume" for a in missing))
 
 # per-figure type sizes (this is a tall 3-row figure; own tier, not shared -- see cross_model_3way)
 FS = dict(tick=14, label=15, title=16, legend=13, annot=12)
@@ -89,18 +133,23 @@ FI_GAP = 0.18
 
 
 def fig_ablation_levels():
+    _require_elicited()
+    items = _fixed_items()
     hum = build_survey_dataset(grouping="mgnmg")
     h_INS = np.asarray(hum["INS"], float)
     panels = list(CONS) + [FI]
 
     fig, axes = plt.subplots(3, 1, figsize=(11, 12.2), sharex=True, sharey=True)
     for k, (ax, arm) in enumerate(zip(axes, ARMS_ORDER)):
-        face, edge = ARM_COL[arm]
-        g = compute_levels_spread(arm)
+        face, edge = ROW_COL[k]
+        g = compute_levels_spread(arm, ai_items=items)
         gd = {r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float))
               for r in g.itertuples()}
         ai_csv = pd.read_csv(ARMS[arm]["singlerun_csv"])
-        ai_INS = np.asarray(ai_csv["action_insurance"], float)
+        # Whichever name this arm gave the outcome: the 24-item arms wrote action_insurance, the
+        # survey-faithful ones ask the questionnaire's own item and write action_fi. Hardcoding
+        # either name makes the other family KeyError.
+        ai_INS = _fi_col(ai_csv)
 
         xpos = []
         for i, c in enumerate(panels):
@@ -116,7 +165,7 @@ def fig_ablation_levels():
         ax.set_ylim(0.8, 5.5)
         ax.set_ylabel("Score per household (1–5)", fontsize=FS["label"])
         ax.tick_params(axis="y", labelsize=FS["tick"])
-        ax.set_title(f"({chr(97 + k)}) {ARM_LABEL[arm]}", fontsize=FS["title"],
+        ax.set_title(f"({chr(97 + k)}) {ROW_LABEL[k]}", fontsize=FS["title"],
                      fontweight="bold", loc="left")   # black (not scenario colour) per author preference
         ax.spines[["top", "right"]].set_visible(False)
 
@@ -124,7 +173,8 @@ def fig_ablation_levels():
     axes[-1].set_xticklabels(list(CONS) + ["FI"], fontsize=FS["tick"])
 
     LEG = [Patch(fc=CH[0], ec=CH[1], label="Human (reference)")]
-    LEG += [Patch(fc=ARM_COL[a][0], ec=ARM_COL[a][1], ls="--", label=ARM_LABEL[a]) for a in ARMS_ORDER]
+    LEG += [Patch(fc=ROW_COL[k][0], ec=ROW_COL[k][1], ls="--", label=ROW_LABEL[k])
+            for k in range(len(ARMS_ORDER))]
     fig.legend(handles=LEG, loc="upper center", ncol=4, frameon=False,
                fontsize=FS["legend"], bbox_to_anchor=(0.5, 1.02))
     fig.tight_layout(rect=[0, 0, 1, 0.97])
@@ -133,7 +183,43 @@ def fig_ablation_levels():
     fig.savefig(OUT / "fig_ablation_levels.png", dpi=200, bbox_inches="tight")
     shutil.copy(OUT / "fig_ablation_levels.png", PAPER / "fig_ablation_levels.png")
     plt.close(fig)
-    print(f"WROTE {PAPER / 'fig_ablation_levels.png'} (Fig 11, Discussion 5.1)")
+    print(f"WROTE {PAPER / 'fig_ablation_levels.png'} (Fig 11, Discussion 5.1); "
+          f"family={FAMILY}, arms={', '.join(ARMS_ORDER)}, "
+          f"scored on {'the published human set' if items is None else str(sum(len(v) for v in items.values())) + ' items retained by gemma_full37'}")
+
+
+def report_own_cfa(min_loading=None):
+    """Can each row sustain its OWN measurement model? Prints one line per row.
+
+    The figure deliberately scores all three rows on one fixed item set (see _fixed_items), which
+    answers "what does removing the cue do to the answers" and says nothing about whether the
+    answers still support a factor structure. That second question has its own answer, and on the
+    24-item family it is a striking one: the Shared-context arm fails outright -- 6 of its 24 items
+    took a single value across all 937 households, and its CFA dies on "Eigenvalues did not
+    converge". Strip the household attributes and the generated responses carry too little variance
+    to estimate a measurement model at all.
+
+    Reported rather than drawn: a row that cannot be purified has no item set to plot, so this
+    belongs in the Sec 5.1 prose, not in the panel."""
+    from floodllm.analysis.purify import purify, LOADING_MIN
+    from floodllm import config
+
+    _require_elicited()
+    asked = (config.CONSTRUCT_ITEMS if FAMILY == "24item" else config.CONSTRUCT_ITEMS_FULL)
+    n_asked = sum(len(v) for v in asked.values())
+    print(f"own-CFA check, family={FAMILY}, {n_asked} items asked, "
+          f"loading floor {min_loading or LOADING_MIN}")
+    for k, arm in enumerate(ARMS_ORDER):
+        df = pd.read_csv(ARMS[arm]["singlerun_csv"])
+        flat = [i for v in asked.values() for i in v]
+        const = sum(1 for i in flat if i in df.columns and df[i].nunique(dropna=True) <= 1)
+        try:
+            r = purify(df, asked, **({"loading_min": min_loading} if min_loading else {}))
+            kept = sum(len(v) for v in r.retained.values())
+            verdict = f"converges, keeps {kept}/{n_asked}"
+        except Exception as e:
+            verdict = f"DOES NOT CONVERGE ({type(e).__name__})"
+        print(f"  {ROW_LABEL[k]:22} {verdict};  {const}/{n_asked} items took a single value")
 
 
 def main():
