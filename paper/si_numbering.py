@@ -102,6 +102,14 @@ ORDER = [
     ("cfa_stability",
      "Stability of the LLM-generated measurement model across the ten runs"),
     ("verdict_stability", "Agreement of the pathway comparisons across the ten runs"),
+    # Two summaries of the measurement comparison, placed after the cited range like everything
+    # else new in this revision. They answer the two questions the measurement tables above
+    # raise but do not close: do the two sources agree on the QUALITY VERDICT, and does the
+    # retained-set disagreement depend on where the retention bar is put.
+    ("quality_verdicts",
+     "Measurement-quality verdicts, surveyed households vs LLM-generated"),
+    ("threshold_sensitivity",
+     "Retained-set agreement across loading thresholds from 0.30 to 0.60"),
 ]
 
 # NOT in either list: the persona / measurement / insurance prompts. They move to the MAIN TEXT
@@ -152,6 +160,8 @@ SI_CROSSWALK = [
     ("structure_bygroup",          "S14",      "S9"),
     ("cfa_stability",              "",         ""),
     ("verdict_stability",          "",         "SW"),
+    ("quality_verdicts",           "",         ""),
+    ("threshold_sensitivity",      "",         ""),
 ]
 
 TEXT_CROSSWALK = [
