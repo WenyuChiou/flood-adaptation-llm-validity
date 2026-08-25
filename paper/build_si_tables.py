@@ -251,11 +251,18 @@ def measurement_llm_items():
     for c in CONS:
         keep = [i for i in items[c] if i in cols]
         a, cr, ave = met[c]
-        for k, it in enumerate(keep):
-            rows.append([FULL[c].title() if k == 0 else "", it, f"{loading(it, c):.2f}",
+        for it in keep:
+            # Row construction copied from measurement_human deliberately, because this table is
+            # read against that one. It used to write the construct and its reliability only on a
+            # block's first row and leave the rest blank, which is the layout that table's own
+            # comment argues against -- a split across pages opens the continued half with blank
+            # construct and alpha columns -- and it labelled the construct "Social Capital" where
+            # every other exhibit and the manuscript write "Social capital (SC)". Two tables meant
+            # to be compared row for row disagreed on both.
+            rows.append([f"{FULL[c][0].upper() + FULL[c][1:].lower()} ({c})", it,
+                         f"{loading(it, c):.2f}",
                          f"{sub[it].mean():.2f}", f"{sub[it].std(ddof=1):.2f}",
-                         f"{a:.3f}" if k == 0 else "", f"{cr:.3f}" if k == 0 else "",
-                         f"{ave:.3f}" if k == 0 else ""])
+                         f"{a:.3f}", f"{cr:.3f}", f"{ave:.3f}"])
     _write("SI_measurement_LLM_items",
            ["Construct", "Survey item", "Loading", "Mean", "SD", "alpha", "CR", "AVE"], rows)
 
