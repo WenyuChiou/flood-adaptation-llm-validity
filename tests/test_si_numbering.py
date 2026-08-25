@@ -74,8 +74,13 @@ def test_no_two_tables_claim_the_same_submitted_number():
 #
 # Eleven of these are unchanged from the submitted supplement. Three moved on 2026-08-16, when the
 # two new LLM measurement tables were placed with the other measurement exhibits because item
-# retention is a dimension of the comparison rather than an appendix to it; the manuscript's three
-# citations were updated in the same change.
+# retention is a dimension of the comparison rather than an appendix to it.
+#
+# This comment used to end "...and the manuscript's three citations were updated in the same
+# change". That was not true, and stayed untrue for nine days: the document still said S12/S13/S14,
+# so FIVE references (three in Sec 4, one in 5.3, one in the Conclusion) each pointed at a real
+# table that was the wrong table. The map was right, the code was right, and nothing read the
+# paper. The tests at the bottom of this file now do.
 MANUSCRIPT_CITES = {
     "item_coding_scheme": "S1", "sample_characteristics": "S2", "poverty_thresholds": "S3",
     "marginalization_indicators": "S4", "config": "S5", "measurement_human": "S6",
@@ -185,3 +190,116 @@ def test_the_builders_do_not_hardcode_their_own_numbers():
     assert not offenders, (
         "builders carrying a hardcoded SI number instead of asking si_numbering:\n  "
         + "\n  ".join(offenders))
+
+
+# ---------------------------------------------------------------------------------------------
+# Everything above compares the code against MANUSCRIPT_CITES. Nothing compared MANUSCRIPT_CITES
+# against the MANUSCRIPT, and on 2026-08-25 that gap had already cost five wrong references: the
+# document still said Table S12/S13/S14 after those keys moved to S14/S15/S16, so three citations
+# in Sec 4, one in Sec 5.3 and one in the Conclusion each pointed at a real table that was the
+# wrong table. The map even carried a comment claiming the document had been updated with it.
+#
+# A number in a Word file is not reachable from si_numbering, so the only way to hold the two
+# together is to read the file.
+MANUSCRIPT = "paper/main/text/Anonymized_Main_Manuscript_v2.docx"
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _accepted_paragraphs():
+    """The manuscript as it reads with its tracked changes ACCEPTED.
+
+    Accepted, not raw: a correction that is still pending review is the current text of the paper
+    for this purpose, and diffing against raw markup would compare against a mixture of superseded
+    and current wording."""
+    docx = pytest.importorskip("docx")
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / MANUSCRIPT
+    if not path.exists():
+        pytest.skip(f"{MANUSCRIPT} not present")
+    out = []
+    for para in docx.Document(str(path)).paragraphs:
+        text = []
+        for t in para._p.iter():
+            if t.tag != W + "t":
+                continue
+            anc, dead = t.getparent(), False
+            while anc is not None:
+                if anc.tag == W + "del":
+                    dead = True
+                    break
+                anc = anc.getparent()
+            if not dead:
+                text.append(t.text or "")
+        out.append("".join(text))
+    return out
+
+
+def _cited_in_order():
+    """Every (series, number) the manuscript cites, in the order it reaches them."""
+    found = []
+    for text in _accepted_paragraphs():
+        for series, num in re.findall(r"\b(Table|Text)\s+S(\d+)\b", text):
+            found.append((series, int(num)))
+    return found
+
+
+def test_every_number_the_manuscript_cites_exists_in_the_supplement():
+    """A citation past the end of a series points at nothing at all."""
+    n_table = len(SN.ORDER)
+    n_text = len(SN.TEXT_ORDER)
+    for series, num in _cited_in_order():
+        limit = n_table if series == "Table" else n_text
+        assert 1 <= num <= limit, (
+            f"the manuscript cites {series} S{num}, but the supplement's {series} series runs "
+            f"S1-S{limit}")
+
+
+def test_every_number_the_manuscript_cites_belongs_to_a_table_the_map_records():
+    """The catching direction, and the one an obvious test gets wrong.
+
+    Checking that each MAPPED number still appears in the document does not work: before the
+    2026-08-25 repair the document cited S12, S13 and S14, and S14 is mapped, so a
+    presence-of-mapped-numbers check passed while three references pointed at the wrong tables.
+
+    The signal is the other way round. Resolve every number the document actually cites back to a
+    KEY, and require that key to be one the map lists. Stale S12/S13 resolve to
+    measurement_LLM_items and retention -- tables the manuscript has never claimed to cite -- so
+    the disagreement surfaces. A genuinely new citation trips this too, which is correct: adding
+    one is exactly when the map needs updating."""
+    by_number = {SN.number(k): k for k, _ in SN.ORDER}
+    unmapped = {}
+    for series, num in _cited_in_order():
+        if series != "Table":
+            continue
+        key = by_number.get(f"S{num}")
+        if key is None or key in MANUSCRIPT_CITES:
+            continue
+        unmapped[f"Table S{num}"] = key
+    assert not unmapped, (
+        f"the manuscript cites tables the crosswalk does not record: {unmapped}. Either the "
+        f"numbering moved without the document (fix the citations), or a new citation was added "
+        f"(add it to MANUSCRIPT_CITES).")
+
+
+def test_the_mapped_numbers_that_do_appear_still_resolve_to_their_key():
+    cited = {f"Table S{n}" for s, n in _cited_in_order() if s == "Table"}
+    for key, num in MANUSCRIPT_CITES.items():
+        if f"Table {num}" in cited:
+            assert SN.number(key) == num, (
+                f"the manuscript cites Table {num} for {key}, which now carries "
+                f"{SN.number(key)}")
+
+
+def test_the_manuscript_reaches_the_tables_in_ascending_order():
+    """A supplement is read front to back. A citation that sends the reader backwards means the
+    exhibit sits in the wrong place, which is a layout bug rather than a wrong reference -- so it
+    is asserted separately and reported with the sequence that broke it."""
+    seq = [n for series, n in _cited_in_order() if series == "Table"]
+    first = []
+    for n in seq:
+        if n not in first:
+            first.append(n)
+    assert first == sorted(first), (
+        f"tables are first reached out of order: {first}. Either move the exhibit or move the "
+        f"citation; the supplement's reading order and the manuscript's must agree.")
