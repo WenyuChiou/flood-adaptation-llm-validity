@@ -40,6 +40,7 @@ OWNER = {
     "reliability_runs": "paper.build_run_measurement_fit",
     "modelfit_runs": "paper.build_run_measurement_fit",
     "run_range": "paper.build_runrange_table",
+    "cfa_stability": "paper.build_cfa_stability_table",
     "verdict_stability": "paper.build_verdict_stability_table",
 }
 DEFAULT_OWNER = "paper.build_si_tables"

@@ -98,6 +98,9 @@ ORDER = [
     # 2026-08-16 insertion of the two LLM measurement tables at S12/S13 moved distribution_LLM,
     # structure and structure_bygroup from S12/S13/S14 to S14/S15/S16, and the manuscript's three
     # citations were updated in the same change. Do the same, or do not move them.
+    # Measurement first, then structure -- the same order the supplement uses everywhere above.
+    ("cfa_stability",
+     "Stability of the LLM-generated measurement model across the ten runs"),
     ("verdict_stability", "Agreement of the pathway comparisons across the ten runs"),
 ]
 
@@ -147,6 +150,7 @@ SI_CROSSWALK = [
     ("distribution_LLM",           "S12",      "S7"),
     ("structure",                  "S13",      "S8"),
     ("structure_bygroup",          "S14",      "S9"),
+    ("cfa_stability",              "",         ""),
     ("verdict_stability",          "",         "SW"),
 ]
 

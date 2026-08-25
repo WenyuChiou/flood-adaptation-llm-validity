@@ -115,8 +115,12 @@ def test_the_across_run_tables_stay_after_everything_cited():
     # One table, not four. The other three reported a statistic that already has its own exhibit
     # and were folded into it on 2026-08-16; verdict stability survives because it counts
     # categorical agreements rather than bounding a coefficient.
-    assert int(SN.number("verdict_stability")[1:]) > last_cited, (
-        f"verdict_stability sits at {SN.number('verdict_stability')}, inside the cited range")
+    for key in ("cfa_stability", "verdict_stability"):
+        assert int(SN.number(key)[1:]) > last_cited, (
+            f"{key} sits at {SN.number(key)}, inside the cited range")
+    # Measurement stability before pathway stability, matching the order the supplement uses
+    # everywhere above it: how the constructs are measured, then what they imply.
+    assert int(SN.number("cfa_stability")[1:]) < int(SN.number("verdict_stability")[1:])
     for gone in ("reliability_runs", "modelfit_runs", "run_range"):
         with pytest.raises(KeyError):
             SN.number(gone)
