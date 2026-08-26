@@ -379,7 +379,7 @@ def _complete_runs(checkpoint, min_n):
     return sorted(r for r, n in counts.items() if r is not None and n >= min_n)
 
 
-def compute_levels_spread_runs(arm, min_n=937, ai_items=None):
+def compute_levels_spread_runs(arm, min_n=config.ANALYSIS_N, ai_items=None):
     """Median-of-runs version of compute_levels_spread for the §4.2 TABLE (the violin figure
     keeps run 1). For each fully-complete run in the 10-run checkpoint, compute the per-construct
     single-run level and spread; report the MEDIAN across runs as the point estimate and the
@@ -578,7 +578,7 @@ def compute_structure(arm, model="figure3", n_boot=0, ai_items=None):
     return pd.DataFrame(rows)
 
 
-def compute_structure_runs(arm, model="figure3", min_n=937, ai_items=None):
+def compute_structure_runs(arm, model="figure3", min_n=config.ANALYSIS_N, ai_items=None):
     """Median-of-runs structural betas (A1/B1) for the paper Table 3 and the §4.3 figures.
 
     The human baseline is fit once (fixed). The AI side is the MEDIAN across the N complete
@@ -757,7 +757,7 @@ def compute_equity(arm, model="figure3", ai_items=None, human_items=None):
     return pd.DataFrame(rows)
 
 
-def compute_equity_runs(arm, model="figure3", min_n=937, ai_items=None):
+def compute_equity_runs(arm, model="figure3", min_n=config.ANALYSIS_N, ai_items=None):
     """Median-of-runs within-group equity (A1/B1) for Table 4 + the §4.4 scatter/dumbbell.
 
     Per group x construct (spread) and group x path (structure), the AI side is the MEDIAN across

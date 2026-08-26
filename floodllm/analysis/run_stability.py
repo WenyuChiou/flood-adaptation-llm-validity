@@ -7,7 +7,7 @@ module closes that gap.
 
 For every complete run the module refits the measurement model and the structural model on that
 run alone, then reports the MEDIAN across runs with the [min, max] range. Runs are never pooled
-before fitting: each run is a complete, independently estimated set of 937 households, so the
+before fitting: each run is a complete, independently estimated set of households, so the
 median summarises N complete estimates rather than one estimate of merged data.
 
     from floodllm.analysis.run_stability import compute_measurement_fit_runs
@@ -28,6 +28,7 @@ import pandas as pd
 # whole session and every later test dies on "ValueError: I/O operation on closed file".
 # purify.py, sem.py, stats_providers.py and reliability.py already defer it for this reason.
 
+from floodllm import config
 from floodllm import reliability as R
 from floodllm.datasets import extract_single_run, load_llm_dataset
 from floodllm.paths import ARMS, ROOT
@@ -69,7 +70,7 @@ def _agg(vals):
     return float(np.median(v)), float(np.min(v)), float(np.max(v)), len(v)
 
 
-def compute_measurement_fit_runs(arm, model="fe", min_n=937, items_by_con=None):
+def compute_measurement_fit_runs(arm, model="fe", min_n=config.ANALYSIS_N, items_by_con=None):
     """Return (measurement_df, fit_df) aggregated across the arm's complete runs.
 
     measurement_df: one row per construct -- alpha / cr / ave, each with _min/_max.
@@ -149,7 +150,7 @@ def compute_measurement_fit_runs(arm, model="fe", min_n=937, items_by_con=None):
     return pd.DataFrame(mrows), pd.DataFrame(frows)
 
 
-def compute_verdict_stability_runs(arm, model="fe", min_n=937, items_by_con=None):
+def compute_verdict_stability_runs(arm, model="fe", min_n=config.ANALYSIS_N, items_by_con=None):
     """Per-path verdict agreement across the complete runs (the "K of N" table).
 
     Each run is fitted on its own and every path is classified against the FIXED human baseline

@@ -79,7 +79,10 @@ def _human_full_frame(path=None, items_by_con=None):
     future divergence surfaces as a failure rather than as a quietly different human sample."""
     items_by_con = items_by_con or config.CONSTRUCT_ITEMS_FULL
     cols = [c for v in items_by_con.values() for c in v]
+    from floodllm.datasets import _drop_excluded
+
     df = pd.read_csv(path or config.SURVEY_CSV, dtype=str).iloc[1:].reset_index(drop=True)
+    df = _drop_excluded(df)          # same household build_survey_dataset drops
     out = df[cols].apply(pd.to_numeric, errors="coerce")
     return out.dropna().reset_index(drop=True)
 
@@ -133,7 +136,7 @@ def _cache_key(arm, min_n, items_by_con):
     return (arm, min_n, items, stamp)
 
 
-def generated_purification(arm, min_n=937, items_by_con=None, verbose=False):
+def generated_purification(arm, min_n=config.ANALYSIS_N, items_by_con=None, verbose=False):
     """Purify each COMPLETE run of an arm independently.
 
     Returns (per_run, runs): per_run is {run_id: PurifyResult}. A run is used only when it holds
@@ -197,7 +200,7 @@ def _loading(result, con, item):
     return float("nan")
 
 
-def retention_table(arm, min_n=937, items_by_con=None, survey_df=None):
+def retention_table(arm, min_n=config.ANALYSIS_N, items_by_con=None, survey_df=None):
     """The headline exhibit: per item, what the human model keeps and how often the model keeps it.
 
     Returns (table, per_run). One row per item:
@@ -250,7 +253,7 @@ def retention_table(arm, min_n=937, items_by_con=None, survey_df=None):
     return table, per_run
 
 
-def retained_items(arm, run_id=None, min_n=937):
+def retained_items(arm, run_id=None, min_n=config.ANALYSIS_N):
     """The item set an arm's OWN measurement model keeps: {construct: [items]}.
 
     `run_id` returns that run's retained set. The default returns the STRICT-MAJORITY set across all

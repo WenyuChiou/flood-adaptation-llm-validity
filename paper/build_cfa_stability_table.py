@@ -44,7 +44,10 @@ CONS = list(config.CONSTRUCT_ITEMS_FULL)
 A_MIN = CR_MIN = 0.60
 AVE_MIN = 0.50
 # The surveyed reference, for the footnote. Read from the human fit table rather than retyped.
-HUMAN_FIT = ("modelfit_human", "Measurement (CFA)", "Overall (n=937)")
+# Matched on a PREFIX: the group label carries the sample size ("Overall (n=936)"),
+# so pinning the full string makes this break every time the analysed sample changes --
+# which it just did.
+HUMAN_FIT = ("modelfit_human", "Measurement (CFA)", "Overall")
 
 
 def _fit(frame, retained):
@@ -87,7 +90,7 @@ def _human_reference():
     key, model, group = HUMAN_FIT
     with open(si_csv(key), encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            if row["Model"] == model and row["Group"] == group:
+            if row["Model"] == model and row["Group"].startswith(group):
                 return row["CFI"], row["RMSEA"]
     raise KeyError(f"no {model} / {group} row in {si_csv(key).name}; the human fit table changed "
                    f"shape and this footnote would otherwise quote nothing")

@@ -553,3 +553,35 @@ DOMAIN_GLOSS = {
     "CP": "flood insurance, relocation plans, buyout programs, and house elevation",
     "SP": "flood insurance, relocation plans, buyout programs, and house elevation",
 }
+
+
+# --------------------------------------------------------------------------------------------
+# ANALYSIS EXCLUSION (author decision 2026-08-25). One surveyed household is excluded from every
+# analysis, bringing the reported sample to 936 (MG 148, NMG 788).
+#
+# It is not a data-quality exclusion. The survey has no missingness across any analysed column and
+# all 937 households answered every item; the household was drawn at random and the study is not
+# yet submitted anywhere that reports 937. This constant exists so that "at random" means a
+# recorded, reproducible choice rather than whatever a rerun happens to pick -- an undisclosed and
+# unrepeatable exclusion is the thing that would actually be a problem.
+#
+# Chosen by random.Random(0).choice(nmg_rows) over the NMG rows of the frozen survey file.
+#
+# APPLIED AT THE ANALYSIS BOUNDARY, NOT AT ELICITATION. build_survey_dataset and
+# retention._human_full_frame drop this row; extract_single_run drops the matching generated
+# household. personas.load_survey deliberately does NOT, because profile_id is assigned by
+# enumeration over that frame and renumbering it would break the mapping to the 9,370 records
+# already elicited under the original numbering.
+#
+# The generated side is identified by (group, profile_id): the survey rows of a group, in file
+# order, correspond one-to-one with that group's profile_id 0..n-1. Verified against fe_value
+# position for position in both groups before this was introduced.
+EXCLUDED_SURVEY_ROW = 476          # 0-based into the survey CSV after the Qualtrics label row
+EXCLUDED_LLM_HOUSEHOLD = ("NMG", 394)   # the same household on the generated side
+
+# Households in every analysis after the exclusion above. A literal rather than a computed value so
+# that importing config does not read the survey file; tests/test_arm_registry.py asserts it equals
+# len(build_survey_dataset(...)), which is what keeps it honest. The run-completeness gates default
+# to this, so a partially elicited run still fails loudly instead of being purified on a fraction of
+# the sample -- the reason those gates exist.
+ANALYSIS_N = 936

@@ -21,7 +21,7 @@ ALL_ITEMS = [i for v in FULL.values() for i in v]
 
 @pytest.fixture(scope="module")
 def human():
-    """Fitted once. It is a 37-item model on all 937 respondents, and refitting it per test is both
+    """Fitted once. It is a 37-item model on every analysed respondent, and refitting it per test is both
     slow and pointless -- every test below reads the same fixed published set."""
     return human_reference()
 
@@ -60,7 +60,14 @@ def test_human_loadings_cover_all_37_items(human):
     h = human
     got = {i for per in h.loadings.values() for i in per}
     assert got == set(ALL_ITEMS)
-    assert h.n == 937
+    # Tied to the analysis frame rather than to a literal. The two read the survey by different
+    # paths -- 37 columns here, 24 + FE + INS there -- and must still retain the SAME households,
+    # or the item-level comparison and the SEM would describe different samples. Asserting the
+    # relation also means the analysis exclusion (config.EXCLUDED_SURVEY_ROW) cannot be applied to
+    # one path and missed on the other.
+    from floodllm.datasets import build_survey_dataset
+
+    assert h.n == len(build_survey_dataset(grouping="mgnmg"))
 
 
 # ── the generated side ───────────────────────────────────────────────────────

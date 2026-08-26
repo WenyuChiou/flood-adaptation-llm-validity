@@ -191,6 +191,9 @@ def extract_single_run(arm, run_id=1, write=True):
             key = (r["group"], r["profile_id"])
             if key in seen:
                 continue
+            if key == config.EXCLUDED_LLM_HOUSEHOLD:
+                continue        # the analysis exclusion, applied to the same household
+
             ratings = r.get("ratings", {})
             arat = r.get("action_ratings", {})
             row = {
@@ -262,6 +265,26 @@ def extract_single_run(arm, run_id=1, write=True):
     )
     return df
 
+def _drop_excluded(df):
+    """Apply the analysis exclusion to a survey frame indexed 0..936 in file order.
+
+    One row, recorded in config.EXCLUDED_SURVEY_ROW. Every reader of the survey that feeds an
+    ANALYSIS goes through here or applies the same constant; personas.load_survey deliberately does
+    not, because profile_id is enumerated over that frame and renumbering would break the mapping
+    to records already elicited.
+
+    Raises rather than silently doing nothing if the row is out of range: an exclusion that quietly
+    fails to apply gives a 937-household analysis reported as 936."""
+    row = config.EXCLUDED_SURVEY_ROW
+    if row is None:
+        return df
+    if not 0 <= row < len(df):
+        raise IndexError(
+            f"EXCLUDED_SURVEY_ROW={row} is outside the survey's {len(df)} rows; the frozen file "
+            f"changed, and the exclusion would otherwise drop nothing while the paper says 936.")
+    return df.drop(index=row).reset_index(drop=True)
+
+
 def build_survey_dataset(path=config.SURVEY_CSV, grouping="mgnmg"):
     """
     Build the empirical SEM dataset from the raw survey CSV: numeric item
@@ -279,6 +302,7 @@ def build_survey_dataset(path=config.SURVEY_CSV, grouping="mgnmg"):
                  Leaving the dummy constant collapses the POOLED fit.
     """
     df = pd.read_csv(path, dtype=str).iloc[1:].reset_index(drop=True)
+    df = _drop_excluded(df)
     cols = _used_item_columns()
     out = df[cols].apply(pd.to_numeric, errors="coerce")
     # FE: survey Q14 coded 2=Yes(flooded), 1=No -> 1 / 0. VERIFIED against the

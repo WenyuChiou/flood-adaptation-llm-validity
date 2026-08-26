@@ -104,3 +104,37 @@ def test_the_new_ablation_arms_have_not_been_run(arm):
     assert not ckpt.exists(), (
         f"{arm} has a checkpoint at {ckpt}. If it was elicited on purpose, remove this test; if "
         f"not, something launched an arm that was never authorised.")
+
+
+def test_the_analysis_exclusion_removes_the_same_household_from_both_sources():
+    """One household is excluded from the analysis (config.EXCLUDED_SURVEY_ROW). It has to leave
+    BOTH frames, and it has to be the same one.
+
+    Dropping it from the surveyed side alone would compare 936 real households against 937
+    generated ones; dropping a different household from each would compare two samples that are no
+    longer matched, which is worse than not excluding anything -- the whole design rests on the
+    generated households being one-to-one with the surveyed ones.
+
+    The generated side is keyed on (group, profile_id) because the elicitation numbering was
+    deliberately left alone; the surveyed side is keyed on a file row. This test is what holds the
+    two keys to the same household."""
+    from floodllm import config
+    from floodllm.datasets import build_survey_dataset, single_run_frame
+
+    human = build_survey_dataset(grouping="mgnmg")
+    gen = single_run_frame("gemma_full37", run_id=1)
+    assert len(human) == len(gen), "the two sources no longer hold the same number of households"
+    for grp in ("MG", "NMG"):
+        assert int((human.group == grp).sum()) == int((gen.group == grp).sum()), (
+            f"{grp} differs between the surveyed and generated frames")
+
+    excluded_group, excluded_pid = config.EXCLUDED_LLM_HOUSEHOLD
+    assert not ((gen.group == excluded_group) & (gen.profile_id == excluded_pid)).any(), (
+        "the excluded household is still in the generated frame")
+    # Position for position, the two frames must still describe the same households. Flood
+    # experience comes from the survey row on both sides, so a mismatch means the drop shifted one
+    # frame relative to the other.
+    for grp in ("MG", "NMG"):
+        h = human[human.group == grp].reset_index(drop=True)["FE"].tolist()
+        g = gen[gen.group == grp].sort_values("profile_id").reset_index(drop=True)["FE"].tolist()
+        assert h == g, f"{grp}: the two frames are no longer aligned household for household"
