@@ -65,11 +65,11 @@ NOTES = (
     "measurement prompts, each carrying one question group (SC, PA, TP, CP or SP) and following "
     "the format shown in the second row; every question fielded in that group is asked, not only "
     "the ones the surveyed measurement model retained, so that the generated responses can support "
-    "a measurement model of their own. Wording is the instrument as administered. The adaptation "
-    "questions are put to the model one at a time, in the survey's own words and on the survey's "
-    "agreement scale; the flood-insurance question is shown in the third row and the remaining "
-    "three, which are routed by tenure, are in Table 2. The household shown is one profile; every "
-    "household received the same wording with its own attribute values."
+    "a measurement model of their own. Wording is the instrument as administered. The sixth, "
+    "shown in the third row, is the flood-insurance question: it is put to the model on its "
+    "own, in the survey's own words and on the survey's agreement scale, so that the outcome "
+    "variable is worded and scaled identically on both sides. The household shown is one "
+    "profile; every household received the same wording with its own attribute values."
 )
 
 
