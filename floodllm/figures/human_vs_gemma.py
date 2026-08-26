@@ -26,6 +26,12 @@ in the marker fill.
 Everything is gemma_full37: all 37 items as fielded, scored on the 23 its own CFA retains. The
 human side is the published measurement model, not re-derived.
 
+FOR THE TALK ONLY (author, 2026-08-25). The MANUSCRIPT keeps the three-way figures in
+paper/main/figures/, and Sonnet stays in them -- one model is enough to carry a fourteen-slide
+argument, but the paper's comparison is across models and dropping one there would remove a result.
+Nothing here is cited by the manuscript and nothing here is synced into paper/main/figures/. If a
+change is wanted "in the paper", it belongs in cross_model_3way, not in this file.
+
 Run:  PYTHONPATH=. python -m floodllm.figures.human_vs_gemma
 Writes to outputs/human_vs_gemma/figures/.
 """
