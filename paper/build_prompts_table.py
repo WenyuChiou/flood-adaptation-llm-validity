@@ -62,17 +62,14 @@ VARIANT = "itemwise_nothink"
 CAPTION = "Example persona and measurement prompts used for LLM response generation."
 NOTES = (
     "The same persona prompt precedes every question prompt issued to a household. Five are "
-    "measurement prompts, each carrying one question group (SC, PA, TP, CP or SP) and "
-    "following the format shown in the second row; only survey questions retained after the "
-    "human CFA were included. The sixth, shown in the third row, elicits flood insurance "
-    "willingness (FI) and has a different format because it puts the survey's own insurance "
-    "question to the model verbatim, on the same agreement scale the surveyed households "
-    "used, so that the outcome variable is measured identically on both sides. The "
-    "flood-insurance values reported in this study were collected before this item was "
-    "adopted, using a prompt that instead rated five adaptation actions together on a "
-    "willingness scale, and are being re-collected with the item shown here. The household "
-    "shown is one profile; every household received the same wording with its own attribute "
-    "values."
+    "measurement prompts, each carrying one question group (SC, PA, TP, CP or SP) and following "
+    "the format shown in the second row; every question fielded in that group is asked, not only "
+    "the ones the surveyed measurement model retained, so that the generated responses can support "
+    "a measurement model of their own. Wording is the instrument as administered. The adaptation "
+    "questions are put to the model one at a time, in the survey's own words and on the survey's "
+    "agreement scale; the flood-insurance question is shown in the third row and the remaining "
+    "three, which are routed by tenure, are in Table 2. The household shown is one profile; every "
+    "household received the same wording with its own attribute values."
 )
 
 
@@ -82,19 +79,28 @@ def example_prompts():
     Returns (persona, measurement, flood insurance). The persona prefix is stripped from the two
     question prompts because it is already shown, in full, in its own row."""
     from floodllm.personas import load_survey, build_profile
-    from floodllm.prompts import (build_persona_prompt, build_measurement_prompt,
-                                  build_insurance_prompt)
+    from floodllm.prompts import (build_adaptation_prompt, build_measurement_prompt,
+                                  build_persona_prompt)
     from floodllm import config as C
 
     raw = load_survey().reset_index(drop=True)
     row = raw[raw["_group"] == SHOWN_GROUP].iloc[0]
     prof = build_profile(row, SHOWN_GROUP, 1)
     persona = build_persona_prompt(prof)
-    items = [(c, C.ITEM_TEXT[c]) for c in C.CONSTRUCT_ITEMS[SHOWN_CONSTRUCT]]
+    # THE INSTRUMENT THE REPORTED ARM ASKED, not the one an earlier arm asked. Two things were
+    # wrong here and both made this table describe an elicitation that did not happen:
+    #   CONSTRUCT_ITEMS is the human-purified 24. gemma_full37 was asked CONSTRUCT_ITEMS_FULL, all
+    #   37, so the example showed a shorter question block than the model received.
+    #   ITEM_TEXT is the submitted supplement's retyped wording. The arm asked the instrument AS
+    #   FIELDED, which differs on seven items -- Q25_5 and Q25_8 substantively.
+    text = C.administered_item_text()
+    items = [(c, text[c]) for c in C.CONSTRUCT_ITEMS_FULL[SHOWN_CONSTRUCT]]
     meas = build_measurement_prompt(persona, items, variant=VARIANT, construct=SHOWN_CONSTRUCT)
-    # FI is elicited with the survey's own question (questionnaire Q24 -> data column Q27), so the
-    # outcome variable is worded and scaled identically on the human and the generated side.
-    act = build_insurance_prompt(persona)
+    # Flood insurance is asked through the ADAPTATION battery, the same builder and the same survey
+    # item the tenure-routed questions use. build_insurance_prompt exists but its own docstring says
+    # it is "NOT wired into the elicitation path" -- showing it here put a prompt in the manuscript
+    # that no household ever received.
+    act = build_adaptation_prompt(persona, "FI")
     return persona, _strip_persona(persona, meas), _strip_persona(persona, act)
 
 
@@ -103,12 +109,24 @@ def _strip_persona(persona, prompt):
     return prompt[len(persona):].strip().lstrip("-").strip()
 
 
-def _render(rows, out_path):
+def _render(rows, out_path, header=None, widths=None, caption_label=None, caption=None,
+            notes=None, prompt_col=1):
     """PiDS 3-line table: rule on top, under the header, and at the bottom. No vertical rules.
 
     The prompt column carries real line breaks; each source line becomes its own paragraph so the
-    prompt renders exactly as the model received it."""
-    left_align_cols, mono_cols, wrap_cols = (0, 1), (1,), (1,)
+    prompt renders exactly as the model received it.
+
+    Parameterised so the adaptation-prompt table (Table 2) can reuse it rather than copy it. The
+    defaults reproduce Table 1 exactly, so passing nothing is what this module already did.
+    `prompt_col` is the column that gets monospace and line-by-line rendering; everything left of it
+    is left-aligned label text."""
+    header = HEADER if header is None else header
+    widths = WIDTHS if widths is None else widths
+    caption_label = CAPTION_LABEL if caption_label is None else caption_label
+    caption = CAPTION if caption is None else caption
+    notes = NOTES if notes is None else notes
+    left_align_cols = tuple(range(prompt_col + 1))
+    mono_cols = wrap_cols = (prompt_col,)
 
     doc = Document()
     sec = doc.sections[0]
@@ -119,12 +137,12 @@ def _render(rows, out_path):
     doc.styles["Normal"].font.size = Pt(9)
 
     cap = doc.add_paragraph()
-    r = cap.add_run(f"{CAPTION_LABEL}. "); r.bold = True; r.font.size = Pt(9)
-    cap.add_run(CAPTION).font.size = Pt(9)
+    r = cap.add_run(f"{caption_label}. "); r.bold = True; r.font.size = Pt(9)
+    cap.add_run(caption).font.size = Pt(9)
 
-    t = doc.add_table(rows=1 + len(rows), cols=len(HEADER))
+    t = doc.add_table(rows=1 + len(rows), cols=len(header))
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
-    for j, h in enumerate(HEADER):
+    for j, h in enumerate(header):
         t.cell(0, j).text = h
     for i, row in enumerate(rows):
         for j, v in enumerate(row):
@@ -152,12 +170,12 @@ def _render(rows, out_path):
             _edge(cell, "top", ri == 0)
             _edge(cell, "bottom", ri == 0 or ri == last)
     for row in t.rows:
-        for j, w in enumerate(WIDTHS):
+        for j, w in enumerate(widths):
             row.cells[j].width = Inches(w)
 
     # PiDS/Elsevier: table footnotes are labelled "Notes: ..." (below the table, italic).
     fp = doc.add_paragraph()
-    fr = fp.add_run(f"Notes: {NOTES}"); fr.italic = True; fr.font.size = Pt(8)
+    fr = fp.add_run(f"Notes: {notes}"); fr.italic = True; fr.font.size = Pt(8)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(out_path)
