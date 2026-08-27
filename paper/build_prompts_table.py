@@ -59,7 +59,8 @@ SHOWN_CONSTRUCT_NAME = "Threat Perception"
 SHOWN_GROUP = "MG"
 VARIANT = "itemwise_nothink"
 
-CAPTION = "Example persona and measurement prompts used for LLM response generation."
+CAPTION = ("Examples of the persona, measurement and flood insurance prompts used for LLM "
+           "response generation.")
 NOTES = (
     "The same persona prompt precedes every question prompt issued to a household. Five are "
     "measurement prompts, each carrying one question group (SC, PA, TP, CP or SP) and following "
