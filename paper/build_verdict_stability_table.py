@@ -30,6 +30,8 @@ KEY = "verdict_stability"
 # the one labelled "gemma" there. The failure was visible in the supplement: Table S9 puts gemma's
 # social-capital alpha at 0.874 while the bracket here claimed [0.784, 0.834]. A stability range
 # that does not contain the value it is the stability of is worse than no range.
+# LEGACY REPORTING SWITCH: sonnet46_nothink is the earlier 24-item arm.
+# Move this to sonnet_full37 only after the new arm passes the run-completeness gate.
 ARMS_SHOWN = [("gemma_full37", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
 
 def _arm_items(arm):
@@ -122,7 +124,8 @@ def build():
                f"runs. For each of the twelve paths the table reports how the LLM-generated result "
                f"compared with the human survey result, and in how many of the {n_runs} runs that "
                f"same comparison was obtained.")
-    note = ("Each run was fitted separately on its own 937 households and compared with the human "
+    note = ("Each run was fitted separately on the same 936 analysis households after the common "
+            "exclusion and compared with the human "
             "estimate, which is fixed. Comparisons use direction and statistical significance only, "
             "not magnitude: same direction = both significant with the same sign; opposite "
             "direction = both significant with opposite signs; present only in LLM = the human "

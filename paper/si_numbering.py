@@ -77,7 +77,7 @@ ORDER = [
     ("retention", "Per-source item retention: what each measurement model keeps"),
     # -- D. distribution and structural results -------------------------------
     ("distribution_LLM",
-     "Overall response distributions of decision factors and flood insurance willingness"),
+     "Full-population response distributions of decision variables and flood insurance willingness"),
     ("structure",
      "Standardized coefficients for the twelve decision-making paths, human vs LLM-generated"),
     ("structure_bygroup",
@@ -110,6 +110,12 @@ ORDER = [
      "Measurement-quality verdicts, surveyed households vs LLM-generated"),
     ("threshold_sensitivity",
      "Retained-set agreement across loading thresholds from 0.30 to 0.60"),
+    # -- F. group-comparison inference added for the professor-comment revision ---------
+    # Appended after S20 so every existing S1-S20 citation remains stable.
+    ("group_level_contrasts",
+     "MG-NMG contrasts in decision-variable scores and flood insurance willingness"),
+    ("human_mga",
+     "Formal multigroup SEM tests of MG-NMG differences in the human survey pathways"),
 ]
 
 # NOT in either list: the persona / measurement / insurance prompts. They move to the MAIN TEXT
@@ -162,6 +168,8 @@ SI_CROSSWALK = [
     ("verdict_stability",          "",         "SW"),
     ("quality_verdicts",           "",         ""),
     ("threshold_sensitivity",      "",         ""),
+    ("group_level_contrasts",      "",         ""),
+    ("human_mga",                  "",         ""),
 ]
 
 TEXT_CROSSWALK = [

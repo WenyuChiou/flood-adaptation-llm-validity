@@ -1,20 +1,21 @@
-"""Fig 11 (Discussion Sec 5.1): cue-ablation pooled distributions, gemma4:12b.
+"""Fig 12 (Discussion Sec 5.1): profile-information scenario distributions, Gemma 4:12B.
 
-Three prompt scenarios (rows, top -> bottom): Shared context / Profile without FE / Profile with
-FE -- each drawn as a Human (grey anchor, left half) vs that-scenario (colour, right half)
+Three prompt scenarios (rows, top -> bottom): Shared Context / Profile without Flood Info /
+Full Profile. Each row compares the Human reference (grey, left half) with the corresponding
+Gemma scenario (colour, right half).
 
 Labels name what the prompt still CARRIES, not what was removed. "Shared context" strips the
-household's whole background-attribute block (age / income / tenure / ... and the flood-experience
+household's whole background-attribute block (age / income / tenure / ... and the flood-information
 line), so every household receives the identical basin-resident context; the persona ROLE ("You
 are a typical PRB resident") is retained -- it is NOT "no persona". "Profile without FE" keeps the
-household profile and drops only the flood cues. "Profile with FE" is the intact protocol.
-Note the nesting: Shared context removes the FE cues as well (it removes everything).
+household profile and drops only the household-specific flood information. "Full Profile" is the
+intact protocol. Note the nesting: Shared Context removes the flood information as well because it
+removes all household-specific attributes.
 
-CAPTION MUST STATE: "FE" here is a row-local shorthand for the household's BOTH flood cues --
-the flood-zone (SFHA) designation sentence AND the flood-experience clause -- which the no_flood
-ablation strips together (personas.py: _sentence_sfha + fe_clause). It is broader than the
-single-item FE node of the SEM path diagrams (config.FE_COL, Q14). Without that sentence a reader
-who learned "FE" from Fig 3 would wrongly assume the SFHA line survives in "Profile without FE".
+CAPTION MUST STATE: household-specific flood information includes BOTH the flood-zone (SFHA)
+designation sentence and the flood-history clause, which the no_flood ablation strips together
+(personas.py: _sentence_sfha + fe_clause). This information is broader than the single-item FE node
+of the SEM path diagrams (config.FE_COL, Q14).
 half-violin across the five constructs + FI, pooled over all 937 households. Deliberately
 reuses the Fig 7 grammar (floodllm.figures.cross_model_3way.hv / _star): same half-violin,
 same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion figure reads
@@ -44,11 +45,14 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
+from scipy.stats import ttest_ind
 
-from floodllm.datasets import build_survey_dataset
+from floodllm import config
+from floodllm.datasets import build_survey_dataset, load_llm_dataset
 from floodllm.analysis.stats_providers import CONS, FI, ARMS, compute_levels_spread
+from floodllm.analysis.multiplicity import holm_adjust, significance_label
 from floodllm.figures import style as F
-from floodllm.figures.cross_model_3way import hv, _star, CH, _fi_col  # shared Fig 7 grammar (keep in sync)
+from floodllm.figures.cross_model_3way import hv, CH, _fi_col  # shared Fig 7 grammar (keep in sync)
 from floodllm.paths import ROOT
 
 warnings.filterwarnings("ignore")
@@ -68,11 +72,12 @@ PAPER = ROOT / "paper" / "main" / "figures"
 # over all 37 fielded items, so the reference row IS the arm Fig 7 draws and a reader can carry a
 # distribution across.
 #
-# FLIP THIS the day the two re-cut arms are elicited (author decision 2026-08-20; ~13 h, one run
-# each). It is a constant rather than an existence check on purpose: a figure that quietly draws
+# The author authorized the two re-cut arms on 2026-09-12 (~13 h, one run each), so the paper
+# figure now uses the survey-faithful family. It remains a constant rather than an existence check:
+# a figure that quietly draws
 # whichever data happens to be on disk is how the manuscript ended up shipping two "gemma" figures
 # built from different arms.
-FAMILY = "24item"
+FAMILY = "full37"
 
 FAMILIES = {
     "24item": ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"],
@@ -85,10 +90,10 @@ ARMS_ORDER = FAMILIES[FAMILY]
 # attribute leaves only the basin-resident context that EVERY household shares -> "Shared context";
 # the persona ROLE is retained, so the internal arm key "no_persona" is a legacy id. The other two
 # keep the household profile and differ only in the flood cues.
-ROW_COL = [("#a1d99b", "#2b8a3e"),    # Shared context      (green)
-           ("#fdae6b", "#b8560f"),    # Profile without FE  (amber)
-           ("#9ecae1", "#1f6fb4")]    # Profile with FE     (blue = the intact protocol)
-ROW_LABEL = ["Shared context", "Profile without FE", "Profile with FE"]
+ROW_COL = [("#a1d99b", "#2b8a3e"),    # Shared Context             (green)
+           ("#fdae6b", "#b8560f"),    # Profile without Flood Info (amber)
+           ("#9ecae1", "#1f6fb4")]    # Full Profile               (blue = intact protocol)
+ROW_LABEL = ["Shared Context", "Profile without Flood Info", "Full Profile"]
 
 
 def _fixed_items():
@@ -108,7 +113,7 @@ def _fixed_items():
     Whether each row could sustain its OWN measurement model is a separate question and a reportable
     result; see report_own_cfa()."""
     if FAMILY == "24item":
-        return None                                # the published human set these arms were asked
+        return config.CONSTRUCT_ITEMS              # the published human set these arms were asked
     from floodllm.analysis.retention import retained_items
 
     return retained_items("gemma_full37")
@@ -138,28 +143,81 @@ def fig_ablation_levels():
     hum = build_survey_dataset(grouping="mgnmg")
     h_INS = np.asarray(hum["INS"], float)
     panels = list(CONS) + [FI]
+    summary_rows = []
+    fe_rows = []
+
+    prepared = []
+    comparison_p = []
+    fe_p = []
+    for k, arm in enumerate(ARMS_ORDER):
+        g = compute_levels_spread(arm, ai_items=items)
+        gd = {
+            r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float))
+            for r in g.itertuples()
+        }
+        ai_csv = load_llm_dataset(ARMS[arm]["singlerun_csv"])
+        ai_INS = _fi_col(ai_csv)
+        variables = []
+        for c in panels:
+            h, a = (h_INS, ai_INS) if c == FI else gd[c]
+            p_raw = float(ttest_ind(a, h, equal_var=False, nan_policy="omit").pvalue)
+            series = (
+                pd.Series(ai_INS, index=ai_csv.index)
+                if c == FI
+                else ai_csv[items[c]].apply(pd.to_numeric, errors="coerce").mean(axis=1)
+            )
+            fe = pd.to_numeric(ai_csv["FE"], errors="coerce")
+            never = series[fe == 0].dropna().to_numpy(float)
+            flooded = series[fe == 1].dropna().to_numpy(float)
+            p_fe_raw = float(
+                ttest_ind(flooded, never, equal_var=False, nan_policy="omit").pvalue
+            )
+            variables.append((c, h, a, never, flooded, p_raw, p_fe_raw))
+            comparison_p.append(p_raw)
+            fe_p.append(p_fe_raw)
+        prepared.append((k, arm, ai_csv, variables))
+
+    comparison_adjusted = iter(holm_adjust(comparison_p))
+    fe_adjusted = iter(holm_adjust(fe_p))
 
     fig, axes = plt.subplots(3, 1, figsize=(11, 12.2), sharex=True, sharey=True)
-    for k, (ax, arm) in enumerate(zip(axes, ARMS_ORDER)):
+    for ax, (k, arm, ai_csv, variables) in zip(axes, prepared):
         face, edge = ROW_COL[k]
-        g = compute_levels_spread(arm, ai_items=items)
-        gd = {r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float))
-              for r in g.itertuples()}
-        ai_csv = pd.read_csv(ARMS[arm]["singlerun_csv"])
-        # Whichever name this arm gave the outcome: the 24-item arms wrote action_insurance, the
-        # survey-faithful ones ask the questionnaire's own item and write action_fi. Hardcoding
-        # either name makes the other family KeyError.
-        ai_INS = _fi_col(ai_csv)
 
         xpos = []
-        for i, c in enumerate(panels):
+        for i, (c, h, a, never, flooded, p_raw, p_fe_raw) in enumerate(variables):
             x = i + (FI_GAP if c == FI else 0.0); xpos.append(x)
-            h, a = (h_INS, ai_INS) if c == FI else gd[c]
+            output_label = "FI" if c == FI else c
             hv(ax, h, x, "L", CH[0], CH[1], 0.85, 0.17)
             hv(ax, a, x, "R", face, edge, 0.6, 0.18, dashed=True)
-            sig = _star(a, h)   # scenario vs human (Welch's t), pooled
+            p_adjusted = float(next(comparison_adjusted))
+            sig = significance_label(p_adjusted)
             if sig:
                 ax.text(x + 0.20, 5.28, sig, color=edge, fontsize=FS["annot"], ha="center", fontweight="bold")
+            summary_rows.append({
+                "scenario": ROW_LABEL[k], "arm": arm, "variable": output_label,
+                "human_n": int(np.isfinite(h).sum()), "generated_n": int(np.isfinite(a).sum()),
+                "human_mean": float(np.nanmean(h)), "human_sd": float(np.nanstd(h, ddof=1)),
+                "generated_mean": float(np.nanmean(a)), "generated_sd": float(np.nanstd(a, ddof=1)),
+                "generated_minus_human": float(np.nanmean(a) - np.nanmean(h)),
+                "welch_p_raw": p_raw, "p_adjusted": p_adjusted, "significance": sig,
+            })
+
+            # FE stays in the analysis frame even when its prompt cues are removed.  This
+            # descriptive contrast therefore shows whether households with different observed FE
+            # values still receive different generated scores under each cue condition.  It is not
+            # a pathway-equality test and is kept outside the main figure for that reason.
+            p_fe_adjusted = float(next(fe_adjusted))
+            fe_rows.append({
+                "scenario": ROW_LABEL[k], "arm": arm, "variable": output_label,
+                "never_flooded_n": len(never), "flooded_n": len(flooded),
+                "never_flooded_mean": float(np.mean(never)),
+                "flooded_mean": float(np.mean(flooded)),
+                "flooded_minus_never": float(np.mean(flooded) - np.mean(never)),
+                "welch_p_raw": p_fe_raw,
+                "p_adjusted": p_fe_adjusted,
+                "significance": significance_label(p_fe_adjusted),
+            })
 
         ax.axvline((xpos[-2] + xpos[-1]) / 2, color="#bbb", ls=":", lw=1)
         ax.set_ylim(0.8, 5.5)
@@ -180,12 +238,15 @@ def fig_ablation_levels():
     fig.tight_layout(rect=[0, 0, 1, 0.97])
 
     OUT.mkdir(parents=True, exist_ok=True); PAPER.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(summary_rows).to_csv(OUT / "fig_ablation_levels_data.csv", index=False)
+    pd.DataFrame(fe_rows).to_csv(OUT / "fig_ablation_fe_contrasts.csv", index=False)
     fig.savefig(OUT / "fig_ablation_levels.png", dpi=200, bbox_inches="tight")
     shutil.copy(OUT / "fig_ablation_levels.png", PAPER / "fig_ablation_levels.png")
     plt.close(fig)
-    print(f"WROTE {PAPER / 'fig_ablation_levels.png'} (Fig 11, Discussion 5.1); "
+    print(f"WROTE {PAPER / 'fig_ablation_levels.png'} plus numeric companion CSVs "
+          f"(Fig 11, Discussion 5.1); "
           f"family={FAMILY}, arms={', '.join(ARMS_ORDER)}, "
-          f"scored on {'the published human set' if items is None else str(sum(len(v) for v in items.values())) + ' items retained by gemma_full37'}")
+          f"scored on {'the published human set' if FAMILY == '24item' else str(sum(len(v) for v in items.values())) + ' items retained by gemma_full37'}")
 
 
 def report_own_cfa(min_loading=None):
@@ -209,17 +270,30 @@ def report_own_cfa(min_loading=None):
     n_asked = sum(len(v) for v in asked.values())
     print(f"own-CFA check, family={FAMILY}, {n_asked} items asked, "
           f"loading floor {min_loading or LOADING_MIN}")
+    rows = []
     for k, arm in enumerate(ARMS_ORDER):
-        df = pd.read_csv(ARMS[arm]["singlerun_csv"])
+        df = load_llm_dataset(ARMS[arm]["singlerun_csv"])
         flat = [i for v in asked.values() for i in v]
         const = sum(1 for i in flat if i in df.columns and df[i].nunique(dropna=True) <= 1)
         try:
             r = purify(df, asked, **({"loading_min": min_loading} if min_loading else {}))
             kept = sum(len(v) for v in r.retained.values())
             verdict = f"converges, keeps {kept}/{n_asked}"
+            converged, error = True, ""
         except Exception as e:
             verdict = f"DOES NOT CONVERGE ({type(e).__name__})"
+            converged, kept, error = False, None, f"{type(e).__name__}: {e}"
         print(f"  {ROW_LABEL[k]:22} {verdict};  {const}/{n_asked} items took a single value")
+        rows.append({
+            "scenario": ROW_LABEL[k], "arm": arm, "items_asked": n_asked,
+            "converged": converged, "items_retained": kept,
+            "constant_items": const, "loading_threshold": min_loading or LOADING_MIN,
+            "error": error,
+        })
+    out = pd.DataFrame(rows)
+    OUT.mkdir(parents=True, exist_ok=True)
+    out.to_csv(OUT / "fig_ablation_own_cfa.csv", index=False)
+    return out
 
 
 def main():

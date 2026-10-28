@@ -64,16 +64,20 @@ ARMS = {
         "usage_json": "outputs/mistral-7b/usage_mistral-7b_itemwise_nothink.json",
         "frozen": False,
     },
-    # frontier cross-model (Anthropic API via AnthropicBackend, real $ cost). registry is_si=False ->
-    # figures route to MAIN paper_figs/ (Sonnet = foregrounded frontier-robustness arm, NOT buried in SI
-    # like the 7-8b arms). Main-vs-SI placement still pending the main-model decision (RESTRUCTURE_PLAN_2026-06.md).
-    # Model id passed at the CLI: --model claude-sonnet-4-6. Needs ANTHROPIC_API_KEY.
+    # LEGACY / OLD SONNET ARM — KEEP READ-ONLY FOR THE CURRENT REPORTED RESULTS.
+    # This arm was elicited earlier on the 24 questions retained by the HUMAN
+    # measurement model.  It is not instrument-matched to gemma_full37 and must
+    # never be mistaken for the planned survey-faithful Sonnet experiment below.
+    # New work uses sonnet_full37.  This checkpoint remains registered only so
+    # the existing manuscript figures and tables stay traceable until replaced.
     "sonnet46_nothink": {
         "checkpoint": "outputs/sonnet-4-6/llm_checkpoint_sonnet-4-6_itemwise_nothink.jsonl",
         "runavg_csv": "outputs/sonnet-4-6/llm_sem_data_sonnet-4-6_itemwise_nothink.csv",
         "singlerun_csv": "outputs/sonnet-4-6/single_run/llm_sem_data_sonnet-4-6_itemwise_nothink.csv",
         "singlerun_tag": "sonnet46nt",
         "usage_json": "outputs/sonnet-4-6/usage_sonnet-4-6_itemwise_nothink.json",
+        "legacy": True,
+        "instrument_scope": "human_retained_24",
         "frozen": False,
     },
     # DISCUSSION-ONLY ablations on gemma4:12b (mechanism/robustness, NOT main results).
@@ -161,10 +165,12 @@ ARMS = {
         # reason is reportable; three unmatched axes with no control are not.
         "temperature": 0.7,
         "top_k": 64,
+        "legacy": False,
+        "instrument_scope": "fielded_full37",
         "frozen": False,
     },
-    # The two cue ablations, RE-CUT on the survey-faithful instrument (configured 2026-08-20; NOT
-    # RUN -- both checkpoints are absent and nothing may launch them without the author's go).
+    # The two cue ablations, RE-CUT on the survey-faithful instrument. Configured 2026-08-20 and
+    # explicitly authorized by the author on 2026-09-12 for one complete run each.
     #
     # WHY THEY EXIST. The Discussion figure's three panels are gemma_noperp_nothink /
     # gemma_noflood_nothink / nothink, all elicited on the 24 items the HUMAN CFA left standing.

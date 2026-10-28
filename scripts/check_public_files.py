@@ -23,6 +23,19 @@ EXACT_FILES = {
 }
 SOURCE_DIRS = {"floodllm", "src", "scripts", "tests"}
 SOURCE_SUFFIXES = {".py", ".sh", ".ps1"}
+LOCAL_ONLY_FILES = {
+    "floodllm/figures/assemble_provisional_group_sem.py",
+    "floodllm/figures/package_provisional_figures.py",
+    "floodllm/figures/sync_binary_sem_deck.py",
+    "floodllm/figures/binary_static_significance.py",
+    "floodllm/figures/build_final_sets.py",
+    "paper/apply_professor_comment_replies.py",
+    "paper/audit_v2_2.py",
+    "paper/build_professor_comment_response.py",
+    "paper/build_v2_2_manuscript.py",
+    "paper/update_v2_2_figures.py",
+}
+
 MAX_BYTES = 1024 * 1024
 SECRET_PATTERNS = (
     ("anthropic-key", re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,}")),
@@ -35,6 +48,8 @@ SECRET_PATTERNS = (
 
 
 def allowed_path(name: str) -> bool:
+    if name in LOCAL_ONLY_FILES:
+        return False
     parts = PurePosixPath(name).parts
     if not parts or ".." in parts or name.startswith("/"):
         return False

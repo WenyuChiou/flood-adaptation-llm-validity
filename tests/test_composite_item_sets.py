@@ -23,6 +23,14 @@ PUB = config.CONSTRUCT_ITEMS
 
 
 @pytest.fixture
+def published_inputs():
+    from pathlib import Path
+    from floodllm.paths import ARMS
+    if not Path(config.SURVEY_CSV).exists() or not Path(ARMS["nothink"]["singlerun_csv"]).exists():
+        pytest.skip("private frozen comparison inputs absent")
+
+
+@pytest.fixture
 def frame37():
     rng = np.random.default_rng(0)
     return pd.DataFrame({c: rng.integers(1, 6, 200).astype(float)
@@ -66,7 +74,7 @@ def test_the_default_path_still_tolerates_a_short_frame(comp, frame37):
     assert len(comp(narrower, "TP")) == len(narrower)
 
 
-def test_per_source_sets_reach_compute_levels_spread():
+def test_per_source_sets_reach_compute_levels_spread(published_inputs):
     """End to end on a committed arm: naming the human set for both sides must reproduce the
     default exactly, and naming a different set for the AI side must move the AI numbers only."""
     base = compute_levels_spread("nothink")
@@ -75,7 +83,7 @@ def test_per_source_sets_reach_compute_levels_spread():
         assert np.allclose(base[col].values, same[col].values), f"{col} moved when it should not"
 
 
-def test_the_item_sets_used_are_reported_on_every_row():
+def test_the_item_sets_used_are_reported_on_every_row(published_inputs):
     """A level comparison between composites built from different items is not like-for-like, and
     nothing downstream should have to re-derive which items each side used in order to say so."""
     stats = compute_levels_spread("nothink")
@@ -85,7 +93,7 @@ def test_the_item_sets_used_are_reported_on_every_row():
     assert list(tp["ai_items"]) == list(PUB["TP"])
 
 
-def test_committed_arms_are_numerically_unchanged():
+def test_committed_arms_are_numerically_unchanged(published_inputs):
     """The regression that matters: these feed published figures and tables."""
     stats = compute_levels_spread("nothink")
     assert len(stats) == 5

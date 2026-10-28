@@ -60,6 +60,14 @@ class PublicFilesTests(unittest.TestCase):
         self.assertEqual(result["findings"][0]["reason"],
                          "outside-code-publication-boundary")
 
+    def test_forced_local_revision_tool_is_rejected(self):
+        self.put("paper/apply_professor_comment_replies.py", "REPLY = 'local-only'\n")
+        self.git("add", "--", "paper/apply_professor_comment_replies.py")
+        code, result = self.check()
+        self.assertEqual(code, 1)
+        self.assertEqual(result["findings"][0]["reason"],
+                         "outside-code-publication-boundary")
+
     def test_staged_secret_is_detected_without_printing_value(self):
         token = "ghp_" + "A" * 36
         self.put("scripts/example.py", "TOKEN = " + repr(token) + "\n")
@@ -90,7 +98,9 @@ class PublicFilesTests(unittest.TestCase):
         private = [".env.local", "data/survey/records.csv", "outputs/review/log.json",
                    "paper/main/text/draft.docx", "paper/SM/recovery/copy.py",
                    ".coord/notes.json", "personal_resume.pdf",
-                   "scripts/openai_api_key.txt", "floodllm/anthropic_api_key_backup.txt"]
+                   "scripts/openai_api_key.txt", "floodllm/anthropic_api_key_backup.txt",
+                   "paper/apply_professor_comment_replies.py",
+                   "floodllm/figures/package_provisional_figures.py"]
         for name in private:
             self.assertEqual(
                 subprocess.run([GIT, "-C", str(self.repo), "check-ignore", "--quiet",

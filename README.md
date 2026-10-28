@@ -62,3 +62,33 @@ The original private inputs and their direct reproduction dependencies must be
 preserved locally. Do not rerun a frozen experiment to fill a missing file.
 `tests/test_reproducibility.py` skips its frozen-input checks when those inputs are
 absent. A clean clone therefore does not, by itself, reproduce the study analyses.
+
+## Offline analysis-code tests
+
+With the optional test dependencies installed, run:
+
+```sh
+PYTHONHASHSEED=0 python -m pytest tests -q
+```
+
+On PowerShell, set `$env:PYTHONHASHSEED = "0"` before the Python command.
+Synthetic-household tests cover prompt rendering, paired wording-pilot design,
+analysis-cohort filtering, and multiplicity correction without private survey files
+or model calls. Tests tied to private frozen inputs explicitly skip when those
+inputs are unavailable; those skips are not a scientific reproduction claim.
+
+The CSV analysis loader applies the recorded household exclusion before figures
+and tables use generated responses. Elicitation profile IDs remain unchanged.
+Model-locked arms reject conflicting CLI model overrides, and score-only arms
+disable backend thinking through their prompt protocol.
+
+Advisor-reply/manuscript-replacement utilities and scripts that package fixed local
+presentation assets remain local, even when their filenames end in `.py`. The
+publication checker rejects those known local-only paths if force-added.
+
+The measurement and group-pathway figures also use local aggregate tables under
+`paper/SM/tables/_data/`, including `SI_modelfit_human.csv`,
+`SI_modelfit_LLM.csv`, and `SI_structure_bygroup.csv`. Preserve those inputs locally
+with the source data; they are not bundled into this code-only repository. Table
+builders retain their explicit numbering registry, which must be reconciled with
+the target document before rebuilding a manuscript or supplement.

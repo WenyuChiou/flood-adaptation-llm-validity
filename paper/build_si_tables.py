@@ -53,18 +53,27 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from semopy import Model, calc_stats
 
 from floodllm import config
 from floodllm import reliability as R
 from floodllm.personas import load_survey
-from floodllm.datasets import build_survey_dataset, load_llm_dataset
+from floodllm.datasets import _drop_excluded, build_survey_dataset, load_llm_dataset
 from floodllm.analysis.stats_providers import (
     STRUCTURE_MODELS, _fit_columns, model_spec, ARMS, FI, compute_levels_spread,
     compute_structure_runs,
 )
 from floodllm.paths import ROOT
 from paper.build_table_docx import make_table, _edge
+from paper.comparison_statistics import (
+    distribution_overlap,
+    human_sd_effect,
+    sd_ratio,
+    welch_mean_difference,
+)
+from floodllm.analysis.multiplicity import holm_adjust
 # The SI numbering lives in ONE place. Ask for a label or a filename by KEY, never by number.
 from paper.si_numbering import OUT, TITLE, docx, expected_filenames, label, number
 
@@ -78,6 +87,10 @@ ASKED = config.CONSTRUCT_ITEMS_FULL
 # existing pipeline CSVs backing the structure / structure_bygroup tables
 DATA = ROOT / "outputs" / "cross_model_si"
 OUTD = ROOT / "paper" / "SM" / "tables" / "_data"   # CSV side; the DOCX side is si_numbering.OUT
+# LEGACY REPORTING SWITCH.  The current submitted tables intentionally point
+# to the earlier human-retained 24-item Sonnet arm.  After sonnet_full37 has
+# passed its real-model probe and all ten runs, change this one reporting arm
+# deliberately and rebuild; do not treat the two Sonnet arms as interchangeable.
 GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
 # Display names EXACTLY as the manuscript writes them: it says "Gemma 4:12B" ten times and
 # "Sonnet 4.6" eight, and never the technical identifiers. A reader matching a table to the text
@@ -136,13 +149,17 @@ def _require_complete(arm):
             f"must NOT be committed.")
 
 
-SON_NOTE = f" {SONNET_NAME} is directional only (measurement below the validity thresholds)."
+SON_NOTE = (
+    f" {SONNET_NAME} results are provisional legacy 24-question results pending the configured "
+    "full-37 arm; they are interpreted directionally because measurement fit is below the "
+    "prespecified thresholds."
+)
 
 
 def _star(p):
     if p is None or (isinstance(p, float) and np.isnan(p)):
         return ""
-    return "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else ""
+    return "*" if p < .05 else ""
 
 
 def _cell(b, p):
@@ -198,7 +215,7 @@ def _cfa(df, items=None):
 
 # ---------------- human measurement, fit and HTMT ----------------
 def measurement_human():
-    df = load_survey()
+    df = _drop_excluded(load_survey())
     m, sub, cols, loading = _cfa(df)
     met, _ = R.metrics(df)
     rows = []
@@ -222,7 +239,7 @@ def measurement_human():
     # Split where the submitted supplement splits it -- after the 20th item -- so the two versions
     # align row for row and the difference between them can be shown as revisions.
     _render_split(rows, docx("measurement_human"), label("measurement_human"),
-                      "Measurement model of the surveyed constructs: standardized factor loadings, item mean and SD, and construct reliability (n = 937).",
+                      "Measurement model of the surveyed constructs: standardized factor loadings, item mean and SD, and construct reliability (n = 936).",
                       "Loadings from confirmatory factor analysis after removing low-loading items; alpha = Cronbach's alpha, CR = composite reliability, AVE = average variance extracted. Coping perception AVE (0.40) is below the 0.50 convergent-validity threshold; its coefficients are read with that caveat.",
                       left_cols=["Construct", "Survey item"],
                       top_groups=[("Item statistics", ["Loading", "Mean", "SD"]),
@@ -272,7 +289,7 @@ def measurement_llm_items():
     _render_two_level(rows, docx("measurement_LLM_items"), label("measurement_LLM_items"),
                       "Measurement model of the LLM-generated constructs: standardized factor "
                       "loadings, item mean and SD, and construct reliability (gemma4:12b, "
-                      "n = 937).",
+                      "n = 936).",
                       f"The counterpart of the surveyed households' measurement table, computed on "
                       f"the {n_keep} of {len(ASKED[CONS[0]]) and sum(len(v) for v in ASKED.values())} "
                       f"fielded items that gemma4:12b's OWN confirmatory factor analysis retains "
@@ -341,10 +358,10 @@ def _htmt_matrix_rows(df):
 
 
 def htmt_human():
-    rows, h = _htmt_matrix_rows(load_survey())
+    rows, h = _htmt_matrix_rows(_drop_excluded(load_survey()))
     _write("SI_htmt_human", [""] + CONS, rows)
     _render_two_level(rows, docx("htmt_human"), label("htmt_human"),
-                      "Discriminant validity of the surveyed constructs: heterotrait-monotrait (HTMT) ratios (n = 937).",
+                      "Discriminant validity of the surveyed constructs: heterotrait-monotrait (HTMT) ratios (n = 936).",
                       "HTMT below 0.85 indicates discriminant validity; the maximum is 0.76 (social capital with place attachment). Diagonal = 1.",
                       left_cols=[""], top_groups=[("HTMT ratios", CONS)])
 
@@ -565,129 +582,150 @@ def _human_levels():
 
 
 def distribution_llm():
+    from floodllm.analysis.stats_providers import compute_levels_spread_runs
+
+    human_frame = build_survey_dataset(grouping="mgnmg")
+
+    def analysis_frame(arm):
+        frame = load_llm_dataset(ARMS[arm]["singlerun_csv"])
+        if {"group", "profile_id"}.issubset(frame.columns):
+            excluded_group, excluded_profile = config.EXCLUDED_LLM_HOUSEHOLD
+            profile_ids = pd.to_numeric(frame["profile_id"], errors="coerce")
+            frame = frame[~((frame["group"] == excluded_group) &
+                            (profile_ids == excluded_profile))].copy()
+        if len(frame) != config.ANALYSIS_N:
+            raise RuntimeError(f"{arm}: expected {config.ANALYSIS_N} analysis households, got {len(frame)}")
+        return frame
+
+    def source_values(frame, items):
+        values = {}
+        for c in CONS:
+            columns = list((items or ITEMS)[c])
+            values[c] = (frame[columns].apply(pd.to_numeric, errors="coerce")
+                         .mean(axis=1).dropna().to_numpy(dtype=float))
+        values[FI] = pd.to_numeric(frame[FI], errors="coerce").dropna().to_numpy(dtype=float)
+        return values
+
+    human_values = source_values(human_frame, ITEMS)
+
     def per_model(arm):
-        # ai_items is NOT optional for a full-instrument arm. Omitting it scores the model's
-        # construct composites on the HUMAN item set while the measurement tables next to it are
-        # scored on the arm's own retained set -- so this table and those would describe different
-        # constructs under the same names, and this one would carry the circularity the per-source
-        # design exists to remove. It was omitted; passing it also (correctly) puts this table
-        # behind the completeness gate, since its numbers now depend on the retained set.
         items = _arm_items(arm)
-        ls = compute_levels_spread(arm, ai_items=items)
-        # MEAN, not median (author direction 2026-08-20). The manuscript compares the surveyed and
-        # generated responses on means and standard deviations, and Fig. 7 draws a mean line with a
-        # mean +/- 1 SD whisker; a table of medians beside that prose and that figure makes the
-        # reader convert between two centre statistics to check one claim.
-        med = {r.construct: (r.ai_mean, r.ai_sd) for r in ls.itertuples(index=False)}
-        # The reported number is the run the whole supplement reports; the ten runs give it a
-        # band. The path tables already carry theirs inline and this one did not, so the same
-        # class of statistic was presented two different ways and its band lived in a separate
-        # exhibit a reader had to match up by eye.
-        from floodllm.analysis.stats_providers import compute_levels_spread_runs
-        # Mean and SD only. The SD ratio was carried here too and rendered nowhere -- the
-        # manuscript compares the two sources on means and standard deviations, not on a ratio
-        # (author direction), so a ratio computed beside them invites a later edit to print a
-        # statistic the paper does not use.
-        band = {r.construct: {"mean": (r.ai_mean_min, r.ai_mean_max),
-                              "sd": (r.ai_sd_min, r.ai_sd_max)}
-                for r in compute_levels_spread_runs(arm, ai_items=items).itertuples(index=False)}
-        ai = pd.read_csv(ARMS[arm]["singlerun_csv"])
-        # arms disagree on the outcome column name; presence is not enough (an all-NaN column
-        # of the preferred name would win and the mean would be computed on nothing)
-        fi_col = next(c for c in config.INSURANCE_LLM_COLS
-                      if c in ai.columns and ai[c].notna().any())
-        fi = pd.to_numeric(ai[fi_col], errors="coerce").dropna()
-        med[FI] = (float(np.mean(fi)), float(np.std(fi, ddof=1)))
-        return med, band
-    (g, gband), (s, sband) = per_model(GEMMA), per_model(SONNET)
-    # The surveyed households are deliberately NOT tabulated here (author decision 2026-08-16):
-    # Fig. 7 plots both sources together and is where the comparison is made, so this table carries
-    # the generated values to a precision the figure cannot be read to. Their SDs are still quoted
-    # in the footnote -- without them the compression claim has no referent on the page at all, and
-    # the reader would have to hold the figure in mind to read a column of bare numbers.
-    hum = _human_levels()
+        spread = compute_levels_spread(arm, ai_items=items)
+        point = {r.construct: (r.ai_mean, r.ai_sd) for r in spread.itertuples(index=False)}
+        band = {
+            r.construct: {
+                "mean": (r.ai_mean_min, r.ai_mean_max),
+                "sd": (r.ai_sd_min, r.ai_sd_max),
+            }
+            for r in compute_levels_spread_runs(arm, ai_items=items).itertuples(index=False)
+        }
+        frame = analysis_frame(arm)
+        values = source_values(frame, items or ITEMS)
+        point[FI] = (float(np.mean(values[FI])), float(np.std(values[FI], ddof=1)))
+        return point, band, values
 
-    def cell(v, arm_band, c, stat):
-        """A statistic with its ten-run [min, max], ALWAYS shown.
+    model_data = {
+        GEMMA_NAME: per_model(GEMMA),
+        SONNET_NAME: per_model(SONNET),
+    }
 
-        An earlier version omitted the bracket where the ten runs agreed, to keep
-        "3.75 [3.75, 3.75]" from filling a column. That made absence carry meaning, which only
-        works if the reader knows the convention -- and a missing bracket reads as "not computed"
-        at least as readily as "did not vary". Printing it every time says the same thing without
-        requiring the footnote to be read first.
+    data_rows = []
+    render_rows = []
+    for model_name, (point, band, generated_values) in model_data.items():
+        for variable in CONS + [FI]:
+            human = human_values[variable]
+            generated = generated_values[variable]
+            contrast = welch_mean_difference(generated, human)
+            generated_mean, generated_sd = point[variable]
+            mean_band = (band.get(variable) or {}).get("mean")
+            sd_band = (band.get(variable) or {}).get("sd")
+            record = {
+                "source": model_name,
+                "variable": variable,
+                "human_n": len(human),
+                "human_mean": float(np.mean(human)),
+                "human_sd": float(np.std(human, ddof=1)),
+                "generated_n": len(generated),
+                "generated_mean": generated_mean,
+                "generated_sd": generated_sd,
+                "generated_mean_min": mean_band[0] if mean_band else "",
+                "generated_mean_max": mean_band[1] if mean_band else "",
+                "generated_sd_min": sd_band[0] if sd_band else "",
+                "generated_sd_max": sd_band[1] if sd_band else "",
+                "generated_minus_human": contrast["mean_difference"],
+                "ci_low": contrast["ci_low"],
+                "ci_high": contrast["ci_high"],
+                "welch_p": contrast["welch_p"],
+                "human_sd_effect": human_sd_effect(generated, human),
+                "sd_ratio": sd_ratio(generated, human),
+                "distribution_overlap": distribution_overlap(generated, human),
+            }
+            data_rows.append(record)
 
-        FI is the one exception and keeps a bare value: it is a single elicited item rather than a
-        construct composite, so it is not refitted per run and has no range to report."""
-        b = (arm_band.get(c) or {}).get(stat)
-        if b is None or b[0] != b[0]:
-            return f"{v:.2f}"
-        return f"{v:.2f} [{b[0]:.2f}, {b[1]:.2f}]"
+            if mean_band and sd_band:
+                generated_cell = (
+                    f"{generated_mean:.2f} ({generated_sd:.2f}); "
+                    f"mean [{mean_band[0]:.2f}, {mean_band[1]:.2f}], "
+                    f"SD [{sd_band[0]:.2f}, {sd_band[1]:.2f}]"
+                )
+            else:
+                generated_cell = f"{generated_mean:.2f} ({generated_sd:.2f})"
+            p_cell = "<0.001" if contrast["welch_p"] < .001 else f'{contrast["welch_p"]:.3f}'
+            render_rows.append([
+                model_name,
+                CONSTRUCT_LABEL.get(variable, "flood insurance willingness (FI)"),
+                f'{record["human_mean"]:.2f} ({record["human_sd"]:.2f})',
+                generated_cell,
+                f'{record["generated_minus_human"]:+.2f} '
+                f'[{record["ci_low"]:+.2f}, {record["ci_high"]:+.2f}]',
+                f'{record["human_sd_effect"]:+.2f}',
+                f'{record["sd_ratio"]:.2f}',
+                f'{record["distribution_overlap"]:.2f}',
+                p_cell,
+            ])
 
-    rows = []
-    for c in CONS + [FI]:
-        gm, gs = g[c]; sm, ss = s[c]
-        rows.append([CONSTRUCT_LABEL.get(c, "flood insurance willingness (FI)"),
-                     cell(gm, gband, c, "mean"), cell(gs, gband, c, "sd"),
-                     cell(sm, sband, c, "mean"), cell(ss, sband, c, "sd")])
-    # How far the reported mean could have moved had a different run been reported. COMPUTED, not
-    # asserted: the sentence this feeds used to say the medians were identical in all ten runs,
-    # which was true of medians and would have been quietly false the moment the statistic changed.
-    widest = max((b[1] - b[0]) for arm_band in (gband, sband)
-                 for b in (v["mean"] for v in arm_band.values()))
-    _write("SI_distribution_LLM",
-           ["Variable", "Gemma mean", "Gemma SD", "Sonnet mean", "Sonnet SD"], rows)
-    _render_two_level(rows, docx("distribution_LLM"), label("distribution_LLM"),
-                      "Overall response distributions of the decision factors and flood insurance "
-                      "willingness in the LLM-generated households, with the across-run range.",
-                      f"Mean and SD of each generated household's construct composite, computed "
-                      f"on the item set each model's own measurement model retains. The surveyed "
-                      f"households are plotted alongside these in Fig. 7, which is where the "
-                      f"comparison is made; this table supplies the generated values to a "
-                      f"precision the figure cannot be read to. For reference, the surveyed SDs "
-                      f"are {', '.join(f'{hum[c][1]:.2f} ({c})' for c in CONS)} and "
-                      f"{hum[FI][1]:.2f} (FI): the generated responses vary far less between "
-                      f"households on four of five constructs, most sharply on social capital. "
-                      f"Each bracket is the smallest and largest value that statistic took across "
-                      f"the ten independent runs, so neither the levels nor the spreads depend on "
-                      f"which run is reported: no mean moves by more than {widest:.2f} of a scale "
-                      f"point across all ten. Flood insurance willingness carries no bracket "
-                      f"because it is a single elicited item rather than a construct composite and "
-                      f"is not refitted per run. " + _items_note() + SON_NOTE,
-                      left_cols=["Variable"],
-                      top_groups=[(GEMMA_NAME, ["mean [min, max]", "SD [min, max]"]),
-                                  (SONNET_NAME, ["mean [min, max]", "SD [min, max]"])])
+    adjusted = holm_adjust([record["welch_p"] for record in data_rows])
+    for record, row, p_adjusted in zip(data_rows, render_rows, adjusted):
+        record["p_adjusted"] = float(p_adjusted)
+        row[-1] = "<0.001" if p_adjusted < .001 else f"{p_adjusted:.3f}"
+
+    _write(
+        "SI_distribution_LLM",
+        list(data_rows[0]),
+        [[record[key] for key in data_rows[0]] for record in data_rows],
+    )
+    _render_two_level(
+        render_rows,
+        docx("distribution_LLM"),
+        label("distribution_LLM"),
+        "Human-LLM comparison of decision-variable and flood insurance willingness distributions.",
+        "Generated and human cells report mean (SD). Generated construct cells also report the "
+        "minimum and maximum mean and SD across ten runs. Difference and its Welch 95% confidence "
+        "interval are generated minus human. The standardized effect divides that difference by "
+        "the human SD; SD ratio is generated SD divided by human SD. Distribution overlap is the "
+        "shared empirical probability mass in fixed 0.10-point bins on the 1-5 scale. The final "
+        "column reports the family-adjusted Welch p value used for the binary significance labels "
+        "in Fig. 8. " + _items_note() + SON_NOTE,
+        left_cols=["Source", "Variable"],
+        top_groups=[
+            ("Human", ["mean (SD)"]),
+            ("Generated", ["mean (SD); run range"]),
+            ("Generated - human", ["difference [95% CI]", "effect / human SD", "SD ratio", "overlap", "Adjusted p"]),
+        ],
+    )
 
 
 # ---------------- structural paths, pooled and by group ----------------
 def _runs_betas(arm):
-    """{path_num: row} for an arm: the RUN-1 estimate plus the [min, max] across all ten runs.
-
-    The ten runs exist to characterise the model's stochastic uncertainty, not to be pooled into
-    an estimator. So the reported number is one run's -- the same run the distributional tables
-    report -- and the ten give it an uncertainty band. That keeps every LLM exhibit describing ONE
-    dataset: the distributions in the levels tables and the paths here come from the same 937
-    generated households. A median across runs would not; it corresponds to no dataset that was
-    ever generated, and "which run produced this table?" would have no answer.
-
-    The band is doing real work. On FE -> SP run 1 draws -0.027 and reports the path as absent,
-    while the other nine runs are stronger and the range reaches -0.136. Reporting run 1 WITH the
-    range says exactly that; reporting the median would have hidden that run 1 disagreed with the
-    rest. The per-path count of agreeing runs is in the verdict-stability table."""
-    runs = compute_structure_runs(arm, "fe").set_index("path_num")
-    from floodllm.analysis.stats_providers import _with_ins, fit_structure_betas
-
-    df = _with_ins(load_llm_dataset(ARMS[arm]["singlerun_csv"]))
-    betas, pvals, _ = fit_structure_betas(df, "fe", items_by_con=_arm_items(arm))
-    runs["run1_beta"] = [betas.get((r.iv, r.dv), np.nan) for r in runs.itertuples()]
-    runs["run1_p"] = [pvals.get((r.iv, r.dv), np.nan) for r in runs.itertuples()]
-    return runs
+    """Return median path estimates and min-max run ranges for one response arm."""
+    return compute_structure_runs(arm, "fe").set_index("path_num")
 
 
 def _beta_and_range(row, src):
-    """('-0.027', '[-0.136, -0.027]') -- the reported run's estimate and the ten-run band."""
+    """Return the reported estimate and, for generated data, the ten-run range."""
     if src == "human":
         return _cell(row.human_beta, row.human_p), ""
-    return (_cell(row.run1_beta, row.run1_p),
+    return (_cell(row.ai_beta, row.ai_p),
             f"[{row.ai_beta_min:+.3f}, {row.ai_beta_max:+.3f}]")
 
 
@@ -706,15 +744,12 @@ def structure_pooled():
                             "sonnet", "sonnet range"], rows)
     _render_two_level(rows, docx("structure"), label("structure"),
                       "Standardized structural path coefficients, surveyed versus LLM-generated households (pooled 12-path model).",
-                      f"beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05. Human "
-                      f"n = 937. Each LLM beta is from the SAME single generated dataset the "
-                      f"distributional tables report, so every LLM exhibit describes one set of "
-                      f"937 generated households. The bracket is the [minimum, maximum] of that "
-                      f"path across all {n_runs} independently generated runs, which is what the "
-                      f"repeated runs were generated to establish: how far a coefficient moves "
-                      f"under the model's own stochasticity. A path whose range crosses zero is "
-                      f"not established by any one run; the per-path count of runs agreeing on the "
-                      f"verdict is reported separately. Read by sign and existence; the human and "
+                      f"beta = standardized coefficient; * indicates statistical significance at p<.05. Human "
+                      f"n = 936. Each LLM beta is the median across {n_runs} independently fitted "
+                      f"runs, and the bracket is the [minimum, maximum] across those runs. A path "
+                      f"whose range crosses zero is not stable across runs; the per-path count of "
+                      f"runs agreeing on the significance verdict is reported separately. Read by "
+                      f"sign and existence; the human and "
                       f"LLM scales are not directly comparable." + SON_NOTE,
                       left_cols=["Path", "Relation"],
                       top_groups=[("Human", ["β"]),
@@ -783,6 +818,17 @@ def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols,
     cap.add_run(caption).font.size = Pt(9)
 
     t = doc.add_table(rows=2 + len(rows), cols=ncols); t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    # Repeat both tiers of the header whenever Word paginates a long table. Without tblHeader,
+    # continuation pages (notably S14) begin with numeric rows whose columns are impossible to
+    # identify.
+    for header_row in t.rows[:2]:
+        tr_pr = header_row._tr.get_or_add_trPr()
+        tbl_header = OxmlElement("w:tblHeader")
+        tbl_header.set(qn("w:val"), "true")
+        tr_pr.append(tbl_header)
+    for data_row in t.rows[2:]:
+        tr_pr = data_row._tr.get_or_add_trPr()
+        tr_pr.append(OxmlElement("w:cantSplit"))
     # header row 0: left cols (merged down) + group names (merged across subs)
     ci = 0
     left_cells = []
@@ -832,61 +878,48 @@ def _render_two_level(rows, out_path, table_label, caption, footnote, left_cols,
 def structure_bygroup():
     """Per-group betas, on the same median-across-runs basis as the pooled table.
 
-    It read a pipeline CSV holding one run's estimate and NO range. The estimate stays the
-    reported run's; what was missing is the band. Within MG that band matters more than it does
-    pooled: n = 148 is power-limited and a path can be non-estimable in some runs, so a lone
-    number there is the least reliable in the supplement and the widest range is the honest way
-    to say so."""
+    Within MG, n = 148 is power-limited and a path can be non-estimable in some runs, so the
+    min-max range is reported with the median estimate."""
     from floodllm.analysis.stats_providers import compute_equity_runs
 
     paths = {i + 1: (iv, dv) for i, (iv, dv) in enumerate(STRUCTURE_MODELS["fe"]["paths"])}
 
-    from floodllm.analysis.stats_providers import compute_equity
-
     def by_group(arm):
-        """(run-1 point estimates, across-run range) keyed by (group, path_num).
-
-        Two sources on purpose: the reported number is the single dataset reported everywhere
-        else, and the band comes from the ten runs. compute_equity_runs' own ai_beta is the
-        median across runs and is deliberately NOT used as the estimate here."""
+        """Median point estimates and across-run ranges keyed by (group, path_num)."""
         items = _arm_items(arm)
-        one = compute_equity(arm, "fe", ai_items=items)
-        one = one[one["section"].eq("structure") & one["path_num"].notna()]
         band = compute_equity_runs(arm, "fe", ai_items=items)
         band = band[band["section"].eq("structure") & band["path_num"].notna()]
-        return ({(r.group, int(r.path_num)): r for r in one.itertuples(index=False)},
-                {(r.group, int(r.path_num)): r for r in band.itertuples(index=False)})
+        return {(r.group, int(r.path_num)): r for r in band.itertuples(index=False)}
 
-    (g1, gb), (s1, sb) = by_group(GEMMA), by_group(SONNET)
+    gb, sb = by_group(GEMMA), by_group(SONNET)
     n_runs = max((int(r.n_runs) for r in list(gb.values()) + list(sb.values())), default=1)
 
-    def cell(one, band, pn, grp, src):
-        r = one.get((grp, pn))
+    def cell(band, pn, grp, src):
+        r = band.get((grp, pn))
         if r is None:
             return "n.e."
         if src == "human":
             return _cell(r.human_beta, r.human_p)
         base = _cell(r.ai_beta, r.ai_p)
-        b = band.get((grp, pn))
-        if base == "n.e." or b is None or b.ai_beta_min != b.ai_beta_min:
+        if base == "n.e." or r.ai_beta_min != r.ai_beta_min:
             return base
-        return f"{base} [{b.ai_beta_min:+.3f}, {b.ai_beta_max:+.3f}]"
+        return f"{base} [{r.ai_beta_min:+.3f}, {r.ai_beta_max:+.3f}]"
 
     rows = []
     for pn in range(1, 13):
         iv, dv = paths[pn]
         rows.append([f"P{pn}", f"{iv} → {dv}",
-                     cell(g1, gb, pn, "MG", "human"), cell(g1, gb, pn, "NMG", "human"),
-                     cell(g1, gb, pn, "MG", "ai"), cell(g1, gb, pn, "NMG", "ai"),
-                     cell(s1, sb, pn, "MG", "ai"), cell(s1, sb, pn, "NMG", "ai")])
+                     cell(gb, pn, "MG", "human"), cell(gb, pn, "NMG", "human"),
+                     cell(gb, pn, "MG", "ai"), cell(gb, pn, "NMG", "ai"),
+                     cell(sb, pn, "MG", "ai"), cell(sb, pn, "NMG", "ai")])
     _write("SI_structure_bygroup", ["Path", "Relation", "Human_MG", "Human_NMG",
                                     "gemma_MG", "gemma_NMG", "sonnet_MG", "sonnet_NMG"], rows)
     _render_two_level(rows, docx("structure_bygroup"), label("structure_bygroup"),
                       "Standardized structural path coefficients by group (marginalized MG vs non-marginalized NMG), surveyed versus LLM-generated households.",
-                      f"beta = standardized coefficient; *** p<.001, ** p<.01, * p<.05; n.e. = "
-                      f"non-estimable. Each LLM beta is from the single generated dataset reported "
-                      f"throughout; the bracket is the [minimum, maximum] across the {n_runs} runs "
-                      f"in which the path estimated. Read by sign and existence. MG (n = 148) is "
+                      f"beta = standardized coefficient; * indicates statistical significance at p<.05; n.e. = "
+                      f"non-estimable. Each LLM beta is the median across {n_runs} independently "
+                      f"fitted runs; the bracket is the [minimum, maximum] across runs in which "
+                      f"the path estimated. Read by sign and existence. MG (n = 148) is "
                       f"power-limited, so its coefficients are indicative only and its ranges are "
                       f"correspondingly wider -- which is visible in the brackets rather than only "
                       f"asserted here." + SON_NOTE,

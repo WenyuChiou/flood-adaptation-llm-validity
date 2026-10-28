@@ -8,8 +8,8 @@ These tests pin the human side (so the reference cannot drift silently) and, onc
 lands, will pin the generated side to the SAME routing. The generated-side tests are written to skip
 until that arm exists, so this file is useful now and becomes the acceptance gate later.
 
-Reference (human survey, verified 2026-08-12):
-    homeowner  Q5 in {2,3}  n=557   FI + HE + BP
+Reference (analysis cohort after the common exclusion, verified 2026-08-31):
+    homeowner  Q5 in {2,3}  n=556   FI + HE + BP
     renter     Q5 == 1      n=354   FI + RL
     resident   Q5 == 4      n=26    FI only
 The three-way split matters: written as "if homeowner ... else ...", the 26 resident households fall
@@ -21,18 +21,23 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pathlib import Path
+from floodllm import config
 from floodllm.personas import load_survey
+from floodllm.datasets import _drop_excluded, load_llm_dataset
 
 # data column -> (abbrev, eligible tenure)
 ITEMS = {"Q27": ("FI", "all"), "Q29": ("HE", "homeowner"),
          "Q31": ("BP", "homeowner"), "Q33": ("RL", "renter")}
-EXPECTED_N = {"FI": 937, "HE": 557, "BP": 557, "RL": 354}
-EXPECTED_TENURE = {"homeowner": 557, "renter": 354, "resident": 26}
+EXPECTED_N = {"FI": 936, "HE": 556, "BP": 556, "RL": 354}
+EXPECTED_TENURE = {"homeowner": 556, "renter": 354, "resident": 26}
 
 
 @pytest.fixture(scope="module")
 def survey():
-    return load_survey()
+    if not Path(config.SURVEY_CSV).exists():
+        pytest.skip("private survey absent")
+    return _drop_excluded(load_survey())
 
 
 @pytest.fixture(scope="module")
@@ -99,7 +104,7 @@ def _gen_frame():
     if not cfg:
         return None
     path = ROOT / cfg["singlerun_csv"]
-    return pd.read_csv(path) if path.exists() else None
+    return load_llm_dataset(path) if path.exists() else None
 
 
 @pytest.mark.parametrize("abbrev", ["FI", "HE", "BP", "RL"])

@@ -58,7 +58,7 @@ from floodllm.paths import ROOT
 
 
 def _star(p_value):
-    return "***" if p_value < .001 else "**" if p_value < .01 else "*" if p_value < .05 else ""
+    return "*" if p_value < .05 else ""
 
 
 def _beta(beta, p_value):
@@ -432,7 +432,7 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
         f"{_MODEL_LABEL.get(model, model)}. Human survey (n={human_n}) vs LLM-generated household "
         f"(n={ai_n}). The LLM standardized β is the median across {n_runs} runs, each fit "
         "independently (not run-averaged), with the bracket giving the min to max across runs. "
-        "Stars: *** p<.001, ** p<.01, * p<.05 (LLM star from the median per-run p)."
+        "Asterisks indicate statistical significance at p<.05 (LLM verdict from the median per-run p)."
     ).italic = True
 
     # grouped header: Standardized β spanning Human / LLM; #, Path, Gap span both rows
@@ -455,7 +455,7 @@ def add_structure_table(doc, arm="nothink", model="figure3"):
         ("Standardized β", "Strength and direction of a structural path (LLM = median of runs).",
          "≈0.10 small / 0.30 moderate / 0.50 large"),
         ("Run range [ , ]", "Min and max of the LLM β across the N runs.", "narrow = run-stable"),
-        ("Stars", "Path significance (LLM from the median per-run p).", "*** p<.001, ** p<.01, * p<.05"),
+        ("Stars", "Path significance (LLM from the median per-run p).", "* indicates p<.05"),
         ("Gap", "LLM β minus human β, the fidelity gap.", "≈0 = match, opposite sign = opposite direction"),
         ("n/a", "Non-estimable path.", "|β| > 1.2 (e.g. collinearity)"),
     ])
@@ -542,7 +542,7 @@ def add_equity_tables(doc, arm="nothink", model="figure3"):
     doc.add_heading("Table 4C. Within-group structure (standardized β, human / LLM, with sign+existence verdict)", level=2)
     doc.add_paragraph().add_run(
         f"Per-group fit of the {_MODEL_LABEL.get(model, model)}. LLM β = median across {n_runs} runs "
-        "(per-path run range in structural_betas_by_group.csv). *** p<.001, ** p<.01, * p<.05. The verdict "
+        "(per-path run range in structural_betas_by_group.csv). * indicates p<.05. The verdict "
         "compares the human and LLM path by sign and existence only — magnitude is not interpreted: match, "
         "reversal, manufacture (human ~0 / n.s. but LLM significant), erasure (human significant but LLM "
         "n.s.), direction-ok (same sign, LLM significant, human same-sign but n.s.), or — (neither side "
