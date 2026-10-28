@@ -11,6 +11,7 @@ prompts that produced their frozen data. These tests pin both halves of that.
 """
 
 import re
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -23,6 +24,8 @@ def _administered_from_survey():
 
     Row 0 is the question-text label row -- instrument metadata, not a respondent record, so it
     carries no PII. Matrix labels read '<block stem> - <n>. <item text>'."""
+    if not Path(config.SURVEY_CSV).exists():
+        pytest.skip("private fielded-instrument export absent")
     df = pd.read_csv(config.SURVEY_CSV, dtype=str, nrows=1)
     out = {}
     for col in df.columns:
@@ -95,6 +98,8 @@ def test_committed_arms_render_byte_identical_prompts():
     from floodllm.prompts import (build_action_prompt, build_measurement_prompt,
                                   build_persona_prompt)
 
+    if not Path(config.SURVEY_CSV).exists():
+        pytest.skip("private frozen prompt corpus absent")
     df = load_survey()
     profiles = []
     for group in config.GROUPS:

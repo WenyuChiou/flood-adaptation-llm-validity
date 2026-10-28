@@ -44,6 +44,8 @@ OWNER = {
     "quality_verdicts": "paper.build_measurement_comparison_tables",
     "threshold_sensitivity": "paper.build_measurement_comparison_tables",
     "verdict_stability": "paper.build_verdict_stability_table",
+    "group_level_contrasts": "paper.build_group_comparison_tables",
+    "human_mga": "paper.build_group_comparison_tables",
 }
 DEFAULT_OWNER = "paper.build_si_tables"
 
@@ -71,7 +73,13 @@ def _append(target, source_path):
     for child in src.element.body.iterchildren():
         if child.tag.endswith("}sectPr"):        # the source's page setup, not wanted here
             continue
-        target.element.body.append(deepcopy(child))
+        # Word requires w:sectPr to remain the final body child. Appending after it makes the
+        # document order invalid; subsequent page-break paragraphs inserted by python-docx then
+        # collect before sectPr while all exhibit content sits after it, producing a run of blank
+        # pages at the front. Insert each copied block immediately before sectPr instead.
+        body = target.element.body
+        sect_pr = body.sectPr
+        body.insert(body.index(sect_pr), deepcopy(child))
 
 
 def build(out_path=OUT_PATH):

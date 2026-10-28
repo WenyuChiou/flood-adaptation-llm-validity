@@ -34,6 +34,7 @@ from scipy.stats import ttest_ind
 
 from floodllm import config
 from floodllm.analysis.stats_providers import CONS, FI
+from floodllm.analysis.multiplicity import holm_adjust, significance_label
 from floodllm.datasets import build_survey_dataset
 from floodllm.figures import style as F
 from floodllm.paths import ROOT
@@ -93,19 +94,20 @@ def fig_human_groups():
         p = ttest_ind(mg, nm, equal_var=False)[1]
         rows.append((con, mg.mean(), 1.96 * mg.std(ddof=1) / np.sqrt(len(mg)),
                      nm.mean(), 1.96 * nm.std(ddof=1) / np.sqrt(len(nm)), p, len(mg), len(nm)))
+    adjusted = holm_adjust([row[5] for row in rows])
 
     fig, ax = plt.subplots(figsize=(180 * F.MM, 118 * F.MM))
-    for i, (con, m1, e1, m2, e2, p, n1, n2) in enumerate(rows):
+    for i, ((con, m1, e1, m2, e2, p, n1, n2), p_adjusted) in enumerate(zip(rows, adjusted)):
         y = i
         ax.hlines(y - 0.16, m1 - e1, m1 + e1, color=MG_C[1], lw=1.7)
         ax.plot(m1, y - 0.16, "o", ms=9, mfc=MG_C[0], mec=MG_C[1], mew=1.6, zorder=3)
         ax.hlines(y + 0.16, m2 - e2, m2 + e2, color=NMG_C[1], lw=1.7)
         ax.plot(m2, y + 0.16, "s", ms=8.5, mfc=NMG_C[0], mec=NMG_C[1], mew=1.6, zorder=3)
-        mark = "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else "n.s."
+        mark = significance_label(p_adjusted)
         # The non-differences are the load-bearing half of this figure, so "n.s." is printed in the
         # same weight as a star rather than left blank. A blank reads as "not tested".
         ax.text(4.26, y, mark, fontsize=FS["annot"], va="center", ha="center",
-                fontweight="bold", color="#222" if p < .05 else "#777")
+                fontweight="bold", color="#222" if mark == "*" else "#777")
     ax.axvspan(4.12, 4.40, color="#f2f2f2", zorder=0)
 
     ax.set_yticks(range(len(rows)))
@@ -129,12 +131,17 @@ def fig_human_groups():
 
 def summary():
     d = build_survey_dataset(grouping="mgnmg")
-    diff, same = [], []
+    rows = []
     for con in list(CONS) + [FI]:
         v = _composite(d, con)
         mg = v[np.asarray(d.group == "MG")].dropna(); nm = v[np.asarray(d.group == "NMG")].dropna()
-        p = ttest_ind(mg, nm, equal_var=False)[1]
-        (diff if p < .05 else same).append(f"{con} ({mg.mean() - nm.mean():+.2f}, p={p:.3f})")
+        p = float(ttest_ind(mg, nm, equal_var=False)[1])
+        rows.append((con, mg.mean() - nm.mean(), p))
+    adjusted = holm_adjust([row[2] for row in rows])
+    diff, same = [], []
+    for (con, delta, p), p_adjusted in zip(rows, adjusted):
+        target = diff if p_adjusted < .05 else same
+        target.append(f"{con} ({delta:+.2f}, raw p={p:.3f}, adjusted p={p_adjusted:.3f})")
     print(f"  surveyed groups DIFFER on : {', '.join(diff)}")
     print(f"  surveyed groups DO NOT on : {', '.join(same)}")
     print("  the second line is the null every SQ3 manufacture claim is read against")

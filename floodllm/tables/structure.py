@@ -12,7 +12,7 @@ from floodllm.paths import ROOT
 
 
 def _star(p_value):
-    return "***" if p_value < .001 else "**" if p_value < .01 else "*" if p_value < .05 else ""
+    return "*" if p_value < .05 else ""
 
 
 def render(arm="nothink", model="figure3"):
@@ -26,7 +26,7 @@ def render(arm="nothink", model="figure3"):
     print(f"Table (sec 4.3): structural betas, {MODEL_DISPLAY.get(model, model)} model "
           f"({len(stats)} paths), human (n={human_n}) vs LLM (n={ai_n}); "
           f"LLM = median of {n_runs} runs, [.,.] = min-max across runs (not run-averaged).", file=out)
-    print("stars: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); LLM star from the median per-run p. "
+    print("stars: * p<.05 (blank = n.s.); LLM star from the median per-run p. "
           "Run-to-run verdict stability is in SI_RUN_STABILITY.", file=out)
     print("n/a = non-estimable (|standardized beta| > 1.2: SEM non-identified, e.g. construct collinearity).",
           file=out)

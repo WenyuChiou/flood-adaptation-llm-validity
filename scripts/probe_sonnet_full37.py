@@ -8,7 +8,11 @@ is exercised: the five construct blocks and each of FI / HE / BP / RL.
 It is deliberately tiny. At the 4.6-measured rate a household costs about 8 calls, so three
 households is ~24 calls ≈ 3 US cents. Run it before spending $12 on a full run, not after.
 
-    python scripts/probe_sonnet_full37.py [--model claude-sonnet-5] [--households 3]
+    python scripts/probe_sonnet_full37.py [--households 3]
+
+The model defaults to the one locked by the arm (currently
+``claude-sonnet-4-6``).  A conflicting ``--model`` is refused so a probe
+cannot validate one model and then launch another under the same arm name.
 """
 import argparse
 import os
@@ -28,12 +32,19 @@ from floodllm.prompts import (build_adaptation_prompt,               # noqa: E40
                               parse_adaptation_response)
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--model", default="claude-sonnet-5")
+ap.add_argument("--model", default=None)
 ap.add_argument("--households", type=int, default=3)
 ap.add_argument("--arm", default="sonnet_full37")
 args = ap.parse_args()
 
 cfg = ARMS[args.arm]
+model = cfg.get("model") or args.model
+if args.model and cfg.get("model") and args.model != cfg["model"]:
+    raise SystemExit(
+        f"arm {args.arm!r} locks model={cfg['model']!r}; refusing --model {args.model!r}"
+    )
+if not model:
+    raise SystemExit(f"arm {args.arm!r} does not define a model; pass --model explicitly")
 survey = load_survey()
 
 # One household per tenure branch, so FI / HE / BP / RL are all exercised.
@@ -47,11 +58,17 @@ for group in config.GROUPS:
         break
 chosen = chosen[: args.households]
 
-backend = get_backend(args.model, num_predict=cfg.get("num_predict", 256),
-                      system_prompt=_FORMAT_SYSTEM)
+backend = get_backend(
+    model,
+    num_predict=cfg.get("num_predict", 256),
+    temperature=cfg.get("temperature", config.TEMPERATURE),
+    top_p=cfg.get("top_p"),
+    top_k=cfg.get("top_k"),
+    system_prompt=_FORMAT_SYSTEM,
+)
 text = config.administered_item_text()
 
-print(f"model={args.model}  households={len(chosen)}  "
+print(f"model={model}  households={len(chosen)}  "
       f"system={'format-agnostic' if 'JSON' not in _FORMAT_SYSTEM else 'JSON'}")
 print(f"{'household':22} {'prompt':6} {'want':>5} {'got':>5} {'parse':>6} {'sec':>6}  raw (first 54 ch)")
 print("-" * 108)

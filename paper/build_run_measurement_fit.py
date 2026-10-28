@@ -47,6 +47,8 @@ KEY_MODELFIT = "modelfit_runs"
 # the one labelled "gemma" there. The failure was visible in the supplement: Table S9 puts gemma's
 # social-capital alpha at 0.874 while the bracket here claimed [0.784, 0.834]. A stability range
 # that does not contain the value it is the stability of is worse than no range.
+# LEGACY REPORTING SWITCH: sonnet46_nothink is the earlier 24-item arm.
+# Move this to sonnet_full37 only after the new arm passes the run-completeness gate.
 ARMS_SHOWN = [("gemma_full37", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
 
 def _arm_items(arm):

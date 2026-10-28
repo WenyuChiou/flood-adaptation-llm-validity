@@ -34,6 +34,36 @@ class CliError(RuntimeError):
     pass
 
 
+def _resolve_elicitation_model(args, arm_cfg):
+    """Resolve the model without letting a named arm silently run another model.
+
+    New controlled-comparison arms lock their model in ``paths.ARMS``.  Older
+    arms predate that contract and still require ``--model``.  A CLI override
+    that disagrees with a locked arm is an error because it would write the
+    wrong model's paid responses into that arm's checkpoint.
+    """
+    if args.mock:
+        return "mock"
+    locked = arm_cfg.get("model")
+    if locked and args.model and args.model != locked:
+        raise CliError(
+            f"arm {args.arm!r} locks model={locked!r}; refusing --model {args.model!r}"
+        )
+    return locked or args.model or config.MODELS[0]
+
+
+def _thinking_mode_for_prompt_variant(prompt_variant):
+    """Keep the backend's reasoning mode aligned with the rendered response contract.
+
+    Arm names are labels, not protocol definitions.  In particular, the full-37
+    cue-ablation arms use the score-only ``itemwise_nothink_fullscale`` prompt but
+    do not contain ``nothink`` in their names.  Reasoning-tuned local models can
+    otherwise return reasoning with an empty answer field, leaving nothing for
+    the strict score parser to read.
+    """
+    return "disabled" if "nothink" in (prompt_variant or "") else "auto"
+
+
 def _abs_path(path):
     p = Path(path)
     return p if p.is_absolute() else paths.ROOT / p
@@ -230,20 +260,22 @@ def cmd_elicit(args):
     import time
     _t0 = time.time()                 # wall-clock for this elicitation process -> usage_json
     survey = load_survey()
-    model = args.model or ("mock" if args.mock else config.MODELS[0])
+    model = _resolve_elicitation_model(args, cfg)
     cap = args.cap if args.cap is not None else (config.SMOKE_N_PROFILES if args.smoke else None)
     runs = args.runs or (config.SMOKE_N_RUNS if args.smoke else config.N_RUNS)
     prompt_variant = cfg.get(
         "prompt_variant",
         "itemwise_nothink" if "nothink" in args.arm else "itemwise",
     )
-    # nothink arms MUST disable thinking: some Ollama models (e.g. the current gemma4:12b, gemma4:e4b)
+    # Score-only prompt variants MUST disable thinking: some Ollama models (e.g. the current
+    # gemma4:12b, gemma4:e4b)
     # are reasoning-tuned and, left on "auto", emit reasoning-only output with EMPTY content -> the
-    # CSV parser sees nothing and every construct fails. think=False forces direct scores. AnthropicBackend
-    # ignores `thinking` (sonnet never gets extended thinking anyway).
-    thinking = "disabled" if "nothink" in args.arm else "auto"
+    # score parser sees nothing and every construct fails. think=False forces direct scores.
+    # Derive this from the actual prompt protocol, never from the arm's display name.
+    # AnthropicBackend ignores `thinking` (sonnet never gets extended thinking anyway).
+    thinking = _thinking_mode_for_prompt_variant(prompt_variant)
     # Everything that DEFINES the run comes from the arm, not from flags at the call site, so
-    # `elicit --arm X` is reproducible and two arms differing only in model are comparable.
+    # `elicit --arm X` is fixed by one protocol and two arms differing only in model are comparable.
     full_instrument = bool(cfg.get("full_instrument"))
     # A brand-new arm has no directory yet, and _append_checkpoint does not create one: without
     # this the first record write fails -- AFTER the first household has already been elicited
@@ -252,6 +284,14 @@ def cmd_elicit(args):
     bk = {"thinking": thinking}
     if cfg.get("num_predict"):
         bk["num_predict"] = cfg["num_predict"]
+    # Sampling controls belong to the arm for the same reason the model does:
+    # the checkpoint must describe one fixed protocol.  In particular,
+    # sonnet_full37 locks temperature=0.7 and top_k=64 to match Gemma on the
+    # two controls Sonnet 4.6 accepts.
+    bk["temperature"] = cfg.get("temperature", config.TEMPERATURE)
+    for key in ("top_p", "top_k"):
+        if cfg.get(key) is not None:
+            bk[key] = cfg[key]
     if full_instrument and str(model).startswith("claude"):
         # The survey-faithful prompts are line-format and bare-integer, not JSON; the default
         # system instruction would contradict them on every call and buy a PAID retry.
@@ -276,7 +316,7 @@ def cmd_elicit(args):
             item_text=config.administered_item_text(),
             full_instrument=True, thinking=thinking,
             num_predict=cfg.get("num_predict", config.NUM_PREDICT),
-            temperature=config.TEMPERATURE)
+            temperature=bk["temperature"])
     responses = run_experiment(
         survey,
         backend,

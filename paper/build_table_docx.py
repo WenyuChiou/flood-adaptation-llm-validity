@@ -50,6 +50,12 @@ def make_table(csv_path, out_path, label, caption, footnote, header_override=Non
     r = cap.add_run(f"{label}. "); r.bold = True; r.font.size = Pt(9)
     cap.add_run(caption).font.size = Pt(9)
     t = doc.add_table(rows=1 + len(data), cols=len(header)); t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    header_pr = t.rows[0]._tr.get_or_add_trPr()
+    header_repeat = OxmlElement('w:tblHeader')
+    header_repeat.set(qn('w:val'), 'true')
+    header_pr.append(header_repeat)
+    for data_row in t.rows[1:]:
+        data_row._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
     for j, h in enumerate(header):
         t.cell(0, j).text = h
     for i, row in enumerate(data):

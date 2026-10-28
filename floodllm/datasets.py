@@ -327,6 +327,22 @@ def build_survey_dataset(path=config.SURVEY_CSV, grouping="mgnmg"):
         out[GROUP_PREDICTOR] = (out["group"] == "MG").astype(int)
     return out.dropna(subset=cols + ["FE", INSURANCE]).reset_index(drop=True)
 
+def _drop_excluded_llm(df):
+    """Apply the recorded household exclusion without changing elicitation IDs."""
+    key = config.EXCLUDED_LLM_HOUSEHOLD
+    if key is None:
+        return df
+    required = {"group", "profile_id"}
+    if not required.issubset(df.columns):
+        if len(df) > config.ANALYSIS_N:
+            raise ValueError("Generated analysis rows need group and profile_id for cohort exclusion")
+        return df
+    group, profile_id = key
+    ids = pd.to_numeric(df["profile_id"], errors="raise")
+    excluded = df["group"].eq(group) & ids.eq(profile_id)
+    return df.loc[~excluded].reset_index(drop=True)
+
+
 def load_llm_dataset(path):
     """LLM SEM dataset; map the elicited insurance intention to INS.
 
@@ -335,7 +351,7 @@ def load_llm_dataset(path):
     reaches the SEM with no INS at all, and fit_sem answers by returning an EMPTY DataFrame rather
     than raising -- which downstream renders as all-paths-"n/a", indistinguishable from a genuine
     non-identified fit."""
-    df = pd.read_csv(path)
+    df = _drop_excluded_llm(pd.read_csv(path))
     if INSURANCE not in df.columns:
         for col in config.INSURANCE_LLM_COLS:
             # Presence is not enough: an all-NaN column of the preferred name would win the

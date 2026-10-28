@@ -74,3 +74,15 @@ node_modules/
 *.drawio.bkp
 ~$*
 ~WRL*
+
+# Local manuscript revisions, advisor replies and fixed presentation-asset packaging.
+/floodllm/figures/assemble_provisional_group_sem.py
+/floodllm/figures/package_provisional_figures.py
+/floodllm/figures/sync_binary_sem_deck.py
+/floodllm/figures/binary_static_significance.py
+/floodllm/figures/build_final_sets.py
+/paper/apply_professor_comment_replies.py
+/paper/audit_v2_2.py
+/paper/build_professor_comment_response.py
+/paper/build_v2_2_manuscript.py
+/paper/update_v2_2_figures.py

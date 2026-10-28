@@ -11,6 +11,12 @@ finished arm would not reproduce — and every downstream number would inherit t
     python scripts/rebuild_full37.py                    # gemma_full37, needs all 10 runs
     python scripts/rebuild_full37.py --arm X --runs 10
     python scripts/rebuild_full37.py --force            # accept fewer complete runs (states how many)
+
+``--arm`` selects the arm whose own CFA/SEM is rebuilt.  The final cross-model
+figures always pair ``--gemma-arm`` with ``--sonnet-arm``; this prevents a
+Sonnet rebuild from being drawn in a panel labelled Gemma.  Use the legacy
+``sonnet46_nothink`` only when intentionally rebuilding the earlier 24-item
+record.
 """
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
@@ -34,7 +40,9 @@ from floodllm.paths import ARMS                                      # noqa: E40
 ap = argparse.ArgumentParser()
 ap.add_argument("--arm", default="gemma_full37")
 ap.add_argument("--runs", type=int, default=10, help="how many complete runs are required")
-ap.add_argument("--sonnet-arm", default="sonnet46_nothink",
+ap.add_argument("--gemma-arm", default="gemma_full37",
+                help="Gemma arm for the final controlled cross-model figures")
+ap.add_argument("--sonnet-arm", default="sonnet_full37",
                 help="arm for the second panel of the manuscript's cross-model figures")
 ap.add_argument("--force", action="store_true", help="proceed with fewer complete runs")
 args = ap.parse_args()
@@ -101,7 +109,7 @@ print("\n  manuscript Fig 7/8/9/10 (cross-model; writes paper/main/figures)")
 try:
     from floodllm.figures import cross_model_3way as X                # noqa: E402
     with quiet():
-        X.main(gemma=args.arm, sonnet=args.sonnet_arm)
+        X.main(gemma=args.gemma_arm, sonnet=args.sonnet_arm)
     print("  cross_model_3way   OK")
 except Exception as exc:                                              # noqa: BLE001
     print(f"  cross_model_3way   FAILED  {type(exc).__name__}: {str(exc).splitlines()[0][:90]}")

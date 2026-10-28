@@ -302,7 +302,7 @@ def compute_levels_spread(arm, ai_items=None, human_items=None):
     tag = cfg["singlerun_tag"]
     ai_items = _arm_item_set(arm, ai_items)
     human = build_survey_dataset(grouping="mgnmg")
-    ai = pd.read_csv(cfg["singlerun_csv"])
+    ai = load_llm_dataset(cfg["singlerun_csv"])
     alpha_items = reliability_ITEMS if ai_items is None else ai_items
     incoherent = {c for c in CONS
                   if alpha_for_construct(ai, c, items_by_con=alpha_items) < INCOH_THRESH}
@@ -694,7 +694,7 @@ def compute_equity(arm, model="figure3", ai_items=None, human_items=None):
     tag = cfg["singlerun_tag"]
     ai_items = _arm_item_set(arm, ai_items)
     human = build_survey_dataset(grouping="mgnmg")
-    ai_spread = pd.read_csv(cfg["singlerun_csv"])
+    ai_spread = load_llm_dataset(cfg["singlerun_csv"])
     ai_sem = load_llm_dataset(cfg["singlerun_csv"])
     model_name = EQUITY_NAME_MAP.get(tag, tag)
 

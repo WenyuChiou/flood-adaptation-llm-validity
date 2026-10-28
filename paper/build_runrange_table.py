@@ -54,6 +54,8 @@ KEY = "run_range"
 # the one labelled "gemma" there. The failure was visible in the supplement: Table S9 puts gemma's
 # social-capital alpha at 0.874 while the bracket here claimed [0.784, 0.834]. A stability range
 # that does not contain the value it is the stability of is worse than no range.
+# LEGACY REPORTING SWITCH: sonnet46_nothink is the earlier 24-item arm.
+# Move this to sonnet_full37 only after the new arm passes the run-completeness gate.
 ARMS_SHOWN = [("gemma_full37", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
 
 def _arm_items(arm):
@@ -117,7 +119,8 @@ def build():
     caption = ("Run-to-run stability of the response distributions across the ten independent "
                "generation runs. Each cell reports the median across runs and, in brackets, the "
                "smallest and largest value obtained in any single run.")
-    footnote = ("Ten independent runs per model, each generating all 937 household profiles. "
+    footnote = ("Ten independent runs per model generated all 937 fielded household profiles; "
+                "the common analysis exclusion was then applied, leaving 936 households per run. "
                 "The SD ratio is the LLM-generated standard deviation divided by the standard "
                 "deviation of the human survey responses for the same variable; values below 1 "
                 "indicate narrower household-to-household variation than the survey. A bracket is "

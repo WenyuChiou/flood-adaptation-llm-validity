@@ -1,4 +1,4 @@
-"""Cross-model 3-way main-text figures (Human | Gemma 4:12B | Claude Sonnet 4.6).
+"""Definitive paper comparisons (Human | Gemma 4:12B | Claude Sonnet 4.6).
 
 Consolidates the three comparison figures into one reproducible builder. They were
 previously generated ad-hoc (no committed source); this module restores the
@@ -6,14 +6,13 @@ outputs/ -> regenerable contract the paper README assumes.
 
   Fig 7  fig_levels_spread_3way    pooled construct distributions + FI (variance compression)
   Fig 8  fig_structure_2panel      path-coefficient concordance, gemma | sonnet
-  Fig 9  fig_levels_bygroup_3way   MG vs NMG by-group distributions + FI, AI-vs-human stars
-  Fig 10 fig_structure_bygroup     MG vs NMG by-group structure concordance
+  Group fig_structure_bygroup      MG vs NMG group-specific structure concordance
 
-These last two were listed the other way round until 2026-08-20, against the manuscript, which
-reaches the by-group DISTRIBUTIONS at Fig. 9 and the by-group PATHS at Fig. 10. Nothing broke --
-no filename carries a number -- but the docstring is what a reader consults to find which function
-draws which exhibit, and it sent them to the wrong one. The numbers live in the manuscript; this
-list only records where they land.
+The old ``fig_levels_bygroup_3way`` layout compared Human with each LLM separately
+inside MG and NMG panels.  It did not directly show whether the MG--NMG difference
+seen in one response source was present in another, so it is retained only as a
+legacy callable and is not produced by :func:`main`.  The direct within-source
+MG--NMG comparison is built by :mod:`floodllm.figures.group_difference`.
 
 Run:  PYTHONPATH=. python -m floodllm.figures.cross_model_3way
 Writes PNG to outputs/gemma_vs_sonnet/figures/ and syncs to paper/main/figures/.
@@ -38,11 +37,12 @@ from matplotlib.patches import Patch
 from scipy.stats import ttest_ind
 
 from floodllm import config, paths
-from floodllm.datasets import build_survey_dataset
+from floodllm.datasets import build_survey_dataset, load_llm_dataset
 from floodllm.analysis.stats_providers import (
     CONS, FI, ARMS,
     compute_levels_spread, compute_equity, compute_structure_runs, compute_equity_runs,
 )
+from floodllm.analysis.multiplicity import holm_adjust, significance_label
 from floodllm.figures import style as F
 from floodllm.figures._labels import annotate_scatter, marker_halo
 from floodllm.paths import ROOT
@@ -76,7 +76,14 @@ PAPER = ROOT / "paper" / "main" / "figures"
 GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
 # Prose names, matching the manuscript's figure captions. The raw identifiers belong in Table S5,
 # where the exact model string is the point.
-GEMMA_NAME, SONNET_NAME = "Gemma 4:12B", "Claude Sonnet 4.6"
+GEMMA_NAME = "Gemma 4:12B"
+SONNET_NAME = "Claude Sonnet 4.6"
+
+
+def sonnet_display_name(arm):
+    """Describe the instrument of the selected Sonnet arm."""
+    suffix = "\n(legacy 24-item arm)" if ARMS[arm].get("legacy", False) else ""
+    return SONNET_NAME + suffix
 
 
 def _fi_colname(df):
@@ -120,9 +127,13 @@ FS_STRUCT_BG = dict(tick=11, label=12, title=14, legend=10, annot=8, panel=12)  
 FI_GAP_SPREAD = 0.18    # Fig 7 (base construct spacing = 1.0)
 FI_GAP_BYGROUP = 0.15   # Fig 9 (base construct spacing = X below)
 
-LEG = [Patch(fc=CH[0], ec=CH[1], label="Human"),
-       Patch(fc=CG[0], ec=CG[1], ls="--", label=GEMMA_NAME),
-       Patch(fc=CS[0], ec=CS[1], ls="--", label=SONNET_NAME)]
+def comparison_legend(sonnet=SONNET):
+    return [Patch(fc=CH[0], ec=CH[1], label="Human"),
+            Patch(fc=CG[0], ec=CG[1], ls="--", label=GEMMA_NAME),
+            Patch(fc=CS[0], ec=CS[1], ls="--", label=sonnet_display_name(sonnet))]
+
+
+LEG = comparison_legend()
 
 
 def hv(ax, d, pos, side, face, edge, alpha, medoff, dashed=False, w=0.8):
@@ -151,7 +162,7 @@ def _star(ai, h):
     if len(ai) < 2 or len(h) < 2:
         return None
     p = ttest_ind(ai, h, equal_var=False)[1]
-    return "***" if p < .001 else "**" if p < .01 else "*" if p < .05 else None
+    return significance_label(p)
 
 
 def _save(fig, stem, dest=None):
@@ -172,26 +183,48 @@ def _save(fig, stem, dest=None):
         shutil.copy(out / f"{stem}.png", dest / f"{stem}.png")
 
 
+def adjusted_pooled_mean_pvalues(panel_values):
+    """Use one fixed Human--Gemma/Sonnet family for paper and talk cuts."""
+    raw_p = []
+    for _, human, gemma, sonnet in panel_values:
+        raw_p.extend([
+            float(ttest_ind(gemma, human, equal_var=False, nan_policy="omit").pvalue),
+            float(ttest_ind(sonnet, human, equal_var=False, nan_policy="omit").pvalue),
+        ])
+    adjusted = holm_adjust(raw_p)
+    return {
+        (construct, source): float(adjusted[2 * index + offset])
+        for index, (construct, *_values) in enumerate(panel_values)
+        for offset, source in enumerate(("gemma", "sonnet"))
+    }
+
+
 def fig_spread(gemma=GEMMA, sonnet=SONNET, dest=None):
     """Fig 7: pooled distributions, Human vs gemma vs sonnet, FI panel set apart."""
     g = compute_levels_spread(gemma); s = compute_levels_spread(sonnet)
     gd = {r.construct: (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in g.itertuples()}
     sd_ = {r.construct: np.asarray(r.ai_values, float) for r in s.itertuples()}
     hum = build_survey_dataset(grouping="mgnmg")
-    aig = pd.read_csv(ARMS[gemma]["singlerun_csv"]); ais = pd.read_csv(ARMS[sonnet]["singlerun_csv"])
+    aig = load_llm_dataset(ARMS[gemma]["singlerun_csv"]); ais = load_llm_dataset(ARMS[sonnet]["singlerun_csv"])
     panels = list(CONS) + [FI]; xpos = []
-    fig, ax = plt.subplots(figsize=(11, 4.8))
-    for i, c in enumerate(panels):
-        x = i + (FI_GAP_SPREAD if c == FI else 0.0); xpos.append(x)
+    panel_values = []
+    for c in panels:
         if c == FI:
             h = np.asarray(hum["INS"], float)
             gg = _fi_col(aig); ss = _fi_col(ais)
         else:
             h, gg = gd[c]; ss = sd_[c]
+        panel_values.append((c, h, gg, ss))
+    adjusted_p = adjusted_pooled_mean_pvalues(panel_values)
+
+    fig, ax = plt.subplots(figsize=(11, 4.8))
+    for i, (c, h, gg, ss) in enumerate(panel_values):
+        x = i + (FI_GAP_SPREAD if c == FI else 0.0); xpos.append(x)
         hv(ax, h, x, "L", CH[0], CH[1], 0.85, 0.17)
         hv(ax, gg, x, "R", CG[0], CG[1], 0.5, 0.13, dashed=True)
         hv(ax, ss, x, "R", CS[0], CS[1], 0.5, 0.30, dashed=True)
-        gsig = _star(gg, h); ssig = _star(ss, h)   # AI vs human (Welch's t), pooled
+        gsig = significance_label(adjusted_p[(c, "gemma")])
+        ssig = significance_label(adjusted_p[(c, "sonnet")])
         if gsig:
             ax.text(x + 0.20, 5.34, gsig, color=CG[1], fontsize=FS_VIOLIN["annot"], ha="center", fontweight="bold")
         if ssig:
@@ -201,7 +234,7 @@ def fig_spread(gemma=GEMMA, sonnet=SONNET, dest=None):
     ax.tick_params(axis="y", labelsize=FS_VIOLIN["tick"])
     ax.set_ylim(0.8, 5.5); ax.set_ylabel("Score per household (1–5)", fontsize=FS_VIOLIN["label"])
     ax.spines[["top", "right"]].set_visible(False)
-    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.06))
+    fig.legend(handles=comparison_legend(sonnet), loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.06))
     fig.tight_layout(rect=[0, 0, 1, 0.97])
     _save(fig, "fig_levels_spread_3way", dest); plt.close(fig)
 
@@ -213,7 +246,7 @@ def fig_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
         return {(r.construct, r.group): (np.asarray(r.human_values, float), np.asarray(r.ai_values, float)) for r in sp.itertuples()}
     G = bg(gemma); S = bg(sonnet)
     hum = build_survey_dataset(grouping="mgnmg")
-    aig = pd.read_csv(ARMS[gemma]["singlerun_csv"]); ais = pd.read_csv(ARMS[sonnet]["singlerun_csv"])
+    aig = load_llm_dataset(ARMS[gemma]["singlerun_csv"]); ais = load_llm_dataset(ARMS[sonnet]["singlerun_csv"])
 
     def fi(df, grp, col):
         d = df[df["group"] == grp]; return np.asarray(d[col], float)
@@ -249,7 +282,7 @@ def fig_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
                 fontweight="bold", va="bottom", ha="left")
         ax.spines[["top", "right"]].set_visible(False)
     axes[0].set_ylabel("Score per household (1–5)", fontsize=FS_VIOLIN["label"])
-    fig.legend(handles=LEG, loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.03))
+    fig.legend(handles=comparison_legend(sonnet), loc="upper center", ncol=3, frameon=False, fontsize=FS_VIOLIN["legend"], bbox_to_anchor=(0.5, 1.03))
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     _save(fig, "fig_levels_bygroup_3way", dest); plt.close(fig)
 
@@ -282,7 +315,7 @@ def fig_structure(gemma=GEMMA, sonnet=SONNET, dest=None):
 
     fig, axes = plt.subplots(1, 2, figsize=(210 * F.MM, 120 * F.MM))
     shapes = panel(axes[0], compute_structure_runs(gemma, "fe"), GEMMA_NAME)
-    shapes |= panel(axes[1], compute_structure_runs(sonnet, "fe"), SONNET_NAME)
+    shapes |= panel(axes[1], compute_structure_runs(sonnet, "fe"), sonnet_display_name(sonnet))
     for j, ax in enumerate(axes):
         ax.text(-0.02, 1.04, f"({chr(97 + j)})", transform=ax.transAxes, fontsize=FS_STRUCT["panel"],
                 fontweight="bold", va="bottom", ha="left")
@@ -356,7 +389,7 @@ def fig_structure_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
         axes[0, c].set_title(f"{grp} (n={n})", fontsize=FS_STRUCT_BG["title"], fontweight="bold")
         axes[1, c].set_xlabel("Human β", fontsize=FS_STRUCT_BG["label"])
     axes[0, 0].set_ylabel(f"{GEMMA_NAME}\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
-    axes[1, 0].set_ylabel(f"{SONNET_NAME}\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
+    axes[1, 0].set_ylabel(f"{sonnet_display_name(sonnet)}\nLLM β", fontsize=FS_STRUCT_BG["label"], fontweight="bold")
     sh = [plt.Line2D([], [], marker=F.PATH_SHAPE[k], ls="none", ms=8, mfc="#cfcfcf", mec="#222", mew=0.6, label=l)
           for k, l in [("SC", "SC→"), ("PA", "PA→"), ("FE", "FE→"), ("FI", "→FI")] if k in shapes]
     co = [Patch(fc=F.APPRAISAL_COLOR[k], ec="#222", lw=0.4, label=k) for k in ["TP", "CP", "SP"]]
@@ -370,9 +403,9 @@ def fig_structure_bygroup(gemma=GEMMA, sonnet=SONNET, dest=None):
 def main(gemma=GEMMA, sonnet=SONNET, dest=None):
     fig_spread(gemma, sonnet, dest)
     fig_structure(gemma, sonnet, dest)
-    fig_bygroup(gemma, sonnet, dest)
     fig_structure_bygroup(gemma, sonnet, dest)
-    print(f"rebuilt Fig 7-10 for {GEMMA_NAME} ({gemma}) vs {SONNET_NAME} ({sonnet}) "
+    print(f"rebuilt definitive source-comparison figures for {GEMMA_NAME} ({gemma}) "
+          f"vs {sonnet_display_name(sonnet)} ({sonnet}) "
           f"-> {PAPER.relative_to(ROOT)}; source: {OUT.relative_to(ROOT)}")
 
 

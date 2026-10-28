@@ -50,8 +50,8 @@ REGISTRY = {
         display="mistral:7b, score-only", arm="mistral7_nothink", out_root="outputs/mistral-7b",
         is_si=True, frozen=False,
         usage_json="outputs/mistral-7b/usage_mistral-7b_itemwise_nothink.json"),
-    "sonnet46_nothink": ModelEntry(              # frontier cross-model (professor: candidate MAIN), NOT frozen
-        display="claude-sonnet-4-6, score-only", arm="sonnet46_nothink", out_root="outputs/sonnet-4-6",
+    "sonnet46_nothink": ModelEntry(              # LEGACY: old 24-human-retained-item arm
+        display="LEGACY claude-sonnet-4-6, human-retained 24 items", arm="sonnet46_nothink", out_root="outputs/sonnet-4-6",
         is_si=False, frozen=False,
         usage_json="outputs/sonnet-4-6/usage_sonnet-4-6_itemwise_nothink.json"),
     # Discussion-only ablations on gemma4:12b (mechanism/robustness; SI). Outputs isolated under

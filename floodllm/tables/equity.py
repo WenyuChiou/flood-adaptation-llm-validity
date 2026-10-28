@@ -37,7 +37,7 @@ NULL_BETA = 0.10   # |standardized beta| below this = ~zero (no reliable path on
 
 
 def star(p_value):
-    return "***" if p_value < .001 else "**" if p_value < .01 else "*" if p_value < .05 else ""
+    return "*" if p_value < .05 else ""
 
 
 def _fmt_beta(value, p_value):
@@ -179,7 +179,7 @@ def render(arm="nothink", model="figure3"):   # figure3 = table-registry / back-
     print(f"\nTABLE C (sec 4.4 within-group STRUCTURE): per-group standardized beta, human / LLM "
           f"({MODEL_DISPLAY.get(model, model)} model); LLM = median of {n_runs} runs. "
           f"VERDICT = sign+existence (magnitude NOT read).", file=out)
-    print("significance: *** p<.001  ** p<.01  * p<.05  (blank = n.s.); MG (n=148) is power-limited; "
+    print("significance: * p<.05 (blank = n.s.); MG (n=148) is power-limited; "
           "per-path run range is in structural_betas_by_group.csv.", file=out)
     print(" #  %-22s %-19s %-13s %-19s %-13s"
           % ("path", "MG  H / LLM", "MG verdict", "NMG  H / LLM", "NMG verdict"), file=out)

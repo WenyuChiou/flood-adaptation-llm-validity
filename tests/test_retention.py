@@ -6,6 +6,7 @@ would silently change what the paper claims: which frame purification runs on, a
 the human side is taken as published rather than re-derived.
 """
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,6 +24,8 @@ ALL_ITEMS = [i for v in FULL.values() for i in v]
 def human():
     """Fitted once. It is a 37-item model on every analysed respondent, and refitting it per test is both
     slow and pointless -- every test below reads the same fixed published set."""
+    if not Path(config.SURVEY_CSV).exists():
+        pytest.skip("private human CFA reference data absent")
     return human_reference()
 
 
@@ -72,7 +75,7 @@ def test_human_loadings_cover_all_37_items(human):
 
 # ── the generated side ───────────────────────────────────────────────────────
 @pytest.fixture
-def synthetic_arm(tmp_path):
+def synthetic_arm(tmp_path, monkeypatch):
     """A 3-run arm with four items planted to load ~0.15 — purification must find exactly those."""
     rng = np.random.default_rng(3)
     n, runs = 300, 3
@@ -96,6 +99,15 @@ def synthetic_arm(tmp_path):
                     "parse_success": True, "retry_count": 0}) + "\n")
     ARMS["_test_synth"] = {"checkpoint": str(ck), "singlerun_csv": str(tmp_path / "sr.csv"),
                            "singlerun_tag": "synth", "full_instrument": True, "frozen": False}
+    # The generated-arm tests do not test the private human CFA fit.
+    from floodllm.analysis.purify import PurifyResult
+    reference = PurifyResult(
+        retained={c: list(config.CONSTRUCT_ITEMS[c]) for c in FULL},
+        dropped={c: [(i, 0.2) for i in items if i not in config.CONSTRUCT_ITEMS[c]]
+                 for c, items in FULL.items()},
+        loadings={c: {i: 0.8 for i in items} for c, items in FULL.items()},
+        non_identifiable=[], trace=[], n=n)
+    monkeypatch.setattr("floodllm.analysis.retention.human_reference", lambda **kwargs: reference)
     yield "_test_synth", weak, n, runs
     ARMS.pop("_test_synth", None)
 

@@ -28,9 +28,9 @@ class Counting(MockBackend):
         return super().complete(prompt)
 
 
-@pytest.fixture(scope="module")
-def survey():
-    return load_survey()
+@pytest.fixture
+def survey(synthetic_survey):
+    return synthetic_survey
 
 
 def _keys(responses):
