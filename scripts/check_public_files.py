@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Check the Git index (or one committed tree), without printing file contents."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+
+ROOT_FILES = {
+    ".gitignore", "README.md", "requirements.txt", "config.py", "conftest.py",
+    "llm_backends.py", "run_elicitation.py",
+}
+EXACT_FILES = {
+    "analysis/fidelity_scan.py",
+    "data/README.md",
+    "data/elicited/fiwg12bD3/FROZEN.sha256",
+    "data/elicited/fiwg12bD3/PROVENANCE.md",
+    "tests/repro_expected.json",
+    ".github/workflows/public-files.yml",
+}
+SOURCE_DIRS = {"floodllm", "src", "scripts", "tests"}
+SOURCE_SUFFIXES = {".py", ".sh", ".ps1"}
+MAX_BYTES = 1024 * 1024
+SECRET_PATTERNS = (
+    ("anthropic-key", re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,}")),
+    ("openai-key", re.compile(rb"sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}")),
+    ("github-token", re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{30,})")),
+    ("aws-access-key", re.compile(rb"(?:AKIA|ASIA)[A-Z0-9]{16}")),
+    ("private-key", re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
+    ("credential-url", re.compile(rb"https?://[^/\s:@]+:[^/\s@]+@")),
+)
+
+
+def allowed_path(name: str) -> bool:
+    parts = PurePosixPath(name).parts
+    if not parts or ".." in parts or name.startswith("/"):
+        return False
+    if name in ROOT_FILES or name in EXACT_FILES:
+        return True
+    if PurePosixPath(name).suffix not in SOURCE_SUFFIXES:
+        return False
+    if any(p.startswith(".") or p in {"__pycache__", "recovery", "node_modules"}
+           for p in parts):
+        return False
+    return parts[0] in SOURCE_DIRS or (parts[0] == "paper" and len(parts) == 2)
+
+
+def git_bytes(git: str, repo: Path, *args: str) -> bytes:
+    return subprocess.run(
+        [git, "-C", str(repo), *args], check=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    ).stdout
+
+
+def scan(repo: Path, git: str = "git", ref: str | None = None) -> dict:
+    if ref is not None and ref.startswith("-"):
+        raise ValueError("A revision cannot start with '-'.")
+    if ref is None:
+        raw = git_bytes(git, repo, "ls-files", "--stage", "-z")
+    else:
+        raw = git_bytes(git, repo, "ls-tree", "-r", "-z", "--full-tree", ref)
+    findings = []
+    count = 0
+    for record in raw.split(b"\0"):
+        if not record:
+            continue
+        meta, raw_name = record.split(b"\t", 1)
+        fields = meta.decode("ascii").split()
+        mode, oid = (fields[0], fields[1]) if ref is None else (fields[0], fields[2])
+        name = raw_name.decode("utf-8", "surrogateescape")
+        count += 1
+        if ref is None and fields[2] != "0":
+            findings.append({"path": name, "reason": "unmerged-index-entry"})
+            continue
+        if mode not in {"100644", "100755"}:
+            findings.append({"path": name, "reason": "nonregular-file-or-submodule"})
+            continue
+        if not allowed_path(name):
+            findings.append({"path": name, "reason": "outside-code-publication-boundary"})
+            continue
+        size = int(git_bytes(git, repo, "cat-file", "-s", oid))
+        if size > MAX_BYTES:
+            findings.append({"path": name, "reason": "oversize-source-file"})
+            continue
+        content = git_bytes(git, repo, "cat-file", "blob", oid)
+        if b"\0" in content:
+            findings.append({"path": name, "reason": "binary-content"})
+            continue
+        for reason, pattern in SECRET_PATTERNS:
+            match = pattern.search(content)
+            if match:
+                findings.append({
+                    "path": name, "reason": reason,
+                    "line": content[:match.start()].count(b"\n") + 1,
+                })
+    return {
+        "status": "FAIL" if findings else "PASS",
+        "scope": ref if ref is not None else "git-index",
+        "files_checked": count, "findings": findings,
+        "limits": "Path and known credential-pattern checks; not a history or general PII audit.",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--git", default=os.environ.get("GIT_EXECUTABLE", "git"))
+    parser.add_argument("--ref", help="Check a committed revision instead of the index.")
+    args = parser.parse_args()
+    try:
+        result = scan(args.repo, args.git, args.ref)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        # Never echo captured Git output, which may contain confidential material.
+        print(json.dumps({"status": "ERROR", "error_type": type(exc).__name__}))
+        return 2
+    print(json.dumps(result, ensure_ascii=True, indent=2))
+    return 0 if result["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

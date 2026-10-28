@@ -1,52 +1,76 @@
-# Python
+# Code-only publication boundary. Research files stay on the local filesystem.
+/*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/config.py
+!/conftest.py
+!/llm_backends.py
+!/run_elicitation.py
+!/.github/
+!/floodllm/
+!/src/
+!/scripts/
+!/tests/
+!/paper/
+!/analysis/
+!/data/
+
+# Keep paper-building source, not manuscripts, review copies, tables or figures.
+/paper/*
+!/paper/*.py
+!/paper/*.sh
+
+# Keep the standalone analysis utility; writing plans and source extracts are local.
+/analysis/*
+!/analysis/fidelity_scan.py
+
+# Retain only non-identifying frozen-input integrity records and input guidance.
+/data/*
+!/data/README.md
+!/data/elicited/
+/data/elicited/*
+!/data/elicited/fiwg12bD3/
+/data/elicited/fiwg12bD3/*
+!/data/elicited/fiwg12bD3/FROZEN.sha256
+!/data/elicited/fiwg12bD3/PROVENANCE.md
+
+# Credentials, environments and caches at any directory depth.
+.env*
+*.key
+*_api_key*.txt
+*.pem
+*.p12
+*.pfx
 __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
 .venv/
 venv/
+node_modules/
+.codebase-memory/
 
-# Secrets — NEVER commit API keys
-*.key
-*_api_key*.txt
-.env
-
-# Survey microdata — NOT committed (household privacy / IRB); available on request
-*.xlsx
-processed_data_value*.csv
-
-# Bulky / regenerable run artifacts
-outputs/llm_raw_*.json
-outputs/llm_checkpoint_*.jsonl
-outputs/_pilot_*.log
-# derived AI construct-score CSVs (regenerable from data/elicited/ frozen checkpoints)
-outputs/ai_sem_data/
-
-# Advisor's pre-redesign results — kept locally for provenance, not part of the public repo
-archive/professor/outputs_pre_redesign/
-
-# Augmented 2026-06-06: catch subdir checkpoints + run logs/scratch the patterns above miss
+# Generated research artifacts and temporary files, including those in source folders.
+*.csv
+*.tsv
 *.jsonl
-llm_raw_*.json
-outputs/*.log
-_*.log
-_*.pid
-outputs/_*
-*.abandoned
-
-# Scratch / reference / autosave (keep on disk, out of git): agent logs, reference PDFs,
-# run-launcher scripts, drawio autosave backups.
-.ai/
-ref/
-_*.sh
-.$*
+*.parquet
+*.xlsx
+*.doc
+*.docx
+*.ppt
+*.pptx
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.drawio
+*.zip
+*.log
+*.tmp
+*.bak
 *.drawio.bkp
-
-# per-model elicitation DATA (checkpoints / raw dumps / SEM-data CSVs) at outputs/ root OR any
-# outputs/<model-slug>/ dir. Figures, tables, and usage_*.json stay tracked.
-outputs/**/llm_checkpoint_*.jsonl
-outputs/**/llm_raw_*.json
-outputs/**/llm_sem_data_*.csv
-
-# Office lock/temp files (created while a .docx/.xlsx is open)
 ~$*
+~WRL*
