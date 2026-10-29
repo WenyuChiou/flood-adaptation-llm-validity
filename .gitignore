@@ -2,6 +2,8 @@
 /*
 !/.gitignore
 !/README.md
+!/CITATION.cff
+!/CITATION.bib
 !/requirements.txt
 !/config.py
 !/conftest.py
@@ -15,6 +17,15 @@
 !/paper/
 !/analysis/
 !/data/
+!/docs/
+
+# Only the public experiment overview and its editable source belong in docs.
+/docs/*
+!/docs/assets/
+/docs/assets/*
+!/docs/assets/experiment-workflow.html
+!/docs/assets/experiment-workflow.svg
+!/docs/assets/experiment-workflow.png
 
 # Keep paper-building source, not manuscripts, review copies, tables or figures.
 /paper/*
@@ -86,3 +97,7 @@ node_modules/
 /paper/build_professor_comment_response.py
 /paper/build_v2_2_manuscript.py
 /paper/update_v2_2_figures.py
+
+# Exact documentation-image exceptions to the generated-artifact rules above.
+!/docs/assets/experiment-workflow.svg
+!/docs/assets/experiment-workflow.png
