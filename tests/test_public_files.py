@@ -60,6 +60,46 @@ class PublicFilesTests(unittest.TestCase):
         self.assertEqual(result["findings"][0]["reason"],
                          "outside-code-publication-boundary")
 
+    def test_project_citation_and_exact_workflow_assets_are_allowed(self):
+        names = ["CITATION.cff", "CITATION.bib",
+                 "docs/assets/experiment-workflow.html",
+                 "docs/assets/experiment-workflow.svg",
+                 "docs/assets/experiment-workflow.png"]
+        for name in names:
+            self.put(name, "Public experiment overview.\n")
+            if name.endswith(".png"):
+                (self.repo / name).write_bytes((ROOT / name).read_bytes())
+        self.git("add", "--", *names)
+        code, result = self.check()
+        self.assertEqual(code, 0)
+        self.assertEqual(result["files_checked"], len(names))
+
+    def test_changed_workflow_png_is_rejected_even_at_approved_path(self):
+        name = "docs/assets/experiment-workflow.png"
+        self.put(name, "")
+        image = (ROOT / name).read_bytes()
+        (self.repo / name).write_bytes(image)
+        self.git("add", "--", name)
+        self.assertEqual(self.check()[0], 0)
+        (self.repo / name).write_bytes(image + b"private appended content")
+        self.git("add", "--", name)
+        code, result = self.check()
+        self.assertEqual(code, 1)
+        self.assertEqual(result["findings"][0]["reason"], "unapproved-binary-content")
+
+    def test_neighboring_documentation_artifacts_remain_private(self):
+        names = ["docs/assets/households.png", "docs/assets/draft.svg",
+                 "docs/assets/review.html", "docs/assets/experiment-workflow.svg.bak",
+                 "docs/CITATION.cff", "CITATION-private.bib"]
+        for name in names:
+            self.put(name, "Local-only artifact.\n")
+        self.git("add", "--", *names)
+        code, result = self.check()
+        self.assertEqual(code, 1)
+        self.assertEqual(len(result["findings"]), len(names))
+        self.assertTrue(all(x["reason"] == "outside-code-publication-boundary"
+                            for x in result["findings"]))
+
     def test_forced_local_revision_tool_is_rejected(self):
         self.put("paper/apply_professor_comment_replies.py", "REPLY = 'local-only'\n")
         self.git("add", "--", "paper/apply_professor_comment_replies.py")
@@ -111,6 +151,19 @@ class PublicFilesTests(unittest.TestCase):
             self.assertEqual(
                 subprocess.run([GIT, "-C", str(self.repo), "check-ignore", "--quiet",
                                 "--no-index", "--", name]).returncode, 1, name)
+
+        for name in ["CITATION.cff", "CITATION.bib",
+                     "docs/assets/experiment-workflow.html",
+                     "docs/assets/experiment-workflow.svg",
+                     "docs/assets/experiment-workflow.png"]:
+            self.assertEqual(
+                subprocess.run([GIT, "-C", str(self.repo), "check-ignore", "--quiet",
+                                "--no-index", "--", name]).returncode, 1, name)
+        for name in ["docs/assets/households.png", "docs/assets/draft.svg",
+                     "docs/assets/review.html", "CITATION-private.bib"]:
+            self.assertEqual(
+                subprocess.run([GIT, "-C", str(self.repo), "check-ignore", "--quiet",
+                                "--no-index", "--", name]).returncode, 0, name)
 
 
 if __name__ == "__main__":

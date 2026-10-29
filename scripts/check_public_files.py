@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -11,7 +12,7 @@ import subprocess
 
 ROOT_FILES = {
     ".gitignore", "README.md", "requirements.txt", "config.py", "conftest.py",
-    "llm_backends.py", "run_elicitation.py",
+    "llm_backends.py", "run_elicitation.py", "CITATION.cff", "CITATION.bib",
 }
 EXACT_FILES = {
     "analysis/fidelity_scan.py",
@@ -20,6 +21,14 @@ EXACT_FILES = {
     "data/elicited/fiwg12bD3/PROVENANCE.md",
     "tests/repro_expected.json",
     ".github/workflows/public-files.yml",
+    "docs/assets/experiment-workflow.html",
+    "docs/assets/experiment-workflow.svg",
+    "docs/assets/experiment-workflow.png",
+}
+# Only the visually reviewed public overview may cross the binary boundary.
+PUBLIC_BINARY_SHA256 = {
+    "docs/assets/experiment-workflow.png":
+        "3ec29eca45524cc90fed11ccdae6cc172a90ed35d517b2617d96dbba726f53a5",
 }
 SOURCE_DIRS = {"floodllm", "src", "scripts", "tests"}
 SOURCE_SUFFIXES = {".py", ".sh", ".ps1"}
@@ -101,6 +110,10 @@ def scan(repo: Path, git: str = "git", ref: str | None = None) -> dict:
             findings.append({"path": name, "reason": "oversize-source-file"})
             continue
         content = git_bytes(git, repo, "cat-file", "blob", oid)
+        if name in PUBLIC_BINARY_SHA256:
+            if hashlib.sha256(content).hexdigest() != PUBLIC_BINARY_SHA256[name]:
+                findings.append({"path": name, "reason": "unapproved-binary-content"})
+            continue
         if b"\0" in content:
             findings.append({"path": name, "reason": "binary-content"})
             continue

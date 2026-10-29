@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: >-
+  If you use this research code, please cite the associated manuscript
+  listed under preferred-citation. Software-author metadata follows repository
+  commit attribution; the manuscript citation lists its seven authors.
+type: software
+title: "FloodLLM: Human–LLM Comparisons of Household Flood Insurance Decisions"
+authors:
+  - family-names: Chiou
+    given-names: Wenyu
+repository-code: "https://github.com/WenyuChiou/flood-adaptation-llm-validity"
+url: "https://github.com/WenyuChiou/flood-adaptation-llm-validity#readme"
+preferred-citation:
+  type: unpublished
+  authors:
+    - family-names: Chiou
+      given-names: Wenyu
+    - family-names: Yang
+      given-names: Y. C. Ethan
+    - family-names: Sapat
+      given-names: Alka
+    - family-names: Casagrande
+      given-names: David
+    - family-names: Tanaka
+      given-names: Tomohiro
+    - family-names: Yotsui
+      given-names: Saki
+    - family-names: Otsuyama
+      given-names: Kensuke
+  title: >-
+    Household Flood Insurance Willingness and Decision-Making Pathways:
+    A Comparison of Responses from Humans and Large Language Models
+  year: 2026
+  notes: Unpublished manuscript.
