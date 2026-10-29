@@ -23,7 +23,7 @@ it cannot faithfully reconstruct a `python -c` or `python -m` invocation and seg
 this WARNS instead, loudly and with the exact command, and lets the caller decide.
 
     PYTHONHASHSEED=0 python -m paper.build_si_tables
-    PYTHONHASHSEED=0 python scripts/rebuild_full37.py
+    PYTHONHASHSEED=0 python scripts/rebuild_survey_results.py
 """
 import os
 import sys

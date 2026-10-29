@@ -26,7 +26,7 @@ from floodllm.prompts import (
 )
 
 
-TARGETS = ("sonnet_full37", "gemma_noperp_full37", "gemma_noflood_full37")
+TARGETS = ("sonnet_survey", "gemma_context_only", "gemma_partial_profile")
 RUNS = 10
 
 

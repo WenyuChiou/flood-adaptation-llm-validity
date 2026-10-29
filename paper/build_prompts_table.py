@@ -83,7 +83,7 @@ def example_prompts():
     persona = build_persona_prompt(prof)
     # THE INSTRUMENT THE REPORTED ARM ASKED, not the one an earlier arm asked. Two things were
     # wrong here and both made this table describe an elicitation that did not happen:
-    #   CONSTRUCT_ITEMS is the human-purified 24. gemma_full37 was asked CONSTRUCT_ITEMS_FULL, all
+    #   CONSTRUCT_ITEMS is the human-purified 24. gemma_survey was asked CONSTRUCT_ITEMS_FULL, all
     #   37, so the example showed a shorter question block than the model received.
     #   ITEM_TEXT is the submitted supplement's retyped wording. The arm asked the instrument AS
     #   FIELDED, which differs on seven items -- Q25_5 and Q25_8 substantively.

@@ -229,13 +229,13 @@ def main():
 
         # Where this arm's data lands. Taken from the REGISTRY when --tag names a registered arm,
         # so the run writes exactly where the analysis will later look for it. The previous form
-        # hardcoded "full37" for every --full-instrument invocation, which sent a second
+        # hardcoded one directory for every --full-instrument invocation, which sent a second
         # full-instrument arm (sonnet) into the first one's directory -- next to a live checkpoint.
         arm_cfg = paths.ARMS.get(args.tag) if args.tag else None
         if arm_cfg:
-            run_dir = os.path.dirname(arm_cfg["checkpoint"]) or config.OUTPUT_DIR
+            run_dir = os.path.dirname(paths.ROOT / arm_cfg["checkpoint"]) or config.OUTPUT_DIR
         elif args.full_instrument:
-            run_dir = os.path.join(config.OUTPUT_DIR, "full37")
+            run_dir = os.path.join(config.OUTPUT_DIR, paths.HISTORICAL_SURVEY_OUTPUT_DIR)
         else:
             run_dir = config.OUTPUT_DIR
         os.makedirs(run_dir, exist_ok=True)
@@ -244,7 +244,7 @@ def main():
         if args.full_instrument:
             backend = MeteredBackend(backend)
             # The arm identity is the TAG, which already encodes the model. Hardcoding a name here
-            # would label a llama3 re-run "gemma_full37" in its own provenance file — the precise
+            # would label a llama3 re-run "gemma_survey" in its own provenance file — the precise
             # mislabelling this record exists to prevent.
             meta = RunMetadata(
                 arm=tag, backend=backend, model=model,
@@ -259,7 +259,8 @@ def main():
                 print("  [warn] working tree is dirty: the commit recorded in run_meta/ does not "
                       "fully describe the code that is about to run")
 
-        checkpoint_path = os.path.join(run_dir, f"llm_checkpoint_{tag}.jsonl")
+        checkpoint_path = (str(paths.ROOT / arm_cfg["checkpoint"]) if arm_cfg else
+                           os.path.join(run_dir, f"llm_checkpoint_{tag}.jsonl"))
         _t0 = time.time()
         responses = run_experiment(survey_df, backend, cap, n_runs,
                                    args.seed, checkpoint_path=checkpoint_path,
@@ -274,7 +275,9 @@ def main():
             usage = backend.usage_summary()
             usage.update({"tag": tag, "model": model, "n_runs": n_runs,
                           "wall_clock_s": round(time.time() - _t0, 1)})
-            usage_path = os.path.join(run_dir, f"usage_{tag}.json")
+            usage_path = (str(paths.ROOT / arm_cfg["usage_json"])
+                          if arm_cfg and arm_cfg.get("usage_json") else
+                          os.path.join(run_dir, f"usage_{tag}.json"))
             with open(usage_path, "w", encoding="utf-8") as _f:
                 json.dump(usage, _f, indent=2)
             print(f"[usage] {usage_path}: in={usage['input_tokens']} out={usage['output_tokens']} "
@@ -294,7 +297,9 @@ def main():
         sem_dir = run_dir if args.full_instrument \
             else os.path.join(config.OUTPUT_DIR, "ai_sem_data")
         os.makedirs(sem_dir, exist_ok=True)
-        csv_path = os.path.join(sem_dir, f"llm_sem_data_{tag}.csv")  # derived CSVs live under outputs/ai_sem_data/
+        csv_path = (str(paths.ROOT / arm_cfg["runavg_csv"]) if arm_cfg else
+                    os.path.join(sem_dir, f"llm_sem_data_{tag}.csv"))
+        os.makedirs(os.path.dirname(csv_path) or sem_dir, exist_ok=True)
         raw_path = os.path.join(run_dir, f"llm_raw_{tag}.json")
         sem_df.to_csv(csv_path, index=False)
         with open(raw_path, "w", encoding="utf-8") as f:

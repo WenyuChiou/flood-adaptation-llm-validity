@@ -4,6 +4,22 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = "outputs"
 DATA_DIR = "data"
 
+# Existing experiment files keep their recorded names; public arm names are descriptive.
+HISTORICAL_SURVEY_OUTPUT_DIR = "full37"
+HISTORICAL_ARM_NAMES = {
+    "gemma_survey": ("gemma_full37",),
+    "sonnet_survey": ("sonnet_full37",),
+    "gemma_context_only": ("gemma_noperp_full37",),
+    "gemma_partial_profile": ("gemma_noflood_full37",),
+}
+
+
+def recorded_arm_matches(recorded_name, arm):
+    """Recognize current and historical provenance IDs without mixing arm prefixes."""
+    value = str(recorded_name)
+    return any(value == name or value.startswith(name + "_")
+               for name in (arm, *HISTORICAL_ARM_NAMES.get(arm, ())))
+
 
 def _input(primary, fallback):
     """Prefer the canonical data/ frozen-input location; fall back to the legacy
@@ -66,9 +82,9 @@ ARMS = {
     },
     # LEGACY / OLD SONNET ARM — KEEP READ-ONLY FOR THE CURRENT REPORTED RESULTS.
     # This arm was elicited earlier on the 24 questions retained by the HUMAN
-    # measurement model.  It is not instrument-matched to gemma_full37 and must
+    # measurement model.  It is not instrument-matched to gemma_survey and must
     # never be mistaken for the planned survey-faithful Sonnet experiment below.
-    # New work uses sonnet_full37.  This checkpoint remains registered only so
+    # New work uses sonnet_survey.  This checkpoint remains registered only so
     # the existing manuscript figures and tables stay traceable until replaced.
     "sonnet46_nothink": {
         "checkpoint": "outputs/sonnet-4-6/llm_checkpoint_sonnet-4-6_itemwise_nothink.jsonl",
@@ -109,7 +125,7 @@ ARMS = {
     # and the adaptation battery is the questionnaire's own, routed by tenure exactly as the survey
     # routed it (everyone FI; homeowners also HE + BP; renters also RL). Its item columns and
     # action columns therefore differ from the arms above, and it is read by its own analysis path.
-    "gemma_full37": {
+    "gemma_survey": {
         "checkpoint": "outputs/full37/llm_checkpoint_gemma_full37_itemwise_nothink_fullscale.jsonl",
         "runavg_csv": "outputs/full37/llm_sem_data_gemma_full37_itemwise_nothink_fullscale.csv",
         "singlerun_csv": "outputs/full37/single_run/llm_sem_data_gemma_full37.csv",
@@ -130,17 +146,17 @@ ARMS = {
         "frozen": False,
     },
     # Frontier model on the SAME survey-faithful instrument: all 37 items, adaptation routed by
-    # tenure, administered wording. Paired with gemma_full37 so the two models answer an identical
+    # tenure, administered wording. Paired with gemma_survey so the two models answer an identical
     # questionnaire and the cross-model comparison is instrument-controlled rather than confounded
     # by the older 24-item block. Anthropic API -- real money; see the cost note before launching.
-    "sonnet_full37": {
+    "sonnet_survey": {
         "checkpoint": "outputs/full37_sonnet/llm_checkpoint_sonnet_full37_itemwise_nothink_fullscale.jsonl",
         "runavg_csv": "outputs/full37_sonnet/llm_sem_data_sonnet_full37_itemwise_nothink_fullscale.csv",
         "singlerun_csv": "outputs/full37_sonnet/single_run/llm_sem_data_sonnet_full37.csv",
         "singlerun_tag": "sonnetfull37",
         "usage_json": "outputs/full37_sonnet/usage_sonnet_full37_itemwise_nothink_fullscale.json",
         "run_meta_dir": "outputs/full37_sonnet/run_meta",
-        # Identical to gemma_full37 below the model: same instrument, same wording, same prompt
+        # Identical to gemma_survey below the model: same instrument, same wording, same prompt
         # variant, same ordering, same output cap. The two arms differ ONLY in model, sampling and
         # paths, so any difference in their results is the model rather than the questionnaire.
         "full_instrument": True,
@@ -166,7 +182,7 @@ ARMS = {
         "temperature": 0.7,
         "top_k": 64,
         "legacy": False,
-        "instrument_scope": "fielded_full37",
+        "instrument_scope": "fielded_survey",
         "frozen": False,
     },
     # The two cue ablations, RE-CUT on the survey-faithful instrument. Configured 2026-08-20 and
@@ -185,7 +201,7 @@ ARMS = {
     # stats_providers._arm_item_set. That is wrong here and the default will do it anyway. An
     # ablation compares panels: if each panel carries its own retained set, a difference between
     # panels is a cue effect confounded with an item-set effect, and the figure stops answering its
-    # question. All three panels must be scored on ONE fixed set -- gemma_full37's retained 23, the
+    # question. All three panels must be scored on ONE fixed set -- gemma_survey's retained 23, the
     # measurement model this model produces under the intact protocol -- passed explicitly by the
     # figure builder.
     #
@@ -195,18 +211,18 @@ ARMS = {
     # generated responses carry too little variance to estimate a measurement model. That is a
     # result for Sec 5.1, not only a technical note.
     #
-    # COST, measured off gemma_full37's usage record rather than estimated: 6,437 calls and 6.35 h
+    # COST, measured off gemma_survey's usage record rather than estimated: 6,437 calls and 6.35 h
     # of wall clock per run. One run each, which is what the figure reports and what its caption
     # already claims, is ~13 h for both. Ten runs each would be ~5.3 days and buys an across-run
     # band the Discussion does not report.
-    "gemma_noperp_full37": {
+    "gemma_context_only": {
         "checkpoint": "outputs/full37_ablations/gemma_noperp/llm_checkpoint_gemma_noperp_full37_itemwise_nothink_fullscale.jsonl",
         "runavg_csv": "outputs/full37_ablations/gemma_noperp/llm_sem_data_gemma_noperp_full37_itemwise_nothink_fullscale.csv",
         "singlerun_csv": "outputs/full37_ablations/gemma_noperp/single_run/llm_sem_data_gemma_noperp_full37.csv",
         "singlerun_tag": "gemmanoperpf37",
         "usage_json": "outputs/full37_ablations/gemma_noperp/usage_gemma_noperp_full37_itemwise_nothink_fullscale.json",
         "run_meta_dir": "outputs/full37_ablations/gemma_noperp/run_meta",
-        # Identical to gemma_full37 below the persona, so the panel difference is the cue.
+        # Identical to gemma_survey below the persona, so the panel difference is the cue.
         "full_instrument": True,
         "prompt_variant": "itemwise_nothink_fullscale",
         "run_major": True,
@@ -215,7 +231,7 @@ ARMS = {
         "ablation": "no_persona",
         "frozen": False,
     },
-    "gemma_noflood_full37": {
+    "gemma_partial_profile": {
         "checkpoint": "outputs/full37_ablations/gemma_noflood/llm_checkpoint_gemma_noflood_full37_itemwise_nothink_fullscale.jsonl",
         "runavg_csv": "outputs/full37_ablations/gemma_noflood/llm_sem_data_gemma_noflood_full37_itemwise_nothink_fullscale.csv",
         "singlerun_csv": "outputs/full37_ablations/gemma_noflood/single_run/llm_sem_data_gemma_noflood_full37.csv",

@@ -15,7 +15,7 @@ ARMS = paths.ARMS
 
 # The two cue ablations and the arm they are cut against. Their whole purpose is to differ from it
 # in ONE respect -- the persona -- so the instrument keys are the ones that must not drift.
-ABLATION_ARMS = ["gemma_noperp_full37", "gemma_noflood_full37"]
+ABLATION_ARMS = ["gemma_context_only", "gemma_partial_profile"]
 INSTRUMENT_KEYS = ["full_instrument", "prompt_variant", "run_major", "num_predict", "item_text"]
 
 
@@ -51,12 +51,12 @@ def test_every_arm_declares_where_it_writes():
 
 def test_old_and_new_sonnet_arms_cannot_be_confused():
     old = ARMS["sonnet46_nothink"]
-    new = ARMS["sonnet_full37"]
+    new = ARMS["sonnet_survey"]
     assert old["legacy"] is True
     assert old["instrument_scope"] == "human_retained_24"
     assert not old.get("full_instrument")
     assert new["legacy"] is False
-    assert new["instrument_scope"] == "fielded_full37"
+    assert new["instrument_scope"] == "fielded_survey"
     assert new["full_instrument"] is True
     assert new["model"] == "claude-sonnet-4-6"
     assert new["temperature"] == 0.7
@@ -67,11 +67,11 @@ def test_a_model_locked_arm_rejects_a_conflicting_cli_override():
     from types import SimpleNamespace
     from floodllm.cli import CliError, _resolve_elicitation_model
 
-    args = SimpleNamespace(arm="sonnet_full37", model=None, mock=False)
-    assert _resolve_elicitation_model(args, ARMS["sonnet_full37"]) == "claude-sonnet-4-6"
+    args = SimpleNamespace(arm="sonnet_survey", model=None, mock=False)
+    assert _resolve_elicitation_model(args, ARMS["sonnet_survey"]) == "claude-sonnet-4-6"
     args.model = "claude-sonnet-5"
     with pytest.raises(CliError, match="locks model"):
-        _resolve_elicitation_model(args, ARMS["sonnet_full37"])
+        _resolve_elicitation_model(args, ARMS["sonnet_survey"])
 
 
 def test_the_registry_does_not_misdescribe_the_wording_an_arm_asks():
@@ -94,14 +94,14 @@ def test_ablation_arms_match_their_reference_on_everything_but_the_persona(arm):
     """The Discussion figure attributes a panel difference to the removed cue. That reading only
     holds if the panels agree on the instrument, so a drift here silently changes what the figure
     means rather than breaking it."""
-    base = ARMS["gemma_full37"]
+    base = ARMS["gemma_survey"]
     differs = [k for k in INSTRUMENT_KEYS if ARMS[arm].get(k) != base.get(k)]
-    assert not differs, f"{arm} differs from gemma_full37 on {differs}, which is not the persona"
+    assert not differs, f"{arm} differs from gemma_survey on {differs}, which is not the persona"
     assert ARMS[arm].get("ablation"), f"{arm} is an ablation arm with no ablation set"
 
 
-@pytest.mark.parametrize("arm,expected", [("gemma_noperp_full37", "no_persona"),
-                                          ("gemma_noflood_full37", "no_flood")])
+@pytest.mark.parametrize("arm,expected", [("gemma_context_only", "no_persona"),
+                                          ("gemma_partial_profile", "no_flood")])
 def test_the_ablation_actually_strips_what_it_names(arm, expected, synthetic_survey):
     """Reading the key proves the config, not the prompt. no_persona must leave the body empty and
     no_flood must remove the flood cue while KEEPING the true flood-experience value, which stays
@@ -147,10 +147,10 @@ def test_the_analysis_exclusion_removes_the_same_household_from_both_sources():
     from floodllm.datasets import build_survey_dataset, single_run_frame
 
     from pathlib import Path
-    if not Path(config.SURVEY_CSV).exists() or not Path(ARMS["gemma_full37"]["checkpoint"]).exists():
+    if not Path(config.SURVEY_CSV).exists() or not Path(ARMS["gemma_survey"]["checkpoint"]).exists():
         pytest.skip("private survey and frozen checkpoint absent")
     human = build_survey_dataset(grouping="mgnmg")
-    gen = single_run_frame("gemma_full37", run_id=1)
+    gen = single_run_frame("gemma_survey", run_id=1)
     assert len(human) == len(gen), "the two sources no longer hold the same number of households"
     for grp in ("MG", "NMG"):
         assert int((human.group == grp).sum()) == int((gen.group == grp).sum()), (

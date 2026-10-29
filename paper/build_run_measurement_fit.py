@@ -43,13 +43,13 @@ KEY_RELIABILITY = "reliability_runs"
 KEY_MODELFIT = "modelfit_runs"
 # The arm these report MUST be the arm the single-run tables report. It was "nothink" -- the
 # 24-item arm -- while the measurement, fit, distribution and structural tables moved to
-# gemma_full37, so the column labelled "Gemma 4:12B" here described a different elicitation from
+# gemma_survey, so the column labelled "Gemma 4:12B" here described a different elicitation from
 # the one labelled "gemma" there. The failure was visible in the supplement: Table S9 puts gemma's
 # social-capital alpha at 0.874 while the bracket here claimed [0.784, 0.834]. A stability range
 # that does not contain the value it is the stability of is worse than no range.
 # LEGACY REPORTING SWITCH: sonnet46_nothink is the earlier 24-item arm.
-# Move this to sonnet_full37 only after the new arm passes the run-completeness gate.
-ARMS_SHOWN = [("gemma_full37", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
+# Move this to sonnet_survey only after the new arm passes the run-completeness gate.
+ARMS_SHOWN = [("gemma_survey", "Gemma 4:12B"), ("sonnet46_nothink", "Sonnet 4.6")]
 
 def _arm_items(arm):
     """The arm's OWN retained set for a full-instrument arm, else None (the human set).

@@ -4,7 +4,7 @@ Reads the run_meta records the runner flushes as it goes, so it never touches th
 elicitation is appending to. Works for the local (gemma) and the paid (sonnet) arm alike; on a paid
 arm it also reports the cost accrued so far, which is the number you want BEFORE the run ends.
 
-    python scripts_monitor_full37.py gemma_full37
+    python scripts/monitor_survey_runs.py gemma_survey
 """
 import glob
 import json
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from floodllm.paths import ARMS, ROOT  # noqa: E402
 
-arm = sys.argv[1] if len(sys.argv) > 1 else "gemma_full37"
+arm = sys.argv[1] if len(sys.argv) > 1 else "gemma_survey"
 cfg = ARMS[arm]
 meta_dir = os.path.join(str(ROOT), os.path.dirname(cfg["checkpoint"]), "run_meta")
 

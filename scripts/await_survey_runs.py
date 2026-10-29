@@ -3,8 +3,8 @@
 Exists so the rebuild can be triggered the moment elicitation finishes rather than by checking back
 by hand. Run it detached; it prints one line per poll transition and exits.
 
-    python scripts/await_full37.py                 # gemma_full37, 10 runs
-    python scripts/await_full37.py --arm X --runs 10 --interval 600 --stall-hours 2
+    python scripts/await_survey_runs.py                 # gemma_survey, 10 runs
+    python scripts/await_survey_runs.py --arm X --runs 10 --interval 600 --stall-hours 2
 
 Exit 0 = the arm is complete. Exit 2 = it stalled: the checkpoint stopped growing for --stall-hours,
 which means the elicitation died and waiting longer will not help. The stall exit matters more than
@@ -24,7 +24,7 @@ from floodllm.analysis.stats_providers import _complete_runs          # noqa: E4
 from floodllm.paths import ARMS, ROOT                                 # noqa: E402
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--arm", default="gemma_full37")
+ap.add_argument("--arm", default="gemma_survey")
 ap.add_argument("--runs", type=int, default=10)
 ap.add_argument("--n", type=int, default=937, help="households per complete run")
 ap.add_argument("--interval", type=int, default=600, help="seconds between polls")

@@ -62,8 +62,6 @@ class PublicFilesTests(unittest.TestCase):
 
     def test_project_citation_and_exact_workflow_assets_are_allowed(self):
         names = ["CITATION.cff", "CITATION.bib",
-                 "docs/assets/experiment-workflow.html",
-                 "docs/assets/experiment-workflow.svg",
                  "docs/assets/experiment-workflow.png"]
         for name in names:
             self.put(name, "Public experiment overview.\n")
@@ -89,7 +87,8 @@ class PublicFilesTests(unittest.TestCase):
 
     def test_neighboring_documentation_artifacts_remain_private(self):
         names = ["docs/assets/households.png", "docs/assets/draft.svg",
-                 "docs/assets/review.html", "docs/assets/experiment-workflow.svg.bak",
+                 "docs/assets/review.html", "docs/assets/experiment-workflow.html",
+                 "docs/assets/experiment-workflow.svg", "docs/assets/experiment-workflow.svg.bak",
                  "docs/CITATION.cff", "CITATION-private.bib"]
         for name in names:
             self.put(name, "Local-only artifact.\n")
@@ -153,8 +152,6 @@ class PublicFilesTests(unittest.TestCase):
                                 "--no-index", "--", name]).returncode, 1, name)
 
         for name in ["CITATION.cff", "CITATION.bib",
-                     "docs/assets/experiment-workflow.html",
-                     "docs/assets/experiment-workflow.svg",
                      "docs/assets/experiment-workflow.png"]:
             self.assertEqual(
                 subprocess.run([GIT, "-C", str(self.repo), "check-ignore", "--quiet",

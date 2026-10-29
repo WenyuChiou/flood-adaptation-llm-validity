@@ -8,7 +8,7 @@ is exercised: the five construct blocks and each of FI / HE / BP / RL.
 It is deliberately tiny. At the 4.6-measured rate a household costs about 8 calls, so three
 households is ~24 calls ≈ 3 US cents. Run it before spending $12 on a full run, not after.
 
-    python scripts/probe_sonnet_full37.py [--households 3]
+    python scripts/probe_sonnet_survey.py [--households 3]
 
 The model defaults to the one locked by the arm (currently
 ``claude-sonnet-4-6``).  A conflicting ``--model`` is refused so a probe
@@ -34,7 +34,7 @@ from floodllm.prompts import (build_adaptation_prompt,               # noqa: E40
 ap = argparse.ArgumentParser()
 ap.add_argument("--model", default=None)
 ap.add_argument("--households", type=int, default=3)
-ap.add_argument("--arm", default="sonnet_full37")
+ap.add_argument("--arm", default="sonnet_survey")
 args = ap.parse_args()
 
 cfg = ARMS[args.arm]

@@ -60,20 +60,20 @@ PAPER = ROOT / "paper" / "main" / "figures"
 #
 # GEMMA moved to the survey-faithful arm on 2026-08-20, when its ten runs finished. The old
 # "nothink" arm answered the 24 items the HUMAN measurement model had already retained, which
-# hands the model a purified instrument no respondent ever saw; gemma_full37 answers all 37 items
+# hands the model a purified instrument no respondent ever saw; gemma_survey answers all 37 items
 # as fielded and is scored on the 23 its own CFA keeps. Every SI table already reported that arm,
 # so leaving the figures on "nothink" meant Fig 7-10 and Tables S9-S16 described different data
 # under the same model name -- the failure this repo keeps finding, and the reason the arm is
 # named in one place.
 #
 # SONNET deliberately stays on the earlier arm: it was elicited on the human-retained 24, so it is
-# NOT on the same footing, and the captions and the SI footnotes say so. sonnet_full37 is
+# NOT on the same footing, and the captions and the SI footnotes say so. sonnet_survey is
 # configured and has not been run.
 #
 # The item set is NOT passed here. compute_levels_spread / compute_equity / compute_structure_runs
 # resolve it per arm through stats_providers._arm_item_set, so a full-instrument arm is scored on
 # its own retained items even when the caller says nothing.
-GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
+GEMMA, SONNET = "gemma_survey", "sonnet46_nothink"
 # Prose names, matching the manuscript's figure captions. The raw identifiers belong in Table S5,
 # where the exact model string is the point.
 GEMMA_NAME = "Gemma 4:12B"

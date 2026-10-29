@@ -44,7 +44,7 @@ NMG_FACE, NMG_EDGE = "#A7CBE5", "#1F6FAE"
 
 SOURCES = {
     "Human survey": None,
-    "Gemma 4:12B": "gemma_full37",
+    "Gemma 4:12B": "gemma_survey",
     LEGACY_SONNET_NAME: "sonnet46_nothink",
 }
 
@@ -93,7 +93,7 @@ def _source_values():
     FI is included here as the observed outcome for the group-level score
     comparison.  It remains outside the five-construct CFA measurement model.
     """
-    equity = compute_equity("gemma_full37", "fe")
+    equity = compute_equity("gemma_survey", "fe")
     spread = equity[equity["section"] == "spread"]
     human = {
         (row.construct, row.group): np.asarray(row.human_values, dtype=float)

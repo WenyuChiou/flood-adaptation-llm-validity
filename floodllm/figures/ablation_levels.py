@@ -22,7 +22,7 @@ same mean +/- 1 SD whisker, same Welch-t AI-vs-human stars, so the Discussion fi
 as the same instrument as the Section 4 results.
 
 The point it makes: the Profile-with-FE row (bottom, the intact main-model protocol; it is the same
-arm Fig 7 draws once FAMILY is "full37") keeps threat perception roughly calibrated and holds the
+arm Fig 7 draws once FAMILY is "fielded") keeps threat perception roughly calibrated and holds the
 widest AI spread;
 stripping EITHER the household attributes OR the FE cues drives threat perception to the ceiling and
 collapses the between-household spread further -- i.e. the compression is not a missing-cue
@@ -68,7 +68,7 @@ PAPER = ROOT / "paper" / "main" / "figures"
 # WHICH FAMILY. "24item" is the arms elicited in June/July on the 24 items the HUMAN CFA left
 # standing. That is the instrument the paper's own Methods now rejects -- handing the model the
 # human's surviving items is the circularity the per-source design removes -- so the Discussion
-# would rest on a design Sec 4 argues against. "full37" is the re-cut: the same three prompts asked
+# would rest on a design Sec 4 argues against. "fielded" is the re-cut: the same three prompts asked
 # over all 37 fielded items, so the reference row IS the arm Fig 7 draws and a reader can carry a
 # distribution across.
 #
@@ -77,11 +77,11 @@ PAPER = ROOT / "paper" / "main" / "figures"
 # a figure that quietly draws
 # whichever data happens to be on disk is how the manuscript ended up shipping two "gemma" figures
 # built from different arms.
-FAMILY = "full37"
+FAMILY = "fielded"
 
 FAMILIES = {
     "24item": ["gemma_noperp_nothink", "gemma_noflood_nothink", "nothink"],
-    "full37": ["gemma_noperp_full37", "gemma_noflood_full37", "gemma_full37"],
+    "fielded": ["gemma_context_only", "gemma_partial_profile", "gemma_survey"],
 }
 ARMS_ORDER = FAMILIES[FAMILY]
 
@@ -116,7 +116,7 @@ def _fixed_items():
         return config.CONSTRUCT_ITEMS              # the published human set these arms were asked
     from floodllm.analysis.retention import retained_items
 
-    return retained_items("gemma_full37")
+    return retained_items("gemma_survey")
 
 
 def _require_elicited():
@@ -246,7 +246,7 @@ def fig_ablation_levels():
     print(f"WROTE {PAPER / 'fig_ablation_levels.png'} plus numeric companion CSVs "
           f"(Fig 11, Discussion 5.1); "
           f"family={FAMILY}, arms={', '.join(ARMS_ORDER)}, "
-          f"scored on {'the published human set' if FAMILY == '24item' else str(sum(len(v) for v in items.values())) + ' items retained by gemma_full37'}")
+          f"scored on {'the published human set' if FAMILY == '24item' else str(sum(len(v) for v in items.values())) + ' items retained by gemma_survey'}")
 
 
 def report_own_cfa(min_loading=None):
