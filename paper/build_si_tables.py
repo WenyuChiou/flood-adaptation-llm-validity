@@ -32,7 +32,7 @@ own modules; si_numbering.ORDER lists the whole supplement.
 Main text carries one table (the prompts, paper/build_prompts_table.py); every other
 table lives in the supplement.
 
-gemma = the survey-faithful "gemma_full37" arm: every item as fielded, tenure-routed, and scored
+gemma = the survey-faithful "gemma_survey" arm: every item as fielded, tenure-routed, and scored
 on the set its OWN CFA retains. sonnet = "sonnet46_nothink", elicited earlier on the 24 human-
 retained items and not re-run, so it stays under the human measurement model. That asymmetry is
 deliberate and is stated in the footnote of every table it affects -- see _items_note().
@@ -88,10 +88,10 @@ ASKED = config.CONSTRUCT_ITEMS_FULL
 DATA = ROOT / "outputs" / "cross_model_si"
 OUTD = ROOT / "paper" / "SM" / "tables" / "_data"   # CSV side; the DOCX side is si_numbering.OUT
 # LEGACY REPORTING SWITCH.  The current submitted tables intentionally point
-# to the earlier human-retained 24-item Sonnet arm.  After sonnet_full37 has
+# to the earlier human-retained 24-item Sonnet arm.  After sonnet_survey has
 # passed its real-model probe and all ten runs, change this one reporting arm
 # deliberately and rebuild; do not treat the two Sonnet arms as interchangeable.
-GEMMA, SONNET = "gemma_full37", "sonnet46_nothink"
+GEMMA, SONNET = "gemma_survey", "sonnet46_nothink"
 # Display names EXACTLY as the manuscript writes them: it says "Gemma 4:12B" ten times and
 # "Sonnet 4.6" eight, and never the technical identifiers. A reader matching a table to the text
 # should not have to work out that gemma4:12b and Gemma 4:12B are the same model. The identifiers
@@ -999,7 +999,7 @@ def _render_config(settings, workload, per_run, n_full):
         f"is left blank pending its re-run on this instrument: it was elicited on the "
         f"{sum(len(v) for v in ITEMS.values())} human-retained items under the earlier wording, and "
         f"carrying those figures here would describe an elicitation that did not happen. Workload "
-        f"figures are read from the run metadata (outputs/full37/run_meta), not transcribed.")
+        f"figures are read from the registered run metadata, not transcribed.")
     nr.italic = True; nr.font.size = Pt(8)
 
     doc.save(docx("config"))
@@ -1013,15 +1013,16 @@ def _recorded_workload(arm):
     should leave the row EMPTY rather than inherit the previous arm's figures."""
     import glob
     import json
+    from floodllm.paths import recorded_arm_matches
 
     calls = wall = tin = tout = 0
     runs = set()
-    for f in sorted(glob.glob(str(ROOT / "outputs" / "full37" / "run_meta" / "*.json"))):
+    for f in sorted(glob.glob(str(ROOT / ARMS[GEMMA]["run_meta_dir"] / "*.json"))):
         d = json.load(open(f, encoding="utf-8"))
         # identity.arm carries the arm name AND the prompt variant
-        # ("gemma_full37_itemwise_nothink_fullscale"), so this is a prefix match. An equality test
+        # ("gemma_survey_itemwise_nothink_fullscale"), so this is a prefix match. An equality test
         # silently matched nothing and produced an empty workload block that looked deliberate.
-        if not str(d.get("identity", {}).get("arm", "")).startswith(arm):
+        if not recorded_arm_matches(d.get("identity", {}).get("arm", ""), arm):
             continue
         made = d.get("coverage", {}).get("calls_made") or 0
         if not made:

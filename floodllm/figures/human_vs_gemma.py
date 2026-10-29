@@ -12,7 +12,7 @@ MG--NMG decision-variable differences are built by :mod:`group_difference`.
 The discarded item-loading scatter and the old by-group Human-versus-Gemma
 distribution layout are intentionally not generated.
 
-All outputs use ``gemma_full37``. Run with ``PYTHONHASHSEED=0``.
+All outputs use ``gemma_survey``. Run with ``PYTHONHASHSEED=0``.
 """
 import warnings
 
@@ -43,7 +43,7 @@ warnings.filterwarnings("ignore")
 F.apply_style()
 
 OUT = ROOT / "outputs" / "human_vs_gemma" / "figures"
-ARM = "gemma_full37"
+ARM = "gemma_survey"
 GROUP_STRUCTURE_DATA = (
     ROOT / "paper" / "SM" / "tables" / "_data" / "SI_structure_bygroup.csv"
 )

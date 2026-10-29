@@ -21,14 +21,12 @@ EXACT_FILES = {
     "data/elicited/fiwg12bD3/PROVENANCE.md",
     "tests/repro_expected.json",
     ".github/workflows/public-files.yml",
-    "docs/assets/experiment-workflow.html",
-    "docs/assets/experiment-workflow.svg",
     "docs/assets/experiment-workflow.png",
 }
 # Only the visually reviewed public overview may cross the binary boundary.
 PUBLIC_BINARY_SHA256 = {
     "docs/assets/experiment-workflow.png":
-        "3ec29eca45524cc90fed11ccdae6cc172a90ed35d517b2617d96dbba726f53a5",
+        "a442f879343eef595ff5e962b6f270150661605f084a81ec1b82fd0acc6e19d4",
 }
 SOURCE_DIRS = {"floodllm", "src", "scripts", "tests"}
 SOURCE_SUFFIXES = {".py", ".sh", ".ps1"}
@@ -46,6 +44,8 @@ LOCAL_ONLY_FILES = {
 }
 
 MAX_BYTES = 1024 * 1024
+# The original high-resolution figure is 1.7 MB; its exact hash remains required.
+PUBLIC_BINARY_MAX_BYTES = 2 * 1024 * 1024
 SECRET_PATTERNS = (
     ("anthropic-key", re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,}")),
     ("openai-key", re.compile(rb"sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}")),
@@ -106,7 +106,8 @@ def scan(repo: Path, git: str = "git", ref: str | None = None) -> dict:
             findings.append({"path": name, "reason": "outside-code-publication-boundary"})
             continue
         size = int(git_bytes(git, repo, "cat-file", "-s", oid))
-        if size > MAX_BYTES:
+        size_limit = PUBLIC_BINARY_MAX_BYTES if name in PUBLIC_BINARY_SHA256 else MAX_BYTES
+        if size > size_limit:
             findings.append({"path": name, "reason": "oversize-source-file"})
             continue
         content = git_bytes(git, repo, "cat-file", "blob", oid)

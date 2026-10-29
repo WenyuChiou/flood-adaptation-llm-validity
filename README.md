@@ -28,9 +28,13 @@ the legacy labels **MG** and **NMG**.
 
 ## Experimental workflow
 
-![FloodLLM experiment: human survey records provide actual answers and household profiles; human and generated responses are analyzed separately before overall and group comparisons.](docs/assets/experiment-workflow.svg)
+![The manuscript LLM survey workflow: household profile construction, prompt construction, and response generation and processing.](docs/assets/experiment-workflow.png)
 
-[High-resolution PNG](docs/assets/experiment-workflow.png) · [Editable HTML source](docs/assets/experiment-workflow.html) · [SVG](docs/assets/experiment-workflow.svg)
+[Open the original high-resolution workflow figure](docs/assets/experiment-workflow.png)
+
+The figure is the workflow used in the manuscript. Step 1 constructs household
+profiles, Step 2 constructs persona and measurement prompts, and Step 3 generates,
+checks, and analyzes the responses.
 
 Household profiles contain demographic, socioeconomic, housing, and household flood
 information. They are combined with shared Passaic River Basin background information.
@@ -124,24 +128,26 @@ it does not reproduce the study's numerical results.
 
 An **arm** is a named experiment configuration, including its input/output paths and
 generation settings. Inspect the [arm registry](floodllm/paths.py) before choosing one;
-several CLI commands default to legacy arms.
+several CLI commands default to legacy arms. Historical data paths and recorded
+identifiers remain mapped to their original files, so these public names do not
+require renaming saved experiments.
 
 | Arm | Instrument / use |
 | --- | --- |
-| `gemma_full37` | Gemma configuration using all 37 fielded decision-variable questions |
-| `sonnet_full37` | Sonnet configuration using the same 37-question instrument |
+| `gemma_survey` | Gemma configuration using all 37 fielded decision-variable questions |
+| `sonnet_survey` | Sonnet configuration using the same 37-question instrument |
 | `nothink`, `sonnet46_nothink` | Legacy configurations using the 24 questions retained from human responses |
-| `gemma_noperp_full37`, `gemma_noflood_full37` | Full-instrument household-profile experiments |
+| `gemma_context_only`, `gemma_partial_profile` | Full-instrument household-profile experiments |
 
 Registration describes a configuration; it does not establish that its private inputs
 or completed runs are available. Keep the selected arm explicit in analysis commands.
-The [`rebuild_full37.py`](scripts/rebuild_full37.py) entry point coordinates the
+The [`rebuild_survey_results.py`](scripts/rebuild_survey_results.py) entry point coordinates the
 37-question workflow; its help lists the arm and run-count options.
 
 Inspect these entry points before running an analysis or generating new responses:
 
 ```sh
-python scripts/rebuild_full37.py --help
+python scripts/rebuild_survey_results.py --help
 python -m floodllm analyze --help
 python -m floodllm figures --help
 python -m floodllm tables --help
@@ -161,7 +167,7 @@ The analysis loader applies the recorded household exclusion while retaining tho
 To list and check the registered figure inputs without building figures:
 
 ```sh
-python -m floodllm figures --arm gemma_full37 --dry-run
+python -m floodllm figures --arm gemma_survey --dry-run
 ```
 
 This command reports missing inputs and exits with status 2 when they are absent,
@@ -192,7 +198,7 @@ regenerating missing frozen files.
 | [src/](src/) | Legacy analysis and figure entry points |
 | [analysis/fidelity_scan.py](analysis/fidelity_scan.py) | Standalone response-comparison utility |
 | [data/README.md](data/README.md) | Local input paths and data-handling guidance |
-| [docs/assets/](docs/assets/) | Experiment overview, editable HTML/SVG, and high-resolution PNG |
+| [docs/assets/](docs/assets/) | Original manuscript workflow figure |
 
 ## Before committing
 

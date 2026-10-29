@@ -43,7 +43,7 @@ warnings.filterwarnings("ignore")
 F.apply_style()
 
 OUT = ROOT / "outputs" / "human_vs_gemma" / "figures"
-ARM = "gemma_full37"   # only to reach the provider; every value drawn here is the HUMAN column
+ARM = "gemma_survey"   # only to reach the provider; every value drawn here is the HUMAN column
 ITEMS = config.CONSTRUCT_ITEMS
 FS = dict(tick=13, label=14, title=15, legend=12, annot=11)
 

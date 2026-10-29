@@ -19,12 +19,10 @@
 !/data/
 !/docs/
 
-# Only the public experiment overview and its editable source belong in docs.
+# Only the original public manuscript workflow belongs in docs.
 /docs/*
 !/docs/assets/
 /docs/assets/*
-!/docs/assets/experiment-workflow.html
-!/docs/assets/experiment-workflow.svg
 !/docs/assets/experiment-workflow.png
 
 # Keep paper-building source, not manuscripts, review copies, tables or figures.
@@ -99,5 +97,4 @@ node_modules/
 /paper/update_v2_2_figures.py
 
 # Exact documentation-image exceptions to the generated-artifact rules above.
-!/docs/assets/experiment-workflow.svg
 !/docs/assets/experiment-workflow.png

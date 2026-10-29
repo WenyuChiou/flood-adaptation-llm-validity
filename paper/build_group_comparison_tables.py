@@ -28,7 +28,7 @@ from paper.si_numbering import docx, label
 
 SOURCE_SPECS = (
     ("Human survey", None, False),
-    ("Gemma 4:12B", "gemma_full37", False),
+    ("Gemma 4:12B", "gemma_survey", False),
     ("Claude Sonnet 4.6 (legacy 24-question arm)", "sonnet46_nothink", True),
 )
 VARIABLE_LABELS = {

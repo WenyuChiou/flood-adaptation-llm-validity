@@ -77,7 +77,7 @@ def _fit_values():
 def _item_sets():
     full = {construct: list(config.CONSTRUCT_ITEMS_FULL[construct]) for construct in CONSTRUCTS}
     human = {construct: list(config.CONSTRUCT_ITEMS[construct]) for construct in CONSTRUCTS}
-    gemma = retained_items("gemma_full37")
+    gemma = retained_items("gemma_survey")
     sonnet = {construct: list(config.CONSTRUCT_ITEMS[construct]) for construct in CONSTRUCTS}
     if sum(map(len, human.values())) != 24:
         raise RuntimeError("Human retained set is not 24 survey questions")

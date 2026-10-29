@@ -25,7 +25,7 @@ also makes retention itself a measurable quantity: an item kept in 10/10 runs is
 from one kept in 6/10.
 
     from floodllm.analysis.retention import retention_table
-    table, per_run = retention_table("gemma_full37")
+    table, per_run = retention_table("gemma_survey")
 """
 import os
 import warnings

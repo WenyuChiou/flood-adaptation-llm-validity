@@ -286,7 +286,7 @@ def cmd_elicit(args):
         bk["num_predict"] = cfg["num_predict"]
     # Sampling controls belong to the arm for the same reason the model does:
     # the checkpoint must describe one fixed protocol.  In particular,
-    # sonnet_full37 locks temperature=0.7 and top_k=64 to match Gemma on the
+    # sonnet_survey locks temperature=0.7 and top_k=64 to match Gemma on the
     # two controls Sonnet 4.6 accepts.
     bk["temperature"] = cfg.get("temperature", config.TEMPERATURE)
     for key in ("top_p", "top_k"):

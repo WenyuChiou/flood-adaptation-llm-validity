@@ -8,9 +8,9 @@ It refuses to run on a partial arm. Purification is a whole-sample measurement m
 retained set is a strict majority across COMPLETE runs, so running it early yields a set the
 finished arm would not reproduce — and every downstream number would inherit that.
 
-    python scripts/rebuild_full37.py                    # gemma_full37, needs all 10 runs
-    python scripts/rebuild_full37.py --arm X --runs 10
-    python scripts/rebuild_full37.py --force            # accept fewer complete runs (states how many)
+    python scripts/rebuild_survey_results.py                    # gemma_survey, needs all 10 runs
+    python scripts/rebuild_survey_results.py --arm X --runs 10
+    python scripts/rebuild_survey_results.py --force            # accept fewer complete runs (states how many)
 
 ``--arm`` selects the arm whose own CFA/SEM is rebuilt.  The final cross-model
 figures always pair ``--gemma-arm`` with ``--sonnet-arm``; this prevents a
@@ -38,11 +38,11 @@ from floodllm.datasets import extract_single_run                     # noqa: E40
 from floodllm.paths import ARMS                                      # noqa: E402
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--arm", default="gemma_full37")
+ap.add_argument("--arm", default="gemma_survey")
 ap.add_argument("--runs", type=int, default=10, help="how many complete runs are required")
-ap.add_argument("--gemma-arm", default="gemma_full37",
+ap.add_argument("--gemma-arm", default="gemma_survey",
                 help="Gemma arm for the final controlled cross-model figures")
-ap.add_argument("--sonnet-arm", default="sonnet_full37",
+ap.add_argument("--sonnet-arm", default="sonnet_survey",
                 help="arm for the second panel of the manuscript's cross-model figures")
 ap.add_argument("--force", action="store_true", help="proceed with fewer complete runs")
 args = ap.parse_args()

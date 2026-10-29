@@ -10,6 +10,9 @@ Cross-model run machinery (median-of-runs checkpoint, n_hh / n_runs) is wired in
 analysis/CROSS_MODEL_PLAN.md; this module currently owns the OUTPUT-ROUTING layer.
 """
 from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+from floodllm.paths import ARMS
 
 
 def slug(name):
@@ -66,16 +69,16 @@ REGISTRY = {
         usage_json="outputs/ablations/gemma_noflood/usage_gemma_noflood_itemwise_nothink.json"),
     # Survey-faithful arm: all 37 items, adaptation routed by tenure, and its OWN purified
     # measurement model rather than the human's surviving items. Its outputs stay under
-    # outputs/full37/ so they never mix with the frozen gemma4-12b tree, whose figures are built
+    # its registered output directory, separate from the frozen gemma4-12b tree, whose figures are built
     # from a different instrument and are not comparable item for item.
-    "gemma_full37": ModelEntry(
-        display="gemma4:12b, full instrument, own retained items", arm="gemma_full37",
-        out_root="outputs/full37", is_si=True, frozen=False,
-        usage_json="outputs/full37/usage_gemma_full37_itemwise_nothink_fullscale.json"),
-    "sonnet_full37": ModelEntry(              # frontier model on the SAME full instrument
-        display="claude-sonnet, full instrument, own retained items", arm="sonnet_full37",
-        out_root="outputs/full37_sonnet", is_si=False, frozen=False,
-        usage_json="outputs/full37_sonnet/usage_sonnet_full37_itemwise_nothink_fullscale.json"),
+    "gemma_survey": ModelEntry(
+        display="gemma4:12b, full instrument, own retained items", arm="gemma_survey",
+        out_root=str(PurePosixPath(ARMS["gemma_survey"]["checkpoint"]).parent), is_si=True, frozen=False,
+        usage_json=ARMS["gemma_survey"]["usage_json"]),
+    "sonnet_survey": ModelEntry(              # frontier model on the SAME full instrument
+        display="claude-sonnet, full instrument, own retained items", arm="sonnet_survey",
+        out_root=str(PurePosixPath(ARMS["sonnet_survey"]["checkpoint"]).parent), is_si=False, frozen=False,
+        usage_json=ARMS["sonnet_survey"]["usage_json"]),
 }
 
 

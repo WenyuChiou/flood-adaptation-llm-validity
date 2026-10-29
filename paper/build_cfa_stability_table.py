@@ -37,7 +37,7 @@ warnings.filterwarnings("ignore")
 KEY = "cfa_stability"
 # The arm the rest of the supplement reports. Named once; a mismatch here would give a stability
 # range for an elicitation different from the one whose value it is the stability of.
-ARM, ARM_NAME = "gemma_full37", "Gemma 4:12B"
+ARM, ARM_NAME = "gemma_survey", "Gemma 4:12B"
 CONS = list(config.CONSTRUCT_ITEMS_FULL)
 # The convergent-validity bars the supplement states throughout. A construct "passes" only if all
 # three clear, which is the verdict a reader of Table S9 would reach for that construct.

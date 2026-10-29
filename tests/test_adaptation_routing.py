@@ -92,7 +92,7 @@ def test_all_items_are_five_point(survey):
 # Generated side. Skips until the full-instrument arm exists; then it enforces the SAME routing,
 # which is the property that makes the two sides comparable.
 # --------------------------------------------------------------------------------------------
-GEN_ARM = "gemma_full37"
+GEN_ARM = "gemma_survey"
 
 
 def _gen_frame():

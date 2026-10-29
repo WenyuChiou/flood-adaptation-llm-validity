@@ -42,8 +42,8 @@ LEVEL_NAME_MAP = {
     # Survey-faithful arm. The label says "own items" because its construct scores are built
     # from the model's OWN retained set, not the human's -- the two sides of its violin are
     # not the same measurement, and the name is one of the few strings a reader actually sees.
-    "gemmafull37": "gemma4:12b, full instrument, own items",
-    "sonnetfull37": "claude-sonnet, full instrument, own items",
+    ARMS["gemma_survey"]["singlerun_tag"]: "gemma4:12b, full instrument, own items",
+    ARMS["sonnet_survey"]["singlerun_tag"]: "claude-sonnet, full instrument, own items",
 }
 EQUITY_NAME_MAP = {
     "fiwg12bD3nt": "gemma4:12b, score-only",
@@ -51,8 +51,8 @@ EQUITY_NAME_MAP = {
     "llama31nt": "llama3.1:8b, score-only",
     "mistral7nt": "mistral:7b, score-only",
     "sonnet46nt": "claude-sonnet-4-6, score-only",
-    "gemmafull37": "gemma4:12b, full instrument, own items",
-    "sonnetfull37": "claude-sonnet, full instrument, own items",
+    ARMS["gemma_survey"]["singlerun_tag"]: "gemma4:12b, full instrument, own items",
+    ARMS["sonnet_survey"]["singlerun_tag"]: "claude-sonnet, full instrument, own items",
 }
 INCOH_THRESH = 0.60
 
@@ -214,7 +214,7 @@ def _arm_item_set(arm, explicit):
     Resolved by arm, not left to each caller. The strictness in _comp_cols only fires for a caller
     who passes a set; it cannot catch one who forgets, and every existing call site
     (figures, tables, paper builders) calls compute_levels_spread(arm) with no item set at all. So
-    for a full-instrument arm the set is looked up here, and `compute_levels_spread("gemma_full37")`
+    for a full-instrument arm the set is looked up here, and `compute_levels_spread("gemma_survey")`
     written the ordinary way gets the model's own retained items rather than silently averaging the
     human's indices out of a 37-column frame.
 
@@ -352,8 +352,8 @@ RUNS_CHECKPOINT = {
     # The survey-faithful arms hold every run in their own checkpoint, so the median-of-runs
     # machinery reads the same file the elicitation writes -- read-only, and only runs that are
     # already COMPLETE (min_n households) are used, so a run still in flight cannot contribute.
-    "gemma_full37": "outputs/full37/llm_checkpoint_gemma_full37_itemwise_nothink_fullscale.jsonl",
-    "sonnet_full37": "outputs/full37_sonnet/llm_checkpoint_sonnet_full37_itemwise_nothink_fullscale.jsonl",
+    "gemma_survey": ARMS["gemma_survey"]["checkpoint"],
+    "sonnet_survey": ARMS["sonnet_survey"]["checkpoint"],
     # cross-model arms: their primary checkpoint already holds all 10 runs (9370 records).
     # Registering them here makes compute_*_runs do the proper median-of-10 (NOT the run-averaged
     # aggregate, which shrinks household SD). Without these entries the arms silently fell back to

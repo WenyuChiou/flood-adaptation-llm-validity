@@ -4,7 +4,7 @@ import pytest
 
 
 @pytest.mark.parametrize("arm, legacy", [("sonnet46_nothink", True),
-                                          ("sonnet_full37", False)])
+                                          ("sonnet_survey", False)])
 def test_sonnet_instrument_label_follows_the_selected_arm(arm, legacy, monkeypatch):
     from floodllm.figures import cross_model_3way as figure
     expected = "Claude Sonnet 4.6" + ("\n(legacy 24-item arm)" if legacy else "")

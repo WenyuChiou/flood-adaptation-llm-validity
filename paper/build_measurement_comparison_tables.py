@@ -42,7 +42,7 @@ from paper.si_numbering import csv as si_csv, docx as si_docx, label
 
 warnings.filterwarnings("ignore")
 
-ARM, ARM_NAME = "gemma_full37", "Gemma 4:12B"
+ARM, ARM_NAME = "gemma_survey", "Gemma 4:12B"
 HUMAN_NAME = "Surveyed households"
 CONS = list(config.CONSTRUCT_ITEMS_FULL)
 FULL = config.CONSTRUCT_ITEMS_FULL
