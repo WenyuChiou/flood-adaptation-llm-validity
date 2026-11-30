@@ -5,6 +5,7 @@
 !/CITATION.cff
 !/CITATION.bib
 !/requirements.txt
+!/requirements-reviewer.txt
 !/config.py
 !/conftest.py
 !/llm_backends.py
@@ -21,6 +22,7 @@
 
 # Only the original public manuscript workflow belongs in docs.
 /docs/*
+!/docs/REVIEWER_REPRODUCTION.md
 !/docs/assets/
 /docs/assets/*
 !/docs/assets/experiment-workflow.png
@@ -98,3 +100,11 @@ node_modules/
 
 # Exact documentation-image exceptions to the generated-artifact rules above.
 !/docs/assets/experiment-workflow.png
+
+# Retired research scripts and live API probes are preserved locally, outside public Git.
+/src/_archive/
+/scripts/probe_sampling_support.py
+/scripts/probe_sonnet46_sampling.py
+/scripts/probe_sonnet5_controls.py
+/scripts/probe_sonnet_survey.py
+/scripts/probe_sonnet_variance.py

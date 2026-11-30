@@ -1,0 +1,34 @@
+# Observed CPython 3.14 Windows validation environment.
+# Separate from original generation metadata; install with Python 3.14.
+colorama==0.4.6
+contourpy==1.3.3
+cycler==0.12.1
+fonttools==4.60.1
+iniconfig==2.3.0
+joblib==1.5.3
+kiwisolver==1.4.9
+lxml==6.1.1
+matplotlib==3.10.7
+mpmath==1.3.0
+numdifftools==0.9.42
+numpy==2.4.2
+packaging==25.0
+pandas==2.3.3
+patsy==1.0.2
+pillow==12.0.0
+pluggy==1.6.0
+Pygments==2.19.2
+pyparsing==3.2.5
+pytest==9.0.3
+python-dateutil==2.9.0.post0
+python-docx==1.2.0
+pytz==2025.2
+scikit-learn==1.8.0
+scipy==1.17.0
+semopy==2.3.11
+six==1.17.0
+statsmodels==0.14.6
+sympy==1.14.0
+threadpoolctl==3.6.0
+typing_extensions==4.15.0
+tzdata==2025.3

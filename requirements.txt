@@ -7,10 +7,9 @@ matplotlib>=3.7
 
 # Optional
 anthropic>=0.40      # only for the Claude API backend; the Western local models use Ollama
-python-docx>=1.1     # only for build_findings_docx.py / reading the survey .docx
+python-docx>=1.1     # prompt tables, supplementary documents and survey .docx input
 pytest>=7.4          # tests/
 
 # External (not pip-installable):
-#   Ollama server — https://ollama.com — for local open-weight models, e.g.:
-#       ollama pull gemma3:4b
-#       ollama pull llama3:latest
+#   Ollama server — https://ollama.com — for local open-weight model calls.
+#   Use the exact study model artifact recorded in the reviewer snapshot.

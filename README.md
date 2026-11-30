@@ -158,6 +158,13 @@ New elicitation requires the appropriate local model or API credentials and can 
 API charges. API keys belong in environment variables, never in source files.
 Use a new experiment configuration and output path rather than overwriting frozen runs.
 
+## Submitted-result reproducibility
+
+The submitted Q7-v2 results use a preserved scientific source snapshot. The general
+CLI defaults below include older experiments. Consult the [reviewer reproduction
+status](docs/REVIEWER_REPRODUCTION.md) for the source pin, saved model settings,
+current figure/table catalog, validation package pins, and remaining release checks.
+
 ## Reproduce analyses with authorized inputs
 
 Supply the matching private files described in [data/README.md](data/README.md).
@@ -195,10 +202,16 @@ regenerating missing frozen files.
 | [scripts/](scripts/) | Experiment utilities, workflow entry points, and publication checks |
 | [tests/](tests/) | Offline tests and checks requiring authorized inputs |
 | [paper/](paper/) | Manuscript and supplementary-table assembly code |
-| [src/](src/) | Legacy analysis and figure entry points |
+| [src/](src/) | Three active compatibility entry points for earlier analyses |
 | [analysis/fidelity_scan.py](analysis/fidelity_scan.py) | Standalone response-comparison utility |
 | [data/README.md](data/README.md) | Local input paths and data-handling guidance |
 | [docs/assets/](docs/assets/) | Original manuscript workflow figure |
+
+The retired `src/_archive/` experiments and five API probe scripts are excluded from
+the public source tree. Local copies remain available for historical inspection;
+they are not entry points for the submitted results. API credentials come from
+environment variables, or an explicit `ANTHROPIC_KEY_FILE` path. No personal key-file
+location is configured by default.
 
 ## Before committing
 
