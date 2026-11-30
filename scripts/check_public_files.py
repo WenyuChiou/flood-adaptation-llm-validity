@@ -11,11 +11,12 @@ import re
 import subprocess
 
 ROOT_FILES = {
-    ".gitignore", "README.md", "requirements.txt", "config.py", "conftest.py",
+    ".gitignore", "README.md", "requirements.txt", "requirements-reviewer.txt", "config.py", "conftest.py",
     "llm_backends.py", "run_elicitation.py", "CITATION.cff", "CITATION.bib",
 }
 EXACT_FILES = {
     "analysis/fidelity_scan.py",
+    "docs/REVIEWER_REPRODUCTION.md",
     "data/README.md",
     "data/elicited/fiwg12bD3/FROZEN.sha256",
     "data/elicited/fiwg12bD3/PROVENANCE.md",
@@ -31,6 +32,11 @@ PUBLIC_BINARY_SHA256 = {
 SOURCE_DIRS = {"floodllm", "src", "scripts", "tests"}
 SOURCE_SUFFIXES = {".py", ".sh", ".ps1"}
 LOCAL_ONLY_FILES = {
+    "scripts/probe_sampling_support.py",
+    "scripts/probe_sonnet46_sampling.py",
+    "scripts/probe_sonnet5_controls.py",
+    "scripts/probe_sonnet_survey.py",
+    "scripts/probe_sonnet_variance.py",
     "floodllm/figures/assemble_provisional_group_sem.py",
     "floodllm/figures/package_provisional_figures.py",
     "floodllm/figures/sync_binary_sem_deck.py",
@@ -60,6 +66,8 @@ def allowed_path(name: str) -> bool:
     if name in LOCAL_ONLY_FILES:
         return False
     parts = PurePosixPath(name).parts
+    if parts[:2] == ("src", "_archive"):
+        return False
     if not parts or ".." in parts or name.startswith("/"):
         return False
     if name in ROOT_FILES or name in EXACT_FILES:

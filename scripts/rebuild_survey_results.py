@@ -97,13 +97,16 @@ for r in betas.itertuples(index=False):
 print("\n[4/4] figures and tables")
 from floodllm.figures import FIGURE_REGISTRY                          # noqa: E402
 from floodllm.tables import TABLE_REGISTRY                            # noqa: E402
+failed_builds = []
 for name, fn in sorted(FIGURE_REGISTRY.items()) + sorted(TABLE_REGISTRY.items()):
     try:
         with quiet():
             fn(arm=args.arm, model="fe")
         print(f"  {name:18} OK")
     except Exception as exc:                                          # noqa: BLE001
-        print(f"  {name:18} FAILED  {type(exc).__name__}: {str(exc).splitlines()[0][:90]}")
+        failed_builds.append(name)
+        detail = (str(exc).splitlines() or ["<no message>"])[0][:90]
+        print(f"  {name:18} FAILED  {type(exc).__name__}: {detail}")
 
 print("\n  manuscript Fig 7/8/9/10 (cross-model; writes paper/main/figures)")
 try:
@@ -112,6 +115,12 @@ try:
         X.main(gemma=args.gemma_arm, sonnet=args.sonnet_arm)
     print("  cross_model_3way   OK")
 except Exception as exc:                                              # noqa: BLE001
-    print(f"  cross_model_3way   FAILED  {type(exc).__name__}: {str(exc).splitlines()[0][:90]}")
+    failed_builds.append("cross_model_3way")
+    detail = (str(exc).splitlines() or ["<no message>"])[0][:90]
+    print(f"  cross_model_3way   FAILED  {type(exc).__name__}: {detail}")
+
+if failed_builds:
+    print(f"\nFAILED required build(s): {', '.join(failed_builds)}", file=sys.stderr)
+    sys.exit(1)
 
 print(f"\nDone from {len(complete)} complete run(s).")

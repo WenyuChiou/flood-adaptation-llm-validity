@@ -151,7 +151,7 @@ def _build_dataset(arm, run_id=1):
     aggregated = aggregate_responses(responses, n_runs)
     if not aggregated:
         raise CliError(f"no complete profiles survived aggregation for arm {arm}")
-    sem_df = prepare_sem_dataset(aggregated, items_by_con=items_by_con)
+    sem_df = prepare_sem_dataset(aggregated)
     # Extract the single-run CSV FIRST: it raises early on a bad checkpoint, so we
     # never overwrite the run-averaged build artifact before the single-run extraction
     # succeeds, keeping the two derived files in sync. Analysis reads single-run only;

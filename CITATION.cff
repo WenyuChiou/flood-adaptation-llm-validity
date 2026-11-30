@@ -8,8 +8,8 @@ title: "FloodLLM: Human–LLM Comparisons of Household Flood Insurance Decisions
 authors:
   - family-names: Chiou
     given-names: Wenyu
-repository-code: "https://github.com/WenyuChiou/flood-adaptation-llm-validity"
-url: "https://github.com/WenyuChiou/flood-adaptation-llm-validity#readme"
+repository-code: "https://github.com/WenyuChiou/floodllm"
+url: "https://github.com/WenyuChiou/floodllm#readme"
 preferred-citation:
   type: unpublished
   authors:

@@ -6,7 +6,9 @@ The registry is lazy so importing floodllm.figures does not import matplotlib.
 import os
 from importlib import import_module
 
-os.environ.setdefault("SOURCE_DATE_EPOCH", "0")
+# Keep deterministic export metadata inside the ZIP/DOCX-supported date range.
+# Python 3.14 ZIP writers honor this process environment variable as well.
+os.environ.setdefault("SOURCE_DATE_EPOCH", "946684800")
 
 
 def _main(module_name, fn="main"):

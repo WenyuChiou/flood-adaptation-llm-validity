@@ -107,6 +107,20 @@ class PublicFilesTests(unittest.TestCase):
         self.assertEqual(result["findings"][0]["reason"],
                          "outside-code-publication-boundary")
 
+    def test_retired_experiments_cannot_be_force_added(self):
+        names = ["src/_archive/_capture_repro.py",
+                 "scripts/probe_sampling_support.py", "scripts/probe_sonnet46_sampling.py",
+                 "scripts/probe_sonnet5_controls.py", "scripts/probe_sonnet_survey.py",
+                 "scripts/probe_sonnet_variance.py"]
+        for name in names:
+            self.put(name, "VALUE = 1\n")
+        self.git("add", "--", *names)
+        code, result = self.check()
+        self.assertEqual(code, 1)
+        self.assertEqual(len(result["findings"]), len(names))
+        self.assertTrue(all(x["reason"] == "outside-code-publication-boundary"
+                            for x in result["findings"]))
+
     def test_staged_secret_is_detected_without_printing_value(self):
         token = "ghp_" + "A" * 36
         self.put("scripts/example.py", "TOKEN = " + repr(token) + "\n")
